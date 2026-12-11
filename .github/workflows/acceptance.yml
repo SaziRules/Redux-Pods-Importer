@@ -21,6 +21,7 @@ jobs:
           php tests/recovery.php
           php tests/integration/check-fixture.php
           node --check assets/app.js
+          node --check assets/wizard.js
           python3 scripts/package.py
       - name: Verify the packaged plugin in WordPress and Chromium
         env:

@@ -22,7 +22,8 @@ def build(output):
     paths = [ROOT / f"{SLUG}.php", ROOT / "readme.txt"]
     paths.extend(sorted((ROOT / "includes").glob("*.php")))
     paths.extend(ROOT / "assets" / name for name in
-                 ("app.css", "app.js", "wizard.css", "wizard.js", "plugin-icon.png", "icon-32.png", "icon-128.png", "icon-512.png"))
+                 ("app.css", "app.js", "wizard.css", "wizard.js", "plugin-icon.png", "icon-32.png", "icon-128.png", "icon-512.png",
+                  "fold-study.jpg", "fonts/geist.woff2", "fonts/Geist-OFL.txt"))
     manifest = {f"{SLUG}/{path.relative_to(ROOT).as_posix()}": path.read_bytes() for path in paths}
     with ZipFile(package, "w") as archive:
         for name, contents in sorted(manifest.items()):

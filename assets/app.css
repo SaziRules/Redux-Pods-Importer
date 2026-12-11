@@ -1,126 +1,250 @@
-#rpi-app {
-  --rpi-bg: #f0f0f1;
-  --rpi-surface: #fff;
-  --rpi-text: #1d2327;
-  --rpi-subtle: #50575e;
-  --rpi-muted: #646970;
-  --rpi-border: #dcdcde;
-  --rpi-primary: #2271b1;
-  --rpi-hover: #135e96;
-  --rpi-brand: #0054ff;
-  --rpi-success: #007017;
-  --rpi-error: #b32d2e;
-  --rpi-warning: #855b00;
-  margin: 18px 20px 36px 0;
-  color: var(--rpi-text);
-  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  min-width: 0;
+@font-face {
+  font-family: "Redux Geist";
+  src: url('fonts/geist.woff2') format('woff2');
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100 900;
 }
+
+#rpi-app {
+  --rpi-bg: #f6f5f1;
+  --rpi-surface: #fffefa;
+  --rpi-text: #18212a;
+  --rpi-subtle: #4f5d65;
+  --rpi-muted: #5c6870;
+  --rpi-border: #d9ddd8;
+  --rpi-rule: #b8bfba;
+  --rpi-primary: #204cd7;
+  --rpi-hover: #173ba9;
+  --rpi-success: #256249;
+  --rpi-warning: #795115;
+  --rpi-error: #a8303d;
+  --rpi-sans: "Redux Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --rpi-mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  --rpi-serif: Georgia, "Times New Roman", serif;
+  --rpi-gutter: clamp(18px, 3.5vw, 58px);
+  margin: 0;
+  min-width: 0;
+  min-height: calc(100vh - 32px);
+  padding: 0 var(--rpi-gutter) clamp(44px, 6vw, 88px);
+  background: var(--rpi-bg);
+  color: var(--rpi-text);
+  font: 14px/1.5 var(--rpi-sans);
+  -webkit-font-smoothing: antialiased;
+}
+#wpbody-content > #rpi-app.wrap { margin-inline-start: -20px; }
 #rpi-app *, #rpi-app *::before, #rpi-app *::after { box-sizing: border-box; }
-#rpi-app :focus-visible { outline: 2px solid var(--rpi-primary); outline-offset: 2px; }
-#rpi-app a { color: var(--rpi-primary); }
+#rpi-app :focus-visible { outline: 2px solid var(--rpi-primary); outline-offset: 3px; }
+#rpi-app a { color: var(--rpi-primary); text-underline-offset: .22em; }
 #rpi-app a:hover { color: var(--rpi-hover); }
-#rpi-app h1, #rpi-app h2, #rpi-app h3, #rpi-app p, #rpi-app dl { margin: 0; }
-#rpi-app h1, #rpi-app h2, #rpi-app h3 { color: var(--rpi-text); line-height: 1.3; }
-#rpi-app h1 { padding: 0; font-size: 26px; font-weight: 600; letter-spacing: -.025em; }
-#rpi-app h2 { font-size: 18px; font-weight: 600; letter-spacing: -.015em; }
-#rpi-app h3 { font-size: 15px; font-weight: 600; }
-#rpi-app p { font-size: inherit; line-height: 1.5; }
-#rpi-app code { font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--rpi-subtle); padding: 0; background: transparent; overflow-wrap: anywhere; }
-#rpi-app .rpi-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 22px; background: var(--rpi-surface); border: 1px solid var(--rpi-border); border-radius: 6px; }
-#rpi-app .rpi-brand, #rpi-app .rpi-header-tools, #rpi-app .rpi-utility { display: flex; align-items: center; }
-#rpi-app .rpi-brand { gap: 10px; color: var(--rpi-text); font-size: 17px; font-weight: 650; text-decoration: none; letter-spacing: -.025em; }
-#rpi-app .rpi-brand img { object-fit: contain; }
-#rpi-app .rpi-header-tools { gap: 16px; }
-#rpi-app .rpi-version { color: var(--rpi-muted); font-size: 12px; }
-#rpi-app .rpi-utility { gap: 5px; padding-inline-start: 16px; border-inline-start: 1px solid var(--rpi-border); font-size: 13px; text-decoration: none; }
-#rpi-app .rpi-utility .dashicons { font-size: 16px; width: 16px; height: 16px; }
-#rpi-app .rpi-main { margin: 24px auto 0; max-width: 1320px; }
+#rpi-app :is(h1,h2,h3,p,dl,fieldset) { margin: 0; }
+#rpi-app :is(h1,h2,h3) { color: var(--rpi-text); font-family: var(--rpi-sans); }
+#rpi-app h1 { padding: 0; font-size: clamp(32px, 4vw, 54px); line-height: 1.04; font-weight: 530; letter-spacing: -.049em; }
+#rpi-app h2 { font-size: 22px; line-height: 1.2; font-weight: 560; letter-spacing: -.045em; }
+#rpi-app h3 { font-size: 16px; line-height: 1.3; font-weight: 600; letter-spacing: -.025em; }
+#rpi-app p { font-size: inherit; line-height: 1.55; }
+#rpi-app code { padding: 0; background: none; color: var(--rpi-subtle); font: 12px/1.5 var(--rpi-mono); overflow-wrap: anywhere; }
+#rpi-app .rpi-header, #rpi-app .rpi-main { max-width: 1432px; margin-inline: auto; }
+#rpi-app .rpi-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: 68px; border-bottom: 1px solid var(--rpi-rule);
+}
+#rpi-app :is(.rpi-head-path,.rpi-brand,.rpi-header-tools,.rpi-utility) { display: flex; align-items: center; }
+#rpi-app .rpi-head-path { gap: 18px; min-width: 0; }
+#rpi-app .rpi-brand { gap: 10px; color: var(--rpi-text); font-size: 17px; font-weight: 440; letter-spacing: -.048em; text-decoration: none; white-space: nowrap; }
+#rpi-app .rpi-brand strong { font-weight: 720; }
+#rpi-app .rpi-brand img { object-fit: contain; width: 34px; height: 34px; }
+#rpi-app .rpi-location { display: inline-flex; gap: 16px; align-items: center; font-size: 12px; color: var(--rpi-subtle); }
+#rpi-app .rpi-location::before { content: ''; width: 1px; height: 18px; background: var(--rpi-rule); transform: skewX(-18deg); }
+#rpi-app .rpi-header-tools { flex: none; gap: 16px; }
+#rpi-app .rpi-version { white-space: nowrap; color: var(--rpi-muted); font: 11px var(--rpi-mono); }
+#rpi-app .rpi-utility { justify-content: center; width: 34px; height: 34px; border: 1px solid var(--rpi-border); border-radius: 50%; color: var(--rpi-text); text-decoration: none; }
+
+#rpi-app .rpi-utility:hover { border-color: var(--rpi-primary); color: var(--rpi-primary); }
+#rpi-app .rpi-main { margin-top: clamp(24px, 3.5vw, 52px); }
+#rpi-app .rpi-page-title, #rpi-app .rpi-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+#rpi-app .rpi-page-title { margin-bottom: clamp(20px, 2.4vw, 34px); }
 #rpi-app .rpi-description, #rpi-app .rpi-muted { color: var(--rpi-subtle); font-size: 13px; }
 #rpi-app .rpi-description { margin-top: 5px; }
-#rpi-app .rpi-page-title, #rpi-app .rpi-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-#rpi-app .rpi-mode { margin: 0; padding: 0; border: 0; }
-#rpi-app .rpi-mode legend { font-size: 12px; color: var(--rpi-muted); margin-bottom: 3px; }
-#rpi-app .rpi-mode > div { display: inline-flex; border: 1px solid #a7aaad; background: #fff; border-radius: 5px; overflow: hidden; }
-#rpi-app .rpi-mode label { cursor: pointer; color: var(--rpi-subtle); font-weight: 500; font-size: 13px; }
+#rpi-app .rpi-page-title .rpi-description { margin-top: 9px; font-size: 14px; }
+#rpi-app .rpi-mode { border: 0; padding: 0; }
+#rpi-app .rpi-mode legend { padding: 0; margin-bottom: 4px; font-size: 11px; color: var(--rpi-muted); }
+#rpi-app .rpi-mode > div { display: inline-flex; padding: 3px; background: #e8e9e4; border-radius: 7px; }
+#rpi-app .rpi-mode label { position: relative; cursor: pointer; font-size: 12px; color: var(--rpi-subtle); }
 #rpi-app .rpi-mode input, #rpi-app .rpi-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0; }
-#rpi-app .rpi-mode label span { display: block; padding: 5px 12px; }
-#rpi-app .rpi-mode label + label { border-inline-start: 1px solid #a7aaad; }
-#rpi-app .rpi-mode input:checked + span { color: #fff; background: var(--rpi-primary); }
-#rpi-app .rpi-mode input:focus-visible + span { outline: 2px solid currentColor; outline-offset: -4px; }
-#rpi-app .rpi-tabs { display: flex; gap: 24px; border-bottom: 1px solid #c3c4c7; margin: 12px 0 18px; }
-#rpi-app .rpi-tabs a { padding: 9px 1px 8px; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 500; color: var(--rpi-subtle); text-decoration: none; }
-#rpi-app .rpi-tabs a[aria-current] { color: var(--rpi-hover); border-color: var(--rpi-primary); }
-#rpi-app .rpi-panel { min-width: 0; background: var(--rpi-surface); border: 1px solid var(--rpi-border); border-radius: 6px; padding: 20px; }
-#rpi-app .rpi-main > .rpi-panel, #rpi-app .rpi-main > .rpi-settings { margin-top: 16px; }
-#rpi-app .rpi-overview { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 14px; }
-#rpi-app .rpi-start { display: flex; align-items: flex-start; gap: 14px; }
-#rpi-app .rpi-icon-tile { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; background: #edf3ff; color: var(--rpi-brand); }
-#rpi-app .rpi-start .rpi-btn { margin-top: 13px; }
-#rpi-app .rpi-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 16px 0 0; }
-#rpi-app .rpi-metrics > div { display: flex; flex-direction: column-reverse; justify-content: end; align-items: flex-start; gap: 1px; padding-inline: 13px; border-inline-start: 1px solid var(--rpi-border); }
-#rpi-app .rpi-metrics > div:first-child { border: 0; padding-inline-start: 0; }
-#rpi-app .rpi-metrics dt { font-size: 12px; color: var(--rpi-subtle); }
-#rpi-app .rpi-metrics dd { margin: 0; line-height: 1.15; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
-#rpi-app .rpi-section-title { margin: 22px 0 10px; }
-#rpi-app .rpi-modules { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
-#rpi-app .rpi-module { display: flex; flex-direction: column; align-items: flex-start; }
-#rpi-app .rpi-module-title { display: flex; align-items: center; gap: 8px; }
-#rpi-app .rpi-module-title .dashicons { color: var(--rpi-primary); }
-#rpi-app .rpi-module .rpi-description { margin: 9px 0 13px; }
-#rpi-app .rpi-module-link { margin-top: auto; font-size: 13px; font-weight: 500; }
-#rpi-app .rpi-recent .rpi-description { margin-top: 12px; }
-#rpi-app .rpi-btn { display: inline-flex; justify-content: center; align-items: center; gap: 6px; vertical-align: middle; min-height: 34px; padding: 5px 12px; box-shadow: none; border: 1px solid var(--rpi-primary); border-radius: 4px; background: var(--rpi-primary); color: #fff; font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1.5; text-decoration: none; cursor: pointer; }
-#rpi-app .rpi-btn:hover:not(:disabled) { color: #fff; background: var(--rpi-hover); border-color: var(--rpi-hover); }
-#rpi-app .rpi-btn.rpi-secondary { color: var(--rpi-primary); background: #fff; }
-#rpi-app .rpi-btn.rpi-secondary:hover:not(:disabled) { color: var(--rpi-hover); background: #f3f7fa; }
-#rpi-app .rpi-btn:disabled { cursor: default; color: #646970; border-color: #dcdcde; background: #f6f7f7; }
+#rpi-app .rpi-mode label span { display: block; padding: 5px 12px; border-radius: 5px; }
+#rpi-app .rpi-mode input:checked + span { background: var(--rpi-surface); color: var(--rpi-text); font-weight: 610; box-shadow: 0 1px 3px #17212a26; }
+#rpi-app .rpi-mode input:focus-visible + span { outline: 2px solid var(--rpi-primary); outline-offset: 1px; }
+
+#rpi-app .rpi-overview, #rpi-app .rpi-ledger {
+  display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(222px, 1fr);
+  gap: clamp(20px, 3.2vw, 48px); align-items: stretch;
+}
+#rpi-app .rpi-feature {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; align-items: center; min-height: clamp(255px, 21vw, 334px);
+  padding: clamp(24px, 3vw, 44px); border-radius: 10px;
+  background: #080e17 url('fold-study.jpg') center center / cover no-repeat; color: white;
+}
+#rpi-app .rpi-feature-copy { width: min(52%, 345px); }
+#rpi-app .rpi-feature h2 { color: #fafbf7; font-size: clamp(42px, 4.5vw, 68px); font-weight: 480; letter-spacing: -.049em; line-height: .98; }
+#rpi-app .rpi-feature em { font-family: var(--rpi-serif); font-weight: 400; letter-spacing: -.055em; }
+#rpi-app .rpi-feature p { max-width: 29ch; margin: 14px 0 18px; color: #dde2e8; font-size: 13px; }
+#rpi-app .rpi-feature .rpi-launch { background: #f8f8f2; color: #15202a; border-color: #f8f8f2; }
+#rpi-app .rpi-feature .rpi-launch:hover { color: #0c1824; background: white; border-color: white; }
+#rpi-app .rpi-feature .rpi-launch:focus-visible { outline-color: #9ab8ff; }
+#rpi-app .rpi-arrow { display: inline-block; font: 17px/1 var(--rpi-sans); }
+#rpi-app .rpi-index { display: flex; flex-direction: column; min-width: 0; padding: 17px 0 0; border-top: 2px solid var(--rpi-text); }
+#rpi-app .rpi-index h2, #rpi-app .rpi-tools h2 { font-size: 20px; }
+#rpi-app .rpi-metrics { display: grid; flex: 1; margin-top: 8px; }
+#rpi-app .rpi-metrics > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; border-bottom: 1px solid var(--rpi-border); padding: 8px 0; }
+#rpi-app .rpi-metrics dd { margin: 0; color: var(--rpi-text); font-size: clamp(28px, 3vw, 44px); line-height: 1; font-weight: 465; letter-spacing: -.07em; font-variant-numeric: tabular-nums; }
+#rpi-app .rpi-metrics dt { margin: 0; font-size: 13px; color: var(--rpi-subtle); }
+#rpi-app .rpi-metrics a { color: inherit; text-decoration: none; }
+#rpi-app .rpi-metrics a:hover { color: var(--rpi-primary); text-decoration: underline; }
+#rpi-app .rpi-ledger { margin-top: clamp(25px, 3.6vw, 52px); }
+#rpi-app .rpi-recent, #rpi-app .rpi-tools { min-width: 0; border-top: 1px solid var(--rpi-rule); padding-top: 16px; }
+#rpi-app .rpi-text-link { color: var(--rpi-text); font-size: 12px; font-weight: 530; }
+#rpi-app .rpi-tools h2 { margin-bottom: 9px; }
+#rpi-app .rpi-tool {
+  display: grid; grid-template-columns: 22px minmax(0,1fr) 15px; column-gap: 12px; align-items: center;
+  padding: 12px 0; color: var(--rpi-text); border-bottom: 1px solid var(--rpi-border); text-decoration: none;
+}
+#rpi-app .rpi-tool strong, #rpi-app .rpi-tool small { display: block; }
+#rpi-app .rpi-tool strong { font-weight: 580; font-size: 14px; letter-spacing: -.025em; }
+#rpi-app .rpi-tool small, #rpi-app .rpi-time small { color: var(--rpi-muted); font-size: 12px; }
+#rpi-app .rpi-tool .rpi-glyph { color: var(--rpi-subtle); }
+#rpi-app .rpi-tool .rpi-arrow { color: var(--rpi-muted); font-size: 14px; }
+#rpi-app .rpi-tool:hover :is(strong,.rpi-arrow) { color: var(--rpi-primary); }
+#rpi-app .rpi-time small { display: block; font: 10px/1.6 var(--rpi-mono); }
+#rpi-app .rpi-empty { margin-top: 16px; padding-block: 24px; border-top: 1px solid var(--rpi-border); }
+
+#rpi-app .rpi-panel { min-width: 0; border: 1px solid var(--rpi-border); background: var(--rpi-surface); border-radius: 9px; padding: clamp(18px, 2.3vw, 32px); }
+#rpi-app .rpi-main > .rpi-panel + .rpi-panel { margin-top: 18px; }
+#rpi-app .rpi-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 38px; padding: 7px 15px;
+  vertical-align: middle; border: 1px solid var(--rpi-text); border-radius: 6px; box-shadow: none;
+  background: var(--rpi-text); color: white; font: 550 13px/1.4 var(--rpi-sans); text-decoration: none; cursor: pointer;
+}
+#rpi-app .rpi-btn:hover:not(:disabled) { color: white; background: #293c51; border-color: #293c51; }
+#rpi-app .rpi-btn.rpi-secondary { color: var(--rpi-text); background: var(--rpi-surface); border-color: #aeb8b8; }
+#rpi-app .rpi-btn.rpi-secondary:hover:not(:disabled) { color: var(--rpi-primary); background: #f3f5fa; border-color: #8798c0; }
+#rpi-app .rpi-btn:disabled { background: #e8eae7; color: #637077; border-color: #d6dcd8; cursor: default; }
 #rpi-app .rpi-link-button { color: var(--rpi-primary); background: transparent; border: 0; text-decoration: underline; cursor: pointer; font: inherit; }
 #rpi-app .rpi-actions, #rpi-app .rpi-filterbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
-#rpi-app .rpi-filterbar { align-items: flex-end; margin-bottom: 12px; }
-#rpi-app .rpi-field, #rpi-app .rpi-label { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; font-weight: 600; }
-#rpi-app .rpi-panel > .rpi-label { margin-top: 12px; }
-#rpi-app input[type="search"], #rpi-app input[type="text"], #rpi-app select { max-width: 100%; min-height: 34px; border: 1px solid #8c8f94; border-radius: 4px; background-color: #fff; color: var(--rpi-text); font: inherit; font-size: 13px; font-weight: 400; }
-#rpi-app input[type="search"], #rpi-app input[type="text"] { padding: 4px 9px; }
-#rpi-app select { padding: 3px 26px 3px 8px; }
-#rpi-app .rpi-check { display: flex; align-items: flex-start; gap: 7px; width: fit-content; margin: 12px 0; }
-#rpi-app .rpi-check input { margin: 3px 0 0; flex: none; }
-#rpi-app .rpi-tablewrap { max-width: 100%; max-height: 65vh; overflow: auto; margin: 12px 0; border: 1px solid var(--rpi-border); border-radius: 4px; }
+#rpi-app .rpi-filterbar { align-items: end; margin: 17px 0 12px; }
+#rpi-app .rpi-field, #rpi-app .rpi-label { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 13px; font-weight: 580; }
+#rpi-app .rpi-panel > .rpi-label { margin-top: 14px; }
+#rpi-app :is(input[type="search"], input[type="text"], select) { max-width: 100%; min-height: 36px; border: 1px solid #9ca8a8; border-radius: 5px; background-color: #fff; color: var(--rpi-text); font: 440 13px/1.45 var(--rpi-sans); }
+#rpi-app :is(input[type="search"], input[type="text"]) { padding: 5px 10px; }
+#rpi-app select { padding: 5px 27px 5px 10px; }
+#rpi-app .rpi-check { display: flex; align-items: flex-start; gap: 9px; width: fit-content; margin: 12px 0; }
+#rpi-app .rpi-check input { flex: none; margin: 3px 0 0; }
+#rpi-app .rpi-tablewrap { max-width: 100%; max-height: 65vh; overflow: auto; margin: 17px 0 12px; border-block: 1px solid var(--rpi-rule); }
 #rpi-app table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-#rpi-app th, #rpi-app td { text-align: start; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #e5e5e6; overflow-wrap: anywhere; }
+#rpi-app th, #rpi-app td { text-align: start; vertical-align: middle; padding: 11px 12px; border-bottom: 1px solid var(--rpi-border); overflow-wrap: anywhere; }
 #rpi-app tr:last-child td { border-bottom: 0; }
-#rpi-app thead th { position: sticky; top: 0; z-index: 1; background: #f6f7f7; color: var(--rpi-subtle); font-weight: 600; }
-#rpi-app .rpi-status { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--rpi-border); border-radius: 4px; font-size: 12px; }
-#rpi-app .rpi-note, #rpi-app .rpi-warning, #rpi-app .rpi-error { margin: 12px 0; padding: 9px 12px; background: #f0f6fc; border-inline-start: 3px solid #72aee6; color: var(--rpi-text); }
-#rpi-app .rpi-warning { background: #fcf7e5; border-color: #bf8700; }
-#rpi-app .rpi-error { background: #fcf0f1; border-color: #d63638; }
+#rpi-app thead th { position: sticky; top: 0; z-index: 1; background: #eceee8; color: var(--rpi-subtle); font: 560 11px/1.45 var(--rpi-sans); }
+#rpi-app .rpi-tablewrap tbody tr:hover { background: #eff1ed; }
+#rpi-app .rpi-status { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--rpi-sans); text-transform: capitalize; }
+#rpi-app .rpi-status::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+#rpi-app .rpi-status[data-tone="success"] { color: var(--rpi-success); }
+#rpi-app .rpi-status[data-tone="active"] { color: var(--rpi-primary); }
+#rpi-app .rpi-status[data-tone="warning"] { color: var(--rpi-warning); }
+#rpi-app :is(.rpi-note,.rpi-warning,.rpi-error) { padding: 12px 15px; margin: 12px 0; border-inline-start: 3px solid #7c94b0; background: #eaf0f1; color: var(--rpi-text); }
+#rpi-app .rpi-warning { background: #faf0d9; border-color: #ac7926; }
+#rpi-app .rpi-error { background: #fae9e8; border-color: var(--rpi-error); }
 #rpi-app .rpi-section { margin-top: 18px; }
 #rpi-app .rpi-details { margin: 12px 0; }
 #rpi-app summary { color: var(--rpi-primary); cursor: pointer; width: fit-content; }
-#rpi-app .rpi-settings { display: grid; grid-template-columns: 180px minmax(0,1fr); gap: 16px; }
-#rpi-app .rpi-settings nav { display: flex; flex-direction: column; align-self: start; gap: 2px; }
-#rpi-app .rpi-settings nav button { display: flex; align-items: center; gap: 8px; background: transparent; padding: 10px 12px; border: 1px solid transparent; border-radius: 4px; font: inherit; cursor: pointer; color: var(--rpi-subtle); text-align: start; }
-#rpi-app .rpi-settings nav button[aria-current] { color: var(--rpi-hover); background: #fff; border-color: var(--rpi-border); font-weight: 600; }
-#rpi-app .rpi-settings fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-#rpi-app .rpi-setting-row { border-top: 1px solid #ececed; padding-top: 14px; margin-top: 14px; }
-#rpi-app .rpi-settings-save { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+#rpi-app .rpi-settings { display: grid; grid-template-columns: minmax(155px, .32fr) minmax(0,1fr); gap: clamp(18px, 3vw, 46px); }
+#rpi-app .rpi-settings nav { align-self: start; display: grid; border-block: 1px solid var(--rpi-rule); }
+#rpi-app .rpi-settings nav button { display: flex; align-items: center; gap: 10px; padding: 13px 12px; border: 0; border-inline-start: 2px solid transparent; color: var(--rpi-subtle); background: none; font: inherit; text-align: start; cursor: pointer; }
+#rpi-app .rpi-settings nav button[aria-current] { background: #ecefea; border-inline-start-color: var(--rpi-primary); color: var(--rpi-text); font-weight: 600; }
+
+#rpi-app .rpi-settings fieldset { min-width: 0; padding: 0; border: 0; }
+#rpi-app .rpi-setting-row { border-top: 1px solid var(--rpi-border); padding-top: 16px; margin-top: 16px; }
+#rpi-app .rpi-settings-save { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 #rpi-app .rpi-settings-save [role=status] { color: var(--rpi-subtle); font-size: 13px; }
-@media (max-width: 1000px) {
-  #rpi-app .rpi-overview { grid-template-columns: 1fr; }
-  #rpi-app .rpi-modules { gap: 10px; }
+#rpi-app .rpi-system-grid { display: grid; grid-template-columns: 1.13fr 1fr; align-items: start; gap: 20px; }
+/* Four small line symbols for navigation. All identify labeled controls. */
+#rpi-app .rpi-glyph { position: relative; display: inline-block; flex: none; width: 18px; height: 18px; }
+#rpi-app .rpi-glyph i { position: absolute; display: block; }
+#rpi-app .rpi-glyph-layers i { inset-inline-start: 2px; width: 13px; height: 8px; border: 1.45px solid currentColor; transform: rotate(-24deg) skewX(16deg); background: var(--rpi-bg); }
+#rpi-app .rpi-glyph-layers i:nth-child(1) { top: 8px; }
+#rpi-app .rpi-glyph-layers i:nth-child(2) { top: 5px; }
+#rpi-app .rpi-glyph-layers i:nth-child(3) { top: 2px; }
+#rpi-app .rpi-glyph-sliders i { left: 2px; width: 14px; border-top: 1.45px solid currentColor; }
+#rpi-app .rpi-glyph-sliders i::before { content: ''; position: absolute; top: -3px; width: 4px; height: 5px; border: 1px solid currentColor; background: var(--rpi-bg); }
+#rpi-app .rpi-glyph-sliders i:nth-child(1) { top: 4px; }
+#rpi-app .rpi-glyph-sliders i:nth-child(2) { top: 9px; }
+#rpi-app .rpi-glyph-sliders i:nth-child(3) { top: 14px; }
+#rpi-app .rpi-glyph-sliders i:nth-child(odd)::before { left: 3px; }
+#rpi-app .rpi-glyph-sliders i:nth-child(2)::before { left: 9px; }
+#rpi-app .rpi-glyph-signal i { bottom: 2px; width: 3px; background: currentColor; }
+#rpi-app .rpi-glyph-signal i:nth-child(1) { left: 2px; height: 5px; }
+#rpi-app .rpi-glyph-signal i:nth-child(2) { left: 7px; height: 9px; }
+#rpi-app .rpi-glyph-signal i:nth-child(3) { left: 12px; height: 14px; }
+#rpi-app .rpi-glyph-sheet { border: 1.45px solid currentColor; border-radius: 2px; width: 15px; height: 17px; margin-inline: 1.5px; }
+#rpi-app .rpi-glyph-sheet i { left: 2px; right: 2px; border-top: 1px solid currentColor; }
+#rpi-app .rpi-glyph-sheet i:nth-child(1) { top: 4px; }
+#rpi-app .rpi-glyph-sheet i:nth-child(2) { top: 7px; }
+#rpi-app .rpi-glyph-sheet i:nth-child(3) { top: 10px; }
+#rpi-app .rpi-explorer { display: grid; grid-template-columns: minmax(185px, .28fr) minmax(0,1fr); gap: clamp(18px, 2.5vw, 38px); align-items: start; }
+#rpi-app .rpi-catalog { border-top: 2px solid var(--rpi-text); padding-top: 17px; min-width: 0; }
+#rpi-app .rpi-catalog h2 { font-size: 20px; margin-bottom: 18px; }
+#rpi-app .rpi-catalog select { width: 100%; text-overflow: ellipsis; }
+#rpi-app .rpi-pod-spec { border-top: 1px solid var(--rpi-border); margin-top: 20px; }
+#rpi-app .rpi-pod-spec > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; border-bottom: 1px solid var(--rpi-border); padding: 9px 0; }
+#rpi-app .rpi-pod-spec dt { font-size: 12px; color: var(--rpi-subtle); }
+#rpi-app .rpi-pod-spec dd { margin: 0; }
+#rpi-app .rpi-schema-empty { min-height: 180px; padding: 24px; border-block: 1px solid var(--rpi-rule); }
+#rpi-app .rpi-schema-empty .rpi-glyph { margin-bottom: 12px; color: var(--rpi-primary); }
+#rpi-app .rpi-explorer .rpi-filterbar > label:first-child { flex: 1 1 170px; }
+#rpi-app .rpi-explorer input[type="search"] { width: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  #rpi-app :is(.rpi-btn,.rpi-utility,.rpi-tool .rpi-arrow) { transition: color .14s ease, border-color .14s ease, background-color .14s ease, transform .14s ease; }
+  #rpi-app .rpi-tool:hover .rpi-arrow { transform: translate(1px,-1px); }
 }
-@media (max-width: 700px) {
-  #rpi-app { margin: 10px 10px 24px 0; }
-  #rpi-app .rpi-header { padding: 10px 12px; }
+@media (max-width: 940px) {
+  #rpi-app .rpi-overview, #rpi-app .rpi-ledger { grid-template-columns: minmax(0,1fr); gap: 24px; }
+  #rpi-app .rpi-index { border-top: 1px solid var(--rpi-rule); }
+  #rpi-app .rpi-metrics { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; margin-top: 16px; }
+  #rpi-app .rpi-metrics > div { display: flex; flex-direction: column-reverse; align-items: start; justify-content: end; gap: 6px; padding: 0 0 10px; }
+  #rpi-app .rpi-feature { min-height: 270px; }
+  #rpi-app .rpi-system-grid, #rpi-app .rpi-explorer { grid-template-columns: minmax(0,1fr); }
+  #rpi-app .rpi-catalog select { width: auto; }
+}
+@media (max-width: 625px) {
+  #rpi-app .rpi-header { min-height: 55px; }
   #rpi-app .rpi-brand { font-size: 15px; gap: 6px; }
-  #rpi-app .rpi-brand img { width: 29px; height: 29px; }
+  #rpi-app .rpi-brand img { width: 28px; height: 28px; }
+  #rpi-app .rpi-location { display: none; }
+  #rpi-app .rpi-header-tools { gap: 8px; }
   #rpi-app .rpi-version { display: none; }
-  #rpi-app .rpi-utility { padding: 0; border: 0; }
-  #rpi-app .rpi-main { margin-top: 16px; }
-  #rpi-app h1 { font-size: 23px; }
-  #rpi-app .rpi-modules, #rpi-app .rpi-settings { grid-template-columns: minmax(0,1fr); }
-  #rpi-app .rpi-settings nav { flex-direction: row; }
-  #rpi-app .rpi-panel { padding: 14px; }
-  #rpi-app .rpi-metrics > div { padding-inline: 8px; }
+  #rpi-app .rpi-main { margin-top: 24px; }
+  #rpi-app .rpi-page-title { align-items: start; gap: 14px; margin-bottom: 18px; }
+  #rpi-app .rpi-page-title .rpi-description { font-size: 13px; }
+  #rpi-app .rpi-mode { display: flex; align-items: center; gap: 8px; }
+  #rpi-app .rpi-mode legend { float: left; padding-top: 7px; margin-inline-end: 7px; }
+  #rpi-app .rpi-feature { min-height: 255px; padding: 22px; background-position: 54% center; }
+  #rpi-app .rpi-feature::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #080e17 1%, #080e17ee 28%, #080e178a 55%, transparent 76%); }
+  #rpi-app .rpi-feature-copy { width: 68%; }
+  #rpi-app .rpi-feature p { font-size: 12px; }
+  #rpi-app .rpi-metrics { gap: 10px; }
+  #rpi-app .rpi-metrics dt { font-size: 12px; line-height: 1.3; }
+  #rpi-app .rpi-settings { grid-template-columns: minmax(0,1fr); }
+  #rpi-app .rpi-settings nav { display: flex; border-block: 0; gap: 4px; }
+  #rpi-app .rpi-settings nav button { padding: 9px; }
   #rpi-app .rpi-tablewrap { max-height: 60vh; }
+  #rpi-app .rpi-recent th, #rpi-app .rpi-recent td { padding: 8px 6px; font-size: 11px; }
+  #rpi-app .rpi-recent :is(code,.rpi-status) { font-size: 11px; }
+}
+@media (max-width: 782px) {
+  #wpbody-content > #rpi-app.wrap { margin-inline-start: -10px; }
+  #rpi-app { --rpi-gutter: clamp(12px, 3.5vw, 25px); }
+}
+@media (forced-colors: active) {
+  #rpi-app .rpi-mode input:checked + span { outline: 2px solid Highlight; }
+  #rpi-app .rpi-status::before { border: 1px solid CanvasText; }
 }

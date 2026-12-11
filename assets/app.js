@@ -137,8 +137,8 @@
         button('Refresh history', () => inspect(detail?.token), busy, true)),
       !jobs?.length && !busy && note(jobs ? 'Your import history is empty.' : 'History could not be loaded.'),
       !detail && jobs?.length > 0 && table('Import history', ['Destination', 'Started', 'Progress', 'Status', 'Review'], jobs.map(job =>
-        row(job.token, code(job.pod), new Date(job.started * 1000).toLocaleString(), job.cursor + ' / ' + job.total,
-          job.status, button('Inspect import', () => inspect(job.token), busy, true)))),
+        row(job.token, code(job.pod), h(StartedAt, {seconds:job.started}), job.cursor + ' / ' + job.total,
+          h(ImportStatus, {value:job.status}), button('Inspect import', () => inspect(job.token), busy, true)))),
       detail && h(Fragment, null, h('p', null, detail.pod + ' · ' + detail.status + ' · ' + detail.cursor + ' / ' + detail.total + ' records'),
         (detail.pending || detail.status === 'interrupted') && note('A row may have been partially written. Check its record and snapshot before taking further action.'),
         detail.pending && h('p', null, 'Pending row ', detail.pending.row, ' ', code(detail.pending.slug)),
@@ -169,7 +169,7 @@
 
 
   const titles = {dashboard:'Dashboard', import:'Import', explorer:'Pods Explorer', history:'Import History', settings:'Settings', status:'System Status'};
-  const icon = name => h('span', {className:'dashicons dashicons-' + name, 'aria-hidden':'true'});
+  const icon = name => h('span', {className:'rpi-glyph rpi-glyph-' + name, 'aria-hidden':true}, h('i'), h('i'), h('i'));
   const link = (text, url, style='') => h('a', {href:url, className:style || undefined}, text);
   const panel = (...children) => h('section', {className:'rpi-panel'}, ...children);
   const hint = text => h('p', {className:'rpi-description'}, text);
@@ -197,10 +197,22 @@
       h('button', {type:'button',className:'rpi-link-button',onClick:resource.retry}, 'Retry'));
   }
 
-  function overviewTabs(active) {
-    return h('nav', {className:'rpi-tabs', 'aria-label':'Dashboard views'},
-      ...[['dashboard','Overview'],['status','System Status']].map(([key, text]) =>
-        h('a', {key,href:config.urls[key],'aria-current':active === key ? 'page' : undefined}, text)));
+  function PageHeading({title, description, children}) {
+    return h('div', {className: 'rpi-page-title'},
+      h('div', null, h('h1', null, title), description && hint(description)), children);
+  }
+
+  function ImportStatus({value}) {
+    const tone = {completed: 'success', running: 'active', interrupted: 'warning', stopped: 'warning'}[value] || 'neutral';
+    return h('span', {className: 'rpi-status', 'data-tone': tone}, String(value || 'Unknown'));
+  }
+
+  function StartedAt({seconds}) {
+    const date = new Date(seconds * 1000);
+    if (seconds == null || !Number.isFinite(date.getTime())) return '—';
+    return h('time', {className: 'rpi-time', dateTime: date.toISOString()},
+      date.toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'}),
+      h('small', null, date.toLocaleTimeString(undefined, {hour:'2-digit', minute:'2-digit'})));
   }
 
   function ModeControl({advanced, save, busy}) {
@@ -224,39 +236,50 @@
     const history = useRead(() => api('history'), []);
     const schemas = useRead(() => pods.data ? countCustomFields(pods.data) : null, [pods.data]);
     const stats = [
-      ['Detected Pods', pods.data?.length], ['Supported custom fields', schemas.data],
-      ['Saved imports', history.data?.jobs.length],
+      ['Detected Pods', pods.data?.length, 'explorer'],
+      ['Supported custom fields', schemas.data, 'explorer'],
+      ['Saved imports', history.data?.jobs.length, 'history'],
+    ];
+    const tools = [
+      ['explorer', 'layers', 'Pods Explorer', 'Field definitions and relationships'],
+      ['settings', 'sliders', 'Settings', 'Your import preferences'],
+      ['status', 'signal', 'System Status', 'Environment and file limits'],
     ];
     return h(Fragment, null,
-      h('div', {className:'rpi-page-title'}, h('div', null, h('h1', null, 'Dashboard'),
-        hint('Manage CSV imports, inspect Pods fields and review changes to your content.')),
-        h(ModeControl,{advanced:preferences.advanced, save, busy})),
-      overviewTabs('dashboard'),
-      !config.system.pods && h('p', {className:'rpi-warning',role:'status'}, 'Pods is inactive. Activate Pods to discover destinations.'),
+      h(PageHeading, {title:'Workspace overview', description:'Manage imports and explore the structure of your content.'},
+        h(ModeControl, {advanced: preferences.advanced, save, busy})),
+      !config.system.pods && h('p', {className:'rpi-warning', role:'status'}, 'Pods is inactive. Activate Pods to discover destinations.'),
       problem(pods), problem(schemas), problem(history),
       h('div', {className:'rpi-overview'},
-        h('section', {className:'rpi-panel rpi-start'},
-          h('div', {className:'rpi-icon-tile'}, icon('upload')),
-          h('div', null, h('h2', null, 'Import a CSV'), hint('Upload a file, map its columns and review every change before importing.'),
-            link('Start import', config.urls.import, 'rpi-btn'))),
-        h('section', {className:'rpi-panel rpi-summary'}, h('h2', null, 'Workspace summary'),
-          h('dl', {className:'rpi-metrics'}, ...stats.map(([name, value]) =>
-            h('div', {key:name}, h('dt', null, name), h('dd', null, value == null ? '—' : count(value))))),
+        h('section', {className:'rpi-feature'},
+          h('div', {className:'rpi-feature-copy'},
+            h('h2', null, 'From CSV', h('br'), h('em', null, 'to Pods.')),
+            h('p', null, 'Map your columns and review every change before importing.'),
+            link(h(Fragment, null, 'Start import', h('span', {className:'rpi-arrow', 'aria-hidden':true}, '→')),
+              config.urls.import, 'rpi-btn rpi-launch'))),
+        h('section', {className:'rpi-index'},
+          h('h2', null, 'At a glance'),
+          h('dl', {className:'rpi-metrics'}, stats.map(([name, value, destination]) =>
+            h('div', {key:name},
+              h('dt', null, link(name, config.urls[destination])),
+              h('dd', null, value == null ? '—' : count(value))))),
           (pods.loading || history.loading || schemas.loading) && busyText('Reading workspace data…'))),
-      h('h2', {className:'rpi-section-title'}, 'Modules'),
-      h('div', {className:'rpi-modules'}, ...[
-        ['explorer','networking','Pods Explorer','Inspect field groups, requirements and relationship targets.','Explore Pods'],
-        ['history','backup','Import History','Review processed rows, download reports and recover supported updates.','View history'],
-        ['settings','admin-settings','Settings','Choose your interface mode and default import options.','Manage settings'],
-      ].map(([key, glyph, title, body, action]) => h('section', {className:'rpi-panel rpi-module',key},
-        h('div', {className:'rpi-module-title'}, icon(glyph), h('h3', null, title)), hint(body), link(action,config.urls[key],'rpi-module-link')))),
-      h('section', {className:'rpi-panel rpi-recent'}, h('div', {className:'rpi-line'},
-        h('h2', null, 'Recent imports'), link('View all imports', config.urls.history)),
-        history.loading ? busyText('Loading imports…') : history.error ? hint('Import history is unavailable.') :
-          history.data.jobs.length ? table('Recent imports', ['Destination','Started','Rows processed','Status'],
-            history.data.jobs.slice(0,5).map(job=>row(job.token,code(job.pod),new Date(job.started*1000).toLocaleString(),
-              count(job.cursor) + ' / ' + count(job.total), h('span',{className:'rpi-status'},job.status)))) :
-            hint('Your first import will appear here after execution begins.')));
+      h('div', {className:'rpi-ledger'},
+        h('section', {className:'rpi-recent'},
+          h('div', {className:'rpi-line'}, h('h2', null, 'Recent imports'),
+            link('View history', config.urls.history, 'rpi-text-link')),
+          history.loading ? busyText('Loading imports…') : history.error ? hint('Import history is unavailable.') :
+            history.data.jobs.length ? table('Recent imports', ['Destination','Started','Processed','Status'],
+              history.data.jobs.slice(0,5).map(job => row(job.token, code(job.pod), h(StartedAt, {seconds:job.started}),
+                count(job.cursor) + ' / ' + count(job.total), h(ImportStatus, {value:job.status})))) :
+              h('div', {className:'rpi-empty'}, h('h3', null, 'No imports yet'),
+                hint('Your first import will appear here once execution begins.'))),
+        h('nav', {className:'rpi-tools', 'aria-label':'Workspace tools'},
+          h('h2', null, 'Workspace tools'),
+          ...tools.map(([destination, glyph, title, description]) =>
+            h('a', {key:destination, href:config.urls[destination], className:'rpi-tool'},
+              icon(glyph), h('span', null, h('strong', null, title), h('small', null, description)),
+              h('span', {className:'rpi-arrow', 'aria-hidden':true}, '↗'))))));
   }
 
   function ExplorerFields({target, advanced}) {
@@ -287,11 +310,23 @@
 
   function Explorer({pods, advanced}) {
     const [target, setTarget] = useState('');
-    return h(Fragment,null,h('h1',null,'Pods Explorer'),hint('Inspect the schema of each available meta-backed post type.'),
-      panel(h('h2',null,'Choose a Pod'),problem(pods),pods.loading ? busyText('Loading Pods…') :
-        pods.data?.length ? label('Destination Pod',select('Destination Pod',target,setTarget,[['','Select a Pod'],...pods.data.map(p=>[p.name,p.label+' · '+p.name])])) :
-          !pods.error && hint('No supported Pods are available to your account.')),
-      target && panel(h(ExplorerFields,{key:target,target,advanced})));
+    const selected = pods.data?.find(pod => pod.name === target);
+    return h(Fragment, null,
+      h(PageHeading, {title:'Pods Explorer', description:'Browse field groups, requirements and relationship targets.'}),
+      h('div', {className:'rpi-explorer'},
+        h('section', {className:'rpi-catalog'},
+          h('h2', null, 'Pod directory'), problem(pods),
+          pods.loading ? busyText('Loading Pods…') : pods.data?.length
+            ? label('Destination Pod', select('Destination Pod', target, setTarget,
+                [['', 'Select a Pod'], ...pods.data.map(pod => [pod.name, pod.label + ' · ' + pod.name])]))
+            : !pods.error && hint('No supported Pods are available to your account.'),
+          selected && h('dl', {className:'rpi-pod-spec'},
+            h('div', null, h('dt', null, 'Machine name'), h('dd', null, code(selected.name))),
+            selected.storage && h('div', null, h('dt', null, 'Storage'), h('dd', null, code(selected.storage))))),
+        target ? panel(h(ExplorerFields, {key:target, target, advanced})) :
+          !!pods.data?.length && h('section', {className:'rpi-schema-empty'},
+            icon('layers'), h('h2', null, 'Select a Pod to explore its fields'),
+            hint('The directory lists the destinations available to your account.'))));
   }
 
   function Settings({preferences,save,busy}) {
@@ -305,10 +340,10 @@
       const patch = Object.fromEntries(Object.entries(draft).filter(([key,value])=>preferences[key] !== value));
       if (dirty && await save(patch)) setSaved(true);
     }
-    return h(Fragment,null,h('h1',null,'Settings'),hint('These defaults apply to new imports for your account on this site.'),
+    return h(Fragment,null,h(PageHeading, {title:'Settings', description:'Set the defaults for your imports on this site.'}),
       h('div',{className:'rpi-settings'},
         h('nav',{'aria-label':'Settings sections'},...[
-          ['general','admin-settings','General'],['defaults','media-spreadsheet','Import defaults']
+          ['general','sliders','General'],['defaults','sheet','Import defaults']
         ].map(([key,glyph,title])=>h('button',{type:'button',key,'aria-current':section===key?'true':undefined,
           onClick:()=>{setSection(key);setSaved(false);}},icon(glyph),title))),
         h('form',{className:'rpi-panel',onSubmit:submit},
@@ -330,7 +365,8 @@
 
   function SystemStatus({pods}) {
     const sys = config.system;
-    return h(Fragment,null,h('h1',null,'System Status'),hint('Review the components and limits used by this installation.'),overviewTabs('status'),
+    return h(Fragment,null,h(PageHeading, {title:'System Status', description:'Check the services and limits available to this installation.'}),
+      h('div', {className:'rpi-system-grid'},
       panel(h('h2',null,'Environment'),table('Environment',['Component','Detected value'],[
         row('plugin','Redux Pods Importer',config.version),row('wordpress','WordPress',sys.wordpress),row('php','PHP',sys.php),
         row('pods','Pods Framework',sys.pods || 'Inactive · required for imports'),row('yoast','Yoast SEO',sys.yoast || 'Inactive · optional'),
@@ -339,7 +375,7 @@
       panel(h('h2',null,'CSV limits'),table('CSV limits',['Limit','Effective value'],[
         row('bytes','File size',count(sys.maxUploadBytes)+' bytes'),row('rows','Data rows',count(sys.maxRows)),
         row('cols','Columns',count(sys.maxColumns)),row('cells','Data cells',count(sys.maxCells)),row('utf','Encoding','UTF-8, with or without BOM'),
-      ])));
+      ]))));
   }
 
   function App() {
@@ -362,19 +398,24 @@
       dashboard:()=>h(Dashboard,{pods,preferences,save,busy:!!busy}),
       explorer:()=>h(Explorer,{pods,advanced:preferences.advanced}),
       settings:()=>h(Settings,{preferences,save,busy:!!busy}),
-      history:()=>h(Fragment,null,h('h1',null,'Import History'),hint('Inspect your saved imports, resume an eligible job or review a recovery snapshot.'),
+      history:()=>h(Fragment,null,h(PageHeading, {title:'Import History', description:'Inspect records, resume an import or recover a supported change.'}),
         panel(h(History,{busy:!!busy,run}))),
       status:()=>h(SystemStatus,{pods}),
-      import:()=>h(Fragment,null,h('h1',null,'Import'),problem(pods),
+      import:()=>h(Fragment,null,h(PageHeading, {title:'Import workspace'}),problem(pods),
         h(window.RPIWizard,{pods:pods.data || [],advanced:preferences.advanced,preferences,
           initialPod:config.initialPod,api,downloadReport,historyUrl:config.urls.history,editUrl:config.adminEdit})),
     };
     return h(Fragment,null,
-      h('header',{className:'rpi-header'},link(h(Fragment,null,h('img',{src:config.logo,width:36,height:36,alt:''}),
-        h('span',null,'Redux Pods Importer')),config.urls.dashboard,'rpi-brand'),
-        h('div',{className:'rpi-header-tools'},h('span',{className:'rpi-version'},'v'+config.version),
-          link(h(Fragment,null,icon('admin-generic'),'Settings'),config.urls.settings,'rpi-utility'))),
-      h('main',{className:'rpi-main'},error && h('div',{className:'rpi-error',role:'alert'},error),
+      h('header', {className:'rpi-header'},
+        h('div', {className:'rpi-head-path'},
+          link(h(Fragment, null, h('img', {src:config.logo, width:36, height:36, alt:''}),
+            h('span', null, h('strong', null, 'Redux'), ' Pods Importer')), config.urls.dashboard, 'rpi-brand'),
+          h('span', {className:'rpi-location', 'aria-current':'page'}, titles[section])),
+        h('div', {className:'rpi-header-tools'},
+          h('span', {className:'rpi-version'}, 'v' + config.version),
+          h('a', {href:config.urls.settings, className:'rpi-utility', 'aria-label':'Settings', title:'Settings'},
+            icon('sliders')))),
+      h('main', {className:'rpi-main', 'data-section':section}, error && h('div',{className:'rpi-error',role:'alert'},error),
         busy && busyText(busy),sections[section]()));
   }
 

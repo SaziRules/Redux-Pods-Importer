@@ -27,7 +27,12 @@
     const data = await response.json().catch(() => {
       throw new Error('WordPress returned an unreadable response. Check REST access and the PHP error log.');
     });
-    if (!response.ok) throw new Error(data.message || 'WordPress could not complete this request.');
+    if (!response.ok) {
+      const error = new Error(data.message || 'WordPress could not complete this request.');
+      error.status = response.status;
+      error.code = data.code;
+      throw error;
+    }
     return data;
   }
 
@@ -65,97 +70,7 @@
   const row = (key, ...cells) => h('tr', {key}, cells.map((cell, i) => h('td', {key: i}, cell)));
   const note = text => h('p', {className: 'rpi-note'}, text);
 
-  function SourcePreview({source}) {
-    if (!source.sample?.length) return null;
-    return h('details', {className: 'rpi-details'}, h('summary', null, 'Preview source rows'),
-      table('CSV preview', source.headers, source.sample.map((record, index) =>
-        row(index, ...source.headers.map(header => format(record[header]))))));
-  }
-
-  function Fields({fields, mapping, setField, headers, suggestions, details, busy}) {
-    const [search, setSearch] = useState('');
-    const [filter, setFilter] = useState('all');
-    const matches = fields.filter(field => {
-      if (!String(field.label + ' ' + field.key).toLowerCase().includes(search.toLowerCase())) return false;
-      if (filter === 'pending') return !mapping[field.key] && field.supported !== false;
-      if (filter === 'unsupported') return field.supported === false;
-      return filter === 'all' || field.group === filter;
-    });
-    return h(Fragment, null,
-      h('div', {className: 'rpi-formgrid'},
-        label('Search fields', h('input', {type: 'search', value: search, onChange: e => setSearch(e.target.value)})),
-        label('Filter fields', select('Filter fields', filter, setFilter, [
-          ['all', 'All fields'], ['pending', 'Unmapped'], ['unsupported', 'Unsupported'],
-          ['Core', 'WordPress'], ['Identity', 'Record identity'], ['Pods', 'Pods'], ['SEO', 'Yoast SEO']
-        ]))),
-      !matches.length ? note('No fields match these filters.') :
-        table('Field mappings', ['Destination', 'Type', 'CSV column', 'Match'], matches.map(field => {
-          const detail = details[field.key] || {};
-          const value = Object.hasOwn(mapping, field.key) ? mapping[field.key] : '';
-          const suggested = Object.hasOwn(suggestions, field.key) ? suggestions[field.key] : '';
-          const unsupported = field.supported === false;
-          const reason = unsupported ? (field.reason || 'Unsupported field configuration') :
-            (value !== suggested ? (value ? 'Manual selection' : 'Manually skipped') : detail.reason || 'No match');
-          return row(field.key,
-            h(Fragment, null, h('strong', null, field.label), field.required && ' (required)', code(field.key)),
-            h(Fragment, null, field.type, field.target && code(field.target + (field.multiple ? ' · multiple' : ' · single'))),
-            select('CSV column for ' + field.key, value, next => setField(field.key, next),
-              [['', 'Skip field'], ...headers.map(name => [name, name])], busy || unsupported),
-            h(Fragment, null, reason, !unsupported && value && value === suggested && detail.confidence != null &&
-              h('small', null, 'Confidence · ' + detail.confidence)));
-        })));
-  }
-
-  function Changes({changes}) {
-    const entries = Object.entries(changes || {});
-    if (!entries.length) return '—';
-    return h('details', null, h('summary', null, entries.length + (entries.length === 1 ? ' field' : ' fields')),
-      h('dl', {className: 'rpi-diffs'}, entries.map(([key, change]) => h('div', {key},
-        h('dt', null, code(key)), h('dd', null, h('small', null, 'Before'), format(change.before)),
-        h('dd', null, h('small', null, 'After'), format(change.after))))));
-  }
-
-  function Preflight({plan, busy, onEdit, onExecute}) {
-    const [allowLive, setAllowLive] = useState(false);
-    const [confirmed, setConfirmed] = useState(false);
-    const [page, setPage] = useState(0);
-    const size = 25;
-    const pages = Math.ceil(plan.rows.length / size);
-    return h(Fragment, null,
-      h('h2', null, plan.blocked ? 'Resolve validation errors' : 'Review planned changes'),
-      h('p', null, 'Preflight is a read-only preview. Expand a field count to review its values.'),
-      h('dl', {className: 'rpi-stats'}, [
-        ['Create', plan.counts.create], ['Update', plan.counts.update], ['Skip', plan.counts.skip],
-        ['Blocked', plan.blocked], ['Live updates', plan.live]
-      ].map(([name, count]) => h('div', {key: name}, h('dt', null, name), h('dd', null, count)))),
-      table('Preflight records', ['Row', 'Record', 'Action', 'Changes', 'Validation'], plan.rows.slice(page * size, (page + 1) * size).map(item =>
-        row(item.row, item.row, h(Fragment, null, code(item.slug), item.id ? '#' + item.id : null),
-          item.action || 'Blocked', h(Changes, {changes: item.changes}),
-          h('span', {className: item.errors.length ? 'rpi-bad' : item.warnings.length ? 'rpi-warn' : 'rpi-good'},
-            [...item.errors, ...item.warnings].join(' · ') || 'Ready')))),
-      pages > 1 && actions(button('Previous records', () => setPage(page - 1), page === 0, true),
-        h('span', null, (page + 1) + ' / ' + pages), button('Next records', () => setPage(page + 1), page + 1 === pages, true)),
-      plan.live > 0 && checkbox('Allow updates to ' + plan.live + ' published, private or scheduled records.', allowLive, setAllowLive, busy),
-      checkbox('I have reviewed this import and have a database backup.', confirmed, setConfirmed, busy || !!plan.blocked),
-      actions(button('Edit mapping', onEdit, busy, true),
-        button('Execute import', () => onExecute(allowLive), busy || !!plan.blocked || !confirmed || (!!plan.live && !allowLive))));
-  }
-
-  function Explorer({pods, busy, browse, selected, fields, usePod, canChoose}) {
-    return h(Fragment, null, h('h2', null, 'Installed Pods'), h('p', null, 'Inspect the fields available on each supported post type.'),
-      ...pods.map(pod => h('div', {className: 'rpi-podrow', key: pod.name},
-        h('div', null, h('strong', null, pod.label), code(pod.name)), button('Inspect ' + pod.label, () => browse(pod.name), busy, true))),
-      !pods.length && !busy && note('No supported Pods post types were found.'),
-      selected && h('section', {className: 'rpi-section'},
-        h('h3', null, 'Fields in ' + selected), table('Pod fields', ['Field', 'Group', 'Type', 'Configuration'], fields.map(field =>
-          row(field.key, h(Fragment, null, h('strong', null, field.label), code(field.key)), field.group_label || field.group,
-            field.type, [field.supported === false ? 'Unsupported' : 'Supported', field.required && 'Required',
-              field.target && (field.multiple ? 'Multiple · ' : 'Single · ') + field.target,
-              field.default != null && field.default !== '' && 'Default · ' + format(field.default)].filter(Boolean).join(' / ')))),
-        canChoose && actions(button('Import to ' + selected, () => usePod(selected), busy))));
-  }
-
-  function History({busy, run, currentPlan, onChanged}) {
+  function History({busy, run}) {
     const [jobs, setJobs] = useState(null);
     const [detail, setDetail] = useState(null);
     const [selectedRow, setSelectedRow] = useState(null);
@@ -196,7 +111,6 @@
         let cursor = detail.cursor;
         while (true) {
           const state = await api('execute', {body: {token: detail.token, cursor, confirm: true, allow_live: allowLive}});
-          onChanged(detail.token, state);
           setDetail(current => ({...current, cursor: state.cursor, results: state.results}));
           if (state.done || state.stopped) break;
           if (!Number.isInteger(state.cursor) || state.cursor <= cursor) throw new Error('WordPress did not advance the import. Refresh its history before retrying.');
@@ -219,7 +133,7 @@
     const needsLive = !!detail?.live;
     const approveLive = needsLive && checkbox('Allow changes to published, private or scheduled records.', allowLive, setAllowLive, busy);
     return h(Fragment, null,
-      h('div', {className: 'rpi-line'}, h('h2', null, detail ? 'Import details' : 'Recent imports'),
+      h('div', {className: 'rpi-line'}, h('h2', null, detail ? 'Import details' : 'Saved imports'),
         button('Refresh history', () => inspect(detail?.token), busy, true)),
       !jobs?.length && !busy && note(jobs ? 'Your import history is empty.' : 'History could not be loaded.'),
       !detail && jobs?.length > 0 && table('Import history', ['Destination', 'Started', 'Progress', 'Status', 'Review'], jobs.map(job =>
@@ -242,7 +156,7 @@
             button('Restore row', () => rollback(number), busy || !confirmed || (needsLive && !allowLive)))),
         mayResume && !selectedRow && h(Fragment, null, checkbox('Continue this approved import from its saved position.', confirmed, setConfirmed, busy),
           approveLive, button('Continue import', resume, busy || !confirmed || (needsLive && !allowLive))),
-        (terminal || detail.status === 'interrupted') && !selectedRow && currentPlan !== detail.token && h('details', {className: 'rpi-details'},
+        (terminal || detail.status === 'interrupted') && !selectedRow && h('details', {className: 'rpi-details'},
           h('summary', null, 'Remove recovery information'), checkbox('Permanently remove the history and recovery snapshots for this import.', confirmed, setConfirmed, busy),
           button('Remove import history', forget, busy || !confirmed)),
         mayResume && !selectedRow && h('details', {className: 'rpi-details'}, h('summary', null, 'Stop remaining rows'),
@@ -253,204 +167,220 @@
           button('Back to history', () => inspect(null), busy, true))));
   }
 
+
+  const titles = {dashboard:'Dashboard', import:'Import', explorer:'Pods Explorer', history:'Import History', settings:'Settings', status:'System Status'};
+  const icon = name => h('span', {className:'dashicons dashicons-' + name, 'aria-hidden':'true'});
+  const link = (text, url, style='') => h('a', {href:url, className:style || undefined}, text);
+  const panel = (...children) => h('section', {className:'rpi-panel'}, ...children);
+  const hint = text => h('p', {className:'rpi-description'}, text);
+  const busyText = message => h('p', {className:'rpi-muted', role:'status'}, message);
+  const count = n => Number(n).toLocaleString();
+
+  function useRead(load, deps) {
+    const [state, setState] = useState({loading:true});
+    const [attempt, setAttempt] = useState(0);
+    useEffect(() => {
+      let active = true;
+      setState({loading:true});
+      Promise.resolve().then(load).then(
+        data => { if (active) setState({data, loading:false}); },
+        error => { if (active) setState({error:error.message, loading:false}); }
+      );
+      return () => { active = false; };
+    }, [...deps, attempt]);
+    return {...state, retry:() => setAttempt(n => n + 1)};
+  }
+
+  function problem(resource) {
+    if (!resource.error) return null;
+    return h('div', {className:'rpi-error', role:'alert'}, h('span', null, resource.error), ' ',
+      h('button', {type:'button',className:'rpi-link-button',onClick:resource.retry}, 'Retry'));
+  }
+
+  function overviewTabs(active) {
+    return h('nav', {className:'rpi-tabs', 'aria-label':'Dashboard views'},
+      ...[['dashboard','Overview'],['status','System Status']].map(([key, text]) =>
+        h('a', {key,href:config.urls[key],'aria-current':active === key ? 'page' : undefined}, text)));
+  }
+
+  function ModeControl({advanced, save, busy}) {
+    return h('fieldset', {className:'rpi-mode',disabled:busy},
+      h('legend', null, 'Interface mode'),
+      h('div', null, ...[[false,'Easy'],[true,'Advanced']].map(([value, text]) =>
+        h('label', {key:text}, h('input', {type:'radio',name:'rpi-mode',checked:advanced === value,
+          onChange:() => save({advanced:value})}), h('span', null, text)))));
+  }
+
+  async function countCustomFields(pods) {
+    let total = 0;
+    for (let i = 0; i < pods.length; i += 4) {
+      const batch = await Promise.all(pods.slice(i, i + 4).map(p => api('schema', {query:{pod:p.name}})));
+      for (const fields of batch) total += fields.filter(f => f.group === 'Pods' && f.supported !== false).length;
+    }
+    return total;
+  }
+
+  function Dashboard({pods, preferences, save, busy}) {
+    const history = useRead(() => api('history'), []);
+    const schemas = useRead(() => pods.data ? countCustomFields(pods.data) : null, [pods.data]);
+    const stats = [
+      ['Detected Pods', pods.data?.length], ['Supported custom fields', schemas.data],
+      ['Saved imports', history.data?.jobs.length],
+    ];
+    return h(Fragment, null,
+      h('div', {className:'rpi-page-title'}, h('div', null, h('h1', null, 'Dashboard'),
+        hint('Manage CSV imports, inspect Pods fields and review changes to your content.')),
+        h(ModeControl,{advanced:preferences.advanced, save, busy})),
+      overviewTabs('dashboard'),
+      !config.system.pods && h('p', {className:'rpi-warning',role:'status'}, 'Pods is inactive. Activate Pods to discover destinations.'),
+      problem(pods), problem(schemas), problem(history),
+      h('div', {className:'rpi-overview'},
+        h('section', {className:'rpi-panel rpi-start'},
+          h('div', {className:'rpi-icon-tile'}, icon('upload')),
+          h('div', null, h('h2', null, 'Import a CSV'), hint('Upload a file, map its columns and review every change before importing.'),
+            link('Start import', config.urls.import, 'rpi-btn'))),
+        h('section', {className:'rpi-panel rpi-summary'}, h('h2', null, 'Workspace summary'),
+          h('dl', {className:'rpi-metrics'}, ...stats.map(([name, value]) =>
+            h('div', {key:name}, h('dt', null, name), h('dd', null, value == null ? '—' : count(value))))),
+          (pods.loading || history.loading || schemas.loading) && busyText('Reading workspace data…'))),
+      h('h2', {className:'rpi-section-title'}, 'Modules'),
+      h('div', {className:'rpi-modules'}, ...[
+        ['explorer','networking','Pods Explorer','Inspect field groups, requirements and relationship targets.','Explore Pods'],
+        ['history','backup','Import History','Review processed rows, download reports and recover supported updates.','View history'],
+        ['settings','admin-settings','Settings','Choose your interface mode and default import options.','Manage settings'],
+      ].map(([key, glyph, title, body, action]) => h('section', {className:'rpi-panel rpi-module',key},
+        h('div', {className:'rpi-module-title'}, icon(glyph), h('h3', null, title)), hint(body), link(action,config.urls[key],'rpi-module-link')))),
+      h('section', {className:'rpi-panel rpi-recent'}, h('div', {className:'rpi-line'},
+        h('h2', null, 'Recent imports'), link('View all imports', config.urls.history)),
+        history.loading ? busyText('Loading imports…') : history.error ? hint('Import history is unavailable.') :
+          history.data.jobs.length ? table('Recent imports', ['Destination','Started','Rows processed','Status'],
+            history.data.jobs.slice(0,5).map(job=>row(job.token,code(job.pod),new Date(job.started*1000).toLocaleString(),
+              count(job.cursor) + ' / ' + count(job.total), h('span',{className:'rpi-status'},job.status)))) :
+            hint('Your first import will appear here after execution begins.')));
+  }
+
+  function ExplorerFields({target, advanced}) {
+    const schema = useRead(() => api('schema',{query:{pod:target}}), [target]);
+    const [search,setSearch] = useState('');
+    const [group,setGroup] = useState('');
+    if (schema.loading) return busyText('Loading field definitions…');
+    if (schema.error) return problem(schema);
+    const fields = schema.data;
+    const groupName = f => f.group_label || f.group;
+    const groups = Array.from(new Set(fields.map(groupName)));
+    const term = search.trim().toLowerCase();
+    const shown = fields.filter(f => (!group || groupName(f) === group) && [f.key,f.label,f.type,groupName(f)].join(' ').toLowerCase().includes(term));
+    const url = new URL(config.urls.import, window.location.href);
+    url.searchParams.set('target',target);
+    return h(Fragment, null,
+      h('div',{className:'rpi-line'},h('h2',null,'Field definitions'),link('Import to this Pod',url.href,'rpi-btn rpi-secondary')),
+      h('div',{className:'rpi-filterbar'},
+        label('Search fields',h('input',{type:'search',value:search,onChange:e=>setSearch(e.target.value)})),
+        label('Field group',select('Field group',group,setGroup,[['','All groups'],...groups.map(g=>[g,g])]))),
+      h('p',{className:'rpi-muted',role:'status'}, count(shown.length)+' of '+count(fields.length)+' fields'),
+      shown.length ? table('Pod fields',['Destination field','Group','Field type','Configuration'],
+        shown.map(f=>row(f.key,h(Fragment,null,h('strong',null,f.label),h('br'),code(f.key)),groupName(f),code(f.type),
+          [f.supported === false ? (f.reason || 'Unsupported') : 'Supported',f.required && 'Required',
+           f.target && (f.multiple ? 'Multiple' : 'Single')+' → '+f.target,
+           advanced && f.unique && 'Eligible match key', advanced && f.default != null && 'Default: '+format(f.default)].filter(Boolean).join(' · ')))) : hint('No fields match these filters.'));
+  }
+
+  function Explorer({pods, advanced}) {
+    const [target, setTarget] = useState('');
+    return h(Fragment,null,h('h1',null,'Pods Explorer'),hint('Inspect the schema of each available meta-backed post type.'),
+      panel(h('h2',null,'Choose a Pod'),problem(pods),pods.loading ? busyText('Loading Pods…') :
+        pods.data?.length ? label('Destination Pod',select('Destination Pod',target,setTarget,[['','Select a Pod'],...pods.data.map(p=>[p.name,p.label+' · '+p.name])])) :
+          !pods.error && hint('No supported Pods are available to your account.')),
+      target && panel(h(ExplorerFields,{key:target,target,advanced})));
+  }
+
+  function Settings({preferences,save,busy}) {
+    const [draft,setDraft] = useState(preferences);
+    const [section,setSection] = useState('general');
+    const [saved,setSaved] = useState(false);
+    const update = (key,value) => {setDraft(current=>({...current,[key]:value}));setSaved(false);};
+    const dirty = Object.keys(draft).some(key=>draft[key] !== preferences[key]);
+    async function submit(e) {
+      e.preventDefault();
+      const patch = Object.fromEntries(Object.entries(draft).filter(([key,value])=>preferences[key] !== value));
+      if (dirty && await save(patch)) setSaved(true);
+    }
+    return h(Fragment,null,h('h1',null,'Settings'),hint('These defaults apply to new imports for your account on this site.'),
+      h('div',{className:'rpi-settings'},
+        h('nav',{'aria-label':'Settings sections'},...[
+          ['general','admin-settings','General'],['defaults','media-spreadsheet','Import defaults']
+        ].map(([key,glyph,title])=>h('button',{type:'button',key,'aria-current':section===key?'true':undefined,
+          onClick:()=>{setSection(key);setSaved(false);}},icon(glyph),title))),
+        h('form',{className:'rpi-panel',onSubmit:submit},
+          h('fieldset',{disabled:busy},h('legend',{className:'rpi-sr'},'Personal settings'),
+            section==='general' ? h(Fragment,null,h('h2',null,'General'),h('div',{className:'rpi-setting-row'},
+              label('Interface mode',select('Interface mode',draft.advanced?'advanced':'easy',v=>update('advanced',v==='advanced'),[['easy','Easy'],['advanced','Advanced']])),
+              hint('Advanced mode adds record identity and CSV parsing options. Both modes require review and confirmation.'))) :
+            h(Fragment,null,h('h2',null,'Import defaults'),
+              h('div',{className:'rpi-setting-row'},label('Import strategy',select('Import strategy',draft.mode,v=>update('mode',v),[
+                ['upsert','Update or create'],['update','Update existing only'],['create','Create new only']])),hint('You can change the strategy for each file.')),
+              h('div',{className:'rpi-setting-row'},checkbox('Preserve existing values for blank CSV cells',draft.preserveBlank,v=>update('preserveBlank',v)),hint('Clearing this setting may overwrite an existing mapped value with an empty cell.')),
+              draft.advanced && h(Fragment,null,
+                h('div',{className:'rpi-setting-row'},label('CSV delimiter',select('CSV delimiter',draft.delimiter,v=>update('delimiter',v),[[',','Comma'],[';','Semicolon'],['\t','Tab']]))),
+                h('div',{className:'rpi-setting-row'},label('Relationship delimiter',select('Relationship delimiter',draft.relationshipDelimiter,v=>update('relationshipDelimiter',v),[['|','Pipe (|)'],[',','Comma'],[';','Semicolon']])),
+                  h('details',{className:'rpi-details'},h('summary',null,'When is this used?'),hint('Separates multiple related post references in a single CSV cell.')))))),
+          h('div',{className:'rpi-settings-save'},h('button',{type:'submit',className:'rpi-btn',disabled:busy||!dirty},'Save changes'),
+            h('span',{role:'status'},saved?'Changes saved.':dirty?'Unsaved changes':'')))));
+  }
+
+  function SystemStatus({pods}) {
+    const sys = config.system;
+    return h(Fragment,null,h('h1',null,'System Status'),hint('Review the components and limits used by this installation.'),overviewTabs('status'),
+      panel(h('h2',null,'Environment'),table('Environment',['Component','Detected value'],[
+        row('plugin','Redux Pods Importer',config.version),row('wordpress','WordPress',sys.wordpress),row('php','PHP',sys.php),
+        row('pods','Pods Framework',sys.pods || 'Inactive · required for imports'),row('yoast','Yoast SEO',sys.yoast || 'Inactive · optional'),
+        row('rest','Authorized Pods discovery',pods.loading?'Checking…':pods.error?'Check failed':'Connected'),
+      ]),problem(pods),button('Run connection check',pods.retry,pods.loading,true)),
+      panel(h('h2',null,'CSV limits'),table('CSV limits',['Limit','Effective value'],[
+        row('bytes','File size',count(sys.maxUploadBytes)+' bytes'),row('rows','Data rows',count(sys.maxRows)),
+        row('cols','Columns',count(sys.maxColumns)),row('cells','Data cells',count(sys.maxCells)),row('utf','Encoding','UTF-8, with or without BOM'),
+      ])));
+  }
+
   function App() {
-    const [pods, setPods] = useState([]);
-    const [loaded, setLoaded] = useState(false);
-    const [pod, setPod] = useState('');
-    const [file, setFile] = useState(null);
-    const [separator, setSeparator] = useState(',');
-    const [mode, setMode] = useState('upsert');
-    const [preserve, setPreserve] = useState(true);
-    const [relationshipSeparator, setRelationshipSeparator] = useState('|');
-    const [matchBy, setMatchBy] = useState('post_name');
-    const [source, setSource] = useState(null);
-    const [schema, setSchema] = useState(null);
-    const [mapping, setMapping] = useState({});
-    const [plan, setPlan] = useState(null);
-    const [results, setResults] = useState(null);
-    const [executionFault, setExecutionFault] = useState('');
-    const [step, setStep] = useState(0);
-    const [view, setView] = useState('Import workspace');
-    const [explored, setExplored] = useState(null);
-    const [busy, setBusy] = useState('');
-    const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
-    const [light, setLight] = useState(() => {
-      try { return localStorage.getItem('redux-importer-theme') === 'light'; } catch { return false; }
-    });
-    const running = useRef(false);
-    const panel = useRef(null);
-
-    async function run(status, work) {
-      if (running.current) return;
-      running.current = true;
-      setBusy(status);
-      setError('');
-      setNotice('');
-      try { await work(); }
-      catch (err) { setError(err.message || String(err)); }
-      finally { running.current = false; setBusy(''); }
+    const section = Object.prototype.hasOwnProperty.call(titles, config.section) ? config.section : 'dashboard';
+    const [preferences,setPreferences] = useState(config.preferences);
+    const [busy,setBusy] = useState('');
+    const [error,setError] = useState('');
+    const lock = useRef(false);
+    const needsPods = ['dashboard','explorer','import','status'].includes(section);
+    const pods = useRead(()=>needsPods ? api('pods') : [],[needsPods]);
+    async function run(message, work) {
+      if (lock.current) return false;
+      lock.current=true;setBusy(message);setError('');
+      try {await work();return true;}
+      catch (problem) {setError(problem.message || 'WordPress could not complete this request.');return false;}
+      finally {lock.current=false;setBusy('');}
     }
-    function loadPods() {
-      return run('Loading Pods…', async () => { setPods(await api('pods')); setLoaded(true); });
-    }
-    useEffect(() => { loadPods(); }, []);
-    useEffect(() => {
-      if (!notice) return;
-      const timer = window.setTimeout(() => setNotice(''), 5000);
-      return () => window.clearTimeout(timer);
-    }, [notice]);
-    const didMount = useRef(false);
-    useEffect(() => {
-      if (didMount.current) panel.current?.focus();
-      didMount.current = true;
-    }, [step, view]);
-
-    function toggleTheme() {
-      try { localStorage.setItem('redux-importer-theme', light ? 'dark' : 'light'); } catch { /* Session-only theme. */ }
-      setLight(!light);
-    }
-    async function clearPlan() {
-      if (plan) await api('discard', {body: {token: plan.token}});
-      setPlan(null);
-      setResults(null);
-    }
-    function backToMapping() {
-      run('Closing preflight…', async () => { await clearPlan(); setStep(1); });
-    }
-    function backToSource() {
-      run('Closing source…', async () => {
-        // The server closes the source and its active plan together.
-        if (source) await api('discard', {body: {token: source.token}});
-        setPlan(null);
-        setResults(null);
-        setExecutionFault('');
-        setSource(null);
-        setSchema(null);
-        setMapping({});
-        setMatchBy('post_name');
-        setFile(null);
-        setStep(0);
-      });
-    }
-    function prepare() {
-      if (!file || !pod) return;
-      run('Reading source and schema…', async () => {
-        const data = new FormData();
-        data.append('file', file);
-        data.append('delimiter', separator);
-        const csv = await api('upload', {body: data});
-        let discovered;
-        try {
-          discovered = await api('schema', {query: {pod, source: csv.token}});
-          if (!(discovered.fields || discovered.schema) || !discovered.mapping) throw new Error('The server could not supply a field mapping.');
-        } catch (err) {
-          await api('discard', {body: {token: csv.token}}).catch(() => {});
-          throw err;
-        }
-        const descriptors = discovered.fields || discovered.schema;
-        setSource(csv);
-        setSchema({fields: Object.values(descriptors), mapping: discovered.mapping, details: discovered.mapping_details || {}});
-        setMapping(discovered.mapping);
-        setStep(1);
-      });
-    }
-    function validate() {
-      run('Validating records…', async () => {
-        const included = Object.fromEntries(Object.entries(mapping).filter(([, header]) => header !== ''));
-        const options = {mode, preserve_blank: preserve, relationship_delimiter: relationshipSeparator, match_by: matchBy};
-        setPlan(await api('preflight', {body: {pod, source: source.token, mapping: included, options}}));
-        setStep(2);
-      });
-    }
-    function execute(allowLive) {
-      run('Import running…', async () => {
-        setStep(3);
-        let cursor = 0;
-        setExecutionFault('');
-        try {
-          while (true) {
-            const state = await api('execute', {body: {token: plan.token, cursor, confirm: true, allow_live: allowLive}});
-            setResults(state);
-            if (state.done || state.stopped) break;
-            if (!Number.isInteger(state.cursor) || state.cursor <= cursor) throw new Error('The server did not advance the import. Inspect the import before retrying.');
-            cursor = state.cursor;
-          }
-        } catch (err) {
-          setExecutionFault(err.message || String(err));
-        }
-      });
-    }
-    function browse(name) {
-      run('Reading field definitions…', async () => {
-        const fields = await api('schema', {query: {pod: name}});
-        setExplored({pod: name, fields: Object.values(fields.fields || fields.schema || fields)});
-      });
-    }
-
-    const steps = ['Source', 'Mapping', 'Preflight', 'Execute'];
-    const fields = schema?.fields || [];
-    const matching = fields.filter(f => f.supported !== false && (['post_name', 'post_id'].includes(f.key) || f.unique === true));
-    const names = pods.map(item => [item.name, item.label + ' · ' + item.name]);
-    const sourcePanel = h(Fragment, null,
-      h('h2', null, 'Select a source'), h('p', null, 'Choose a UTF-8 CSV and the Pod it should update. New records are created as drafts.'),
-      h('label', {className: 'rpi-drop'}, h('span', null, 'Source CSV'), h('small', null, '4 MiB · 1,000 rows · 200 columns · 50,000 cells per file'),
-        h('input', {type: 'file', accept: '.csv,text/csv', disabled: !!busy, onChange: e => setFile(e.target.files[0] || null)})),
-      h('div', {className: 'rpi-formgrid'},
-        label('Destination Pod', select('Destination Pod', pod, setPod, [['', 'Choose a Pod'], ...names], !!busy)),
-        label('CSV delimiter', select('CSV delimiter', separator, setSeparator, [[',', 'Comma'], [';', 'Semicolon'], ['\t', 'Tab']], !!busy))),
-      loaded && !pods.length && note('No supported Pods post types were found. Check that Pods is active and has a meta-backed post type.'),
-      !loaded && !busy && button('Reload Pods', loadPods, false, true),
-      actions(button('Continue to mapping', prepare, !!busy || !file || !pod)));
-    const mappingPanel = source && schema && h(Fragment, null,
-      h('div', {className: 'rpi-line'}, h('div', null, h('h2', null, 'Map fields'), h('p', null, source.name + ' → ' + pod)),
-        button('Reset suggestions', () => { setMapping(schema.mapping); setNotice('Automatic suggestions restored.'); }, !!busy, true)),
-      h(SourcePreview, {source}),
-      h('div', {className: 'rpi-formgrid'},
-        label('Import strategy', select('Import strategy', mode, setMode, [
-          ['upsert', 'Update or create'], ['update', 'Update existing only'], ['create', 'Create new only']], !!busy)),
-        label('Match records by', select('Match records by', matchBy, setMatchBy, matching.map(f => [f.key, f.label]), !!busy)),
-        label('Relationship delimiter', select('Relationship delimiter', relationshipSeparator, setRelationshipSeparator,
-          [['|', 'Pipe (|)'], [',', 'Comma'], [';', 'Semicolon']], !!busy))),
-      checkbox('Preserve existing values when CSV cells are blank', preserve, setPreserve, !!busy),
-      h(Fields, {fields, mapping, suggestions: schema.mapping, details: schema.details, headers: source.headers, busy: !!busy,
-        setField: (key, value) => setMapping(current => ({...current, [key]: value}))}),
-      actions(button('Change source', backToSource, !!busy, true), button('Run preflight', validate, !!busy || !mapping[matchBy])));
-    const finished = results?.done && !results?.stopped;
-    const resultPanel = plan && h(Fragment, null,
-      h('h2', null, busy ? 'Import running' : results?.stopped || executionFault ? 'Import interrupted' : finished ? 'Import complete' : 'Awaiting results'),
-      h('progress', {value: results?.cursor || 0, max: plan.rows.length || 1, 'aria-label': 'Import progress'}),
-      h('p', {role: 'status'}, (results?.cursor || 0) + ' of ' + plan.rows.length + ' records processed'),
-      results?.results?.length > 0 && table('Import results', ['Row', 'Record', 'ID', 'Result', 'Message'],
-        results.results.map(result => row(result.row, result.row, code(result.slug), result.id || '—', result.status, result.message))),
-      executionFault && h('div', {className: 'rpi-alert', role: 'alert'}, executionFault),
-      (executionFault || results?.stopped) && note('Open Import history to check the last recorded row before starting another import.'),
-      actions(button('Download report', () => downloadReport(results.results), !!busy || !results?.results?.length, true),
-        button('Clear session', backToSource, !!busy)));
-
-    return h('div', {className: 'rpi-shell' + (light ? ' rpi-light' : '')},
-      h('aside', {className: 'rpi-sidebar'}, h('div', {className: 'rpi-brand'},
-        h('img', {src: config.logo, width: 40, height: 40, alt: ''}),
-        h('div', null, h('strong', null, 'Redux Pods Importer'), h('small', null, 'Redux Labs'))),
-        h('nav', {'aria-label': 'Importer navigation'}, ['Import workspace', 'Pods explorer', 'Import history'].map(name =>
-          h('button', {key: name, type: 'button', className: 'rpi-nav', 'aria-current': view === name ? 'page' : undefined,
-            disabled: !!busy, onClick: () => { setError(''); setView(name); }}, name))),
-        h('div', {className: 'rpi-sidefoot'}, button(light ? 'Dark theme' : 'Light theme', toggleTheme, false, true))),
-      h('div', {className: 'rpi-main'}, h('header', {className: 'rpi-top'}, h('h1', null, view), code(config.version)),
-        h('div', {role: 'status', className: notice ? 'rpi-toast' : 'rpi-sr'}, notice),
-        busy && h('div', {className: 'rpi-loading', role: 'status'}, busy),
-        error && h('div', {className: 'rpi-alert', role: 'alert'}, error),
-        view === 'Import workspace' && h('ol', {className: 'rpi-steps', 'aria-label': 'Import steps'},
-          steps.map((text, index) => h('li', {key: text, 'aria-current': index === step ? 'step' : undefined}, text))),
-        h('section', {className: 'rpi-panel', ref: panel, tabIndex: -1, 'aria-busy': !!busy, 'aria-label': view === 'Import workspace' ? steps[step] : view},
-          view === 'Import history' ? h(History, {busy: !!busy, run, currentPlan: plan?.token,
-            onChanged: (token, state) => { if (token === plan?.token) { setExecutionFault(''); setResults(state); setStep(3); } }}) :
-          view === 'Pods explorer' ? h(Explorer, {pods, busy: !!busy, browse, selected: explored?.pod,
-            fields: explored?.fields || [], canChoose: !source, usePod: name => { setPod(name); setView('Import workspace'); }}) :
-            [sourcePanel, mappingPanel, plan && h(Preflight, {key: plan.token, plan, busy: !!busy, onEdit: backToMapping, onExecute: execute}), resultPanel][step])));
+    const save = patch => run('Saving preferences…',async()=>{setPreferences(await api('preferences',{body:patch}));});
+    const sections = {
+      dashboard:()=>h(Dashboard,{pods,preferences,save,busy:!!busy}),
+      explorer:()=>h(Explorer,{pods,advanced:preferences.advanced}),
+      settings:()=>h(Settings,{preferences,save,busy:!!busy}),
+      history:()=>h(Fragment,null,h('h1',null,'Import History'),hint('Inspect your saved imports, resume an eligible job or review a recovery snapshot.'),
+        panel(h(History,{busy:!!busy,run}))),
+      status:()=>h(SystemStatus,{pods}),
+      import:()=>h(Fragment,null,h('h1',null,'Import'),problem(pods),
+        h(window.RPIWizard,{pods:pods.data || [],advanced:preferences.advanced,preferences,
+          initialPod:config.initialPod,api,downloadReport,historyUrl:config.urls.history,editUrl:config.adminEdit})),
+    };
+    return h(Fragment,null,
+      h('header',{className:'rpi-header'},link(h(Fragment,null,h('img',{src:config.logo,width:36,height:36,alt:''}),
+        h('span',null,'Redux Pods Importer')),config.urls.dashboard,'rpi-brand'),
+        h('div',{className:'rpi-header-tools'},h('span',{className:'rpi-version'},'v'+config.version),
+          link(h(Fragment,null,icon('admin-generic'),'Settings'),config.urls.settings,'rpi-utility'))),
+      h('main',{className:'rpi-main'},error && h('div',{className:'rpi-error',role:'alert'},error),
+        busy && busyText(busy),sections[section]()));
   }
 
   const root = document.getElementById('rpi-app');
-  if (wp.element.createRoot) wp.element.createRoot(root).render(h(App));
-  else wp.element.render(h(App), root);
+  if (root) {
+    if (wp.element.createRoot) wp.element.createRoot(root).render(h(App));
+    else wp.element.render(h(App),root);
+  }
 })();

@@ -1,0 +1,203 @@
+/* Synthetic REST service for the test harness only. The plugin ZIP excludes this file. */
+window.installFixture = function installFixture(root, section, advanced = false) {
+  const pods = [
+    { name: 'lab_course', label: 'Courses', storage: 'meta' },
+    { name: 'lab_campus', label: 'Campuses', storage: 'meta' }
+  ];
+  const groups = [
+    'Course details',
+    'Editorial',
+    'Registration',
+    'Scheduling',
+    'Learning outcomes',
+    'Programme links',
+    'Delivery'
+  ];
+  const field = (key, label, type, group, extra = {}) => ({ key, label, type, group, supported: true, ...extra });
+  const fields = [
+    field('post_name', 'Post slug', 'slug', 'Core'),
+    field('post_id', 'Post ID', 'id', 'Identity'),
+    field('heading', 'Course heading', 'text', 'Pods', { group_label: 'Course details', required: true }),
+    field('ambiguous', 'Alternate heading', 'text', 'Pods', { group_label: 'Course details' }),
+    field('parent', 'Parent course', 'pick', 'Pods', { group_label: 'Programme links', target: 'lab_course' }),
+    field('locked', 'Restricted field', 'file', 'Pods', {
+      group_label: 'Editorial',
+      supported: false,
+      reason: 'Unsupported field type.'
+    }),
+    field('seo_description', 'SEO description', 'text', 'SEO')
+  ];
+  for (let i = 1; i <= 129; i++) {
+    fields.push(
+      field('detail_' + i, 'Course detail ' + i, 'text', 'Pods', { group_label: groups[i % groups.length] })
+    );
+  }
+  const tokens = ['source-fixture', 'approved-fixture', 'job-fixture'];
+  const [source, plan, saved] = tokens;
+  const urls = {};
+  for (const name of ['dashboard', 'import', 'explorer', 'settings', 'status', 'history']) {
+    urls[name] =
+      location.origin +
+      '/wp-admin/admin.php?page=' +
+      (name === 'dashboard' ? 'redux-pods-importer' : 'redux-pods-importer-' + name);
+  }
+  const preferences = { advanced, mode: 'upsert', preserveBlank: true, delimiter: ',', relationshipDelimiter: '|' };
+  window.RPI_CONFIG = {
+    nonce: 'test-nonce',
+    root,
+    version: window.fixtureVersion,
+    section,
+    urls,
+    adminEdit: location.origin + '/wp-admin/post.php',
+    logo: window.fixtureLogo,
+    preferences,
+    initialPod: '',
+    system: {
+      wordpress: '7.2',
+      php: '8.2.29',
+      pods: '3.3.9.2',
+      yoast: '29.0',
+      maxRows: 1000,
+      maxColumns: 200,
+      maxCells: 50000,
+      maxUploadBytes: 4194304
+    }
+  };
+  const calls = [];
+  const record = {
+    row: 2,
+    id: 24,
+    slug: 'course-one',
+    status: 'updated',
+    message: '+2 "credits"',
+    can_rollback: true,
+    rolled_back: false
+  };
+  const job = {
+    token: saved,
+    pod: 'lab_course',
+    status: 'completed',
+    started: 1781193600,
+    updated: 1781193610,
+    live: 1,
+    total: 1,
+    cursor: 1,
+    results: [record],
+    pending: null
+  };
+  const suggestions = { post_name: 'slug', heading: 'headline' };
+  const details = {
+    post_name: { column: 'slug', confidence: 'suggested', reason: 'Recognized alias.' },
+    heading: { column: 'headline', confidence: 'suggested', reason: 'Field label.' },
+    ambiguous: { column: null, confidence: 'none', reason: 'Ambiguous match. Choose a source column manually.' }
+  };
+  const sample = [
+    { slug: 'course-one', headline: 'Introduction to ceramics', alternative: '<em>Studio practice</em>' },
+    { slug: 'course-two', headline: 'Advanced ceramics', alternative: 'Wheel techniques' }
+  ];
+  let previewHash = '';
+  let rejectSourceCleanup = true;
+  let rejectApproval = true;
+  let interruptImport = true;
+  const ok = (payload) => ({ ok: true, status: 200, json: async () => payload });
+  const fail = (status, message) => ({ ok: false, status, json: async () => ({ message }) });
+  window.fetch = async (value, opts) => {
+    const url = new URL(value, location.href);
+    if (
+      url.origin !== location.origin ||
+      opts.credentials !== 'same-origin' ||
+      opts.headers['X-WP-Nonce'] !== 'test-nonce'
+    ) {
+      throw Error('Unexpected request destination or authentication');
+    }
+    const route = (url.searchParams.get('rest_route') || url.pathname).split('/').pop();
+    const json = typeof opts.body === 'string' ? JSON.parse(opts.body) : {};
+    calls.push({ route, json, query: Object.fromEntries(url.searchParams) });
+    if (route === 'pods') return ok(pods);
+    if (route === 'schema') {
+      if (!pods.some((pod) => pod.name === url.searchParams.get('pod'))) throw Error('Unknown Pod');
+      if (url.searchParams.has('source'))
+        return ok({ schema: fields, mapping: suggestions, mapping_details: details });
+      return ok(url.searchParams.get('pod') === 'lab_course' ? fields : [fields[0]]);
+    }
+    if (route === 'upload') {
+      if (opts.body.get('file')?.name !== 'courses.csv') throw Error('Expected a multipart CSV upload');
+      return ok({ token: source, headers: Object.keys(sample[0]), name: 'courses.csv', sample, count: 2 });
+    }
+    if (route === 'preflight') {
+      if (json.pod !== 'lab_course' || json.source !== source)
+        throw Error('Incorrect approved source or destination');
+      const config = JSON.stringify([json.options, json.mapping, json.pod, json.source]);
+      const rows = sample.map((row, i) => ({
+        row: i + 2,
+        slug: row.slug,
+        id: 24 + i,
+        action: 'update',
+        status: i ? 'draft' : 'publish',
+        errors: [],
+        warnings: i ? [] : ['Published record.'],
+        changes: { heading: { before: 'Original heading', after: row[json.mapping.heading] } }
+      }));
+      const review = { rows, blocked: 0, live: 1, counts: { create: 0, update: 2, skip: 0 } };
+      if (json.mapping.parent) {
+        rows[0].errors.push('parent: Relationship target could not be resolved.');
+        rows[0].action = null;
+        review.blocked = 1;
+        review.counts.update = 1;
+      }
+      if (json.preview_only === true) {
+        previewHash = config;
+        return ok({ ...review, review_hash: 'review-fixture' });
+      }
+      if (json.review_hash !== 'review-fixture' || previewHash !== config) return fail(409, 'Review has changed.');
+      if (rejectApproval) {
+        rejectApproval = false;
+        return fail(409, 'A reviewed value changed.');
+      }
+      return ok({ ...review, token: plan });
+    }
+    if (route === 'execute') {
+      if (!json.confirm || !json.allow_live || json.token !== plan || ![0, 1].includes(json.cursor))
+        throw Error('Invalid approval or expected cursor');
+      if (json.cursor === 1 && interruptImport) {
+        interruptImport = false;
+        await new Promise((resolve) => {
+          window.finishSecondBatch = resolve;
+        });
+        return fail(503, 'Temporary transport interruption.');
+      }
+      const results = [record, { ...record, row: 3, id: 25, slug: 'course-two' }].slice(0, json.cursor + 1);
+      return ok({ done: json.cursor === 1, stopped: false, cursor: json.cursor + 1, total: 2, results });
+    }
+    if (route === 'history') {
+      if (!url.searchParams.has('token')) return ok({ jobs: [job] });
+      if (url.searchParams.has('row'))
+        return ok({
+          ...job,
+          snapshot: {
+            before: { heading: 'Original heading' },
+            intended: { heading: 'Studio practice' },
+            after: { heading: 'Studio practice' }
+          }
+        });
+      return ok(job);
+    }
+    if (route === 'rollback') {
+      if (json.row !== 2 || json.token !== saved || !json.confirm || !json.allow_live)
+        throw Error('Invalid rollback approval');
+      record.rolled_back = true;
+      record.can_rollback = false;
+      return ok(job);
+    }
+    if (route === 'discard') {
+      if (json.token === source && rejectSourceCleanup) {
+        rejectSourceCleanup = false;
+        return fail(503, 'Temporary cleanup failure');
+      }
+      return ok({ discarded: true });
+    }
+    if (route === 'preferences') return ok(Object.assign(preferences, json));
+    throw Error('Unexpected test request: ' + route);
+  };
+  return calls;
+};

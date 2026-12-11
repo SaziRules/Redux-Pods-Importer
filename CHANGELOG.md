@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0-alpha.1 · 2026-12-11
+
+- Replace the dark application shell with six WordPress admin screens, a light dashboard, the original full-colour header emblem and the supplied white menu icon.
+- Add per-account Easy/Advanced mode and import defaults, searchable Pods Explorer, actual schema and history statistics, and runtime diagnostics.
+- Guide each CSV through upload, configuration, grouped field mapping, validation, confirmation and results. Show source samples, filtered field groups, row changes, live-record consent and recoverable execution checkpoints.
+- Add a read-only preflight option and bind approval to the reviewed configuration and records. Keep existing REST clients, Pods writes, bounded recovery and downloadable reports compatible.
+- Extend UI coverage to desktop and mobile, large schemas, failures and native WordPress menu registration.
+
 ## 0.2.0-alpha.1 · 2026-12-11
 
 Development candidate for disposable-site evaluation.

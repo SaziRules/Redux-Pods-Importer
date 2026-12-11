@@ -4,7 +4,7 @@ Each administrator has a private history on each site. WordPress stores the jour
 
 ## When the browser disconnects
 
-Open Import History and select the import. A completed row has its CSV row number, post ID, slug and outcome. Resume a running job from its saved cursor while its source and plan are available. Submitting an older cursor returns the latest saved progress. A future cursor is rejected. A replacement preflight on the same source revokes its earlier plan, and clearing a session stops remaining work while preserving history.
+Open Import History and select the import. A completed row has its CSV row number, post ID, slug and outcome. Resume a running job from its saved cursor while its source and plan are available. Submitting an older cursor returns the latest saved progress. A future cursor is rejected. Approving a replacement plan on the same source revokes its earlier plan, and clearing a session stops remaining work while preserving history.
 
 The importer records each row's intent and before image before invoking any content writer. An interrupted journal identifies the row and operation whose outcome is uncertain. Inspect the saved snapshot, actual WordPress fields and native Pods values. Re-run preflight on remaining rows only after establishing which values were persisted. An import that fails while creating a draft may leave a draft identifiable by its requested slug or by the post ID in the error message. Retain that record for review.
 

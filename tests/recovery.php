@@ -6,25 +6,61 @@ define('DB_NAME', 'synthetic');
 define('HOUR_IN_SECONDS', 3600);
 $GLOBALS['uid'] = 7;
 $GLOBALS['writes'] = 0;
+$GLOBALS['storage_calls'] = 0;
+$GLOBALS['filters'] = [];
+$GLOBALS['external_cache'] = false;
 $GLOBALS['options'] = $GLOBALS['transients'] = [];
 $GLOBALS['records'] = [101 => ['post_title' => 'Original', 'post_content' => 'Retained'], 102 => ['post_title' => 'Two']];
+function wp_using_ext_object_cache() { return $GLOBALS['external_cache']; }
+function wp_salt($scheme) { return 'synthetic-only-' . $scheme; }
+function get_current_blog_id() { return 1; }
 function get_current_user_id() { return $GLOBALS['uid']; }
 function get_option($key, $default = false) { return $GLOBALS['options'][$key] ?? $default; }
 function update_option($key, $value, $autoload) {
+    $GLOBALS['storage_calls']++;
     if ($autoload !== false) throw new LogicException('Journal options must have autoload disabled.');
     $changed = get_option($key) !== $value;
     $GLOBALS['options'][$key] = $value;
     return $changed;
 }
-function delete_option($key) { unset($GLOBALS['options'][$key]); return true; }
-function get_transient($key) { return $GLOBALS['transients'][$key] ?? false; }
-function set_transient($key, $value, $ttl) { $GLOBALS['transients'][$key] = $value; return $ttl === 3600; }
+function delete_option($key) { $GLOBALS['storage_calls']++; unset($GLOBALS['options'][$key]); return true; }
+function get_transient($key) {
+    if (!$GLOBALS['external_cache'] && isset($GLOBALS['options']['_transient_timeout_' . $key]) &&
+        $GLOBALS['options']['_transient_timeout_' . $key] < time()) {
+        delete_transient($key);
+        return false;
+    }
+    return $GLOBALS['transients'][$key] ?? false;
+}
+function set_transient($key, $value, $ttl) {
+    $GLOBALS['storage_calls']++;
+    $GLOBALS['transients'][$key] = $value;
+    if (!$GLOBALS['external_cache']) {
+        $GLOBALS['options']['_transient_' . $key] = $value;
+        $GLOBALS['options']['_transient_timeout_' . $key] = time() + $ttl;
+    }
+    return $ttl === 3600;
+}
 function delete_transient($key) {
     if (!empty($GLOBALS['fail_revoke'])) return false;
-    unset($GLOBALS['transients'][$key]);
+    $GLOBALS['storage_calls']++;
+    unset($GLOBALS['transients'][$key], $GLOBALS['options']['_transient_' . $key], $GLOBALS['options']['_transient_timeout_' . $key]);
     return true;
 }
 function add_action($hook, $callback) {}
+function add_filter($hook, $callback, $priority, $accepted) {
+    $GLOBALS['filters'][$hook][spl_object_id($callback)] = [$callback, $accepted];
+}
+function remove_filter($hook, $callback, $priority) {
+    unset($GLOBALS['filters'][$hook][spl_object_id($callback)]);
+    if (!$GLOBALS['filters'][$hook]) unset($GLOBALS['filters'][$hook]);
+}
+function apply_filters($hook, $value, ...$args) {
+    foreach (($GLOBALS['filters'][$hook] ?? []) as [$callback, $accepted]) {
+        $value = $callback(...array_slice([$value, ...$args], 0, $accepted));
+    }
+    return $value;
+}
 function current_user_can($cap, ...$args) { return get_current_user_id() === 7 || get_current_user_id() === 9; }
 function wp_verify_nonce($nonce, $action) { return $nonce === 'valid' && $action === 'wp_rest'; }
 function get_post_type_object($type) { return (object)['cap' => (object)['edit_posts' => 'edit_posts']]; }
@@ -69,11 +105,24 @@ class RPI_Engine {
     public static function values($type, $id, $item) { return array_intersect_key($GLOBALS['records'][$id], $item['core']); }
     public static function plan($type, $csv, $mapping, $options) {
         $plan = [];
+        if (isset($GLOBALS['cache_reads'])) {
+            // Exercise the Pods 3.3.9.2 cache hooks on a cold lookup and a repeat lookup.
+            $mode = 'transient';
+            $key = 'pods_test_schema';
+            for ($i = 0; $i < 2; $i++) {
+                $value = apply_filters('pods_view_cache_alt_get', false, $mode, $key)
+                    ? apply_filters('pods_view_cache_alt_get_value', false, $mode, $key) : get_transient($key);
+                $GLOBALS['cache_reads'][] = $value;
+                if ($value === false && !apply_filters('pods_view_cache_alt_set', false, $mode, $key, $key, 'schema')) {
+                    set_transient($key, 'schema', HOUR_IN_SECONDS);
+                }
+            }
+        }
         foreach ($csv['rows'] as $index => $record) {
             $id = $record['id'];
             $plan[] = [
                 'row' => $index + 2, 'slug' => 'item-' . $id, 'id' => $id, 'action' => 'update', 'status' => 'publish',
-                'core' => ['post_title' => $record['title']], 'data' => [], 'seo' => [], 'errors' => [], 'warnings' => [],
+                'core' => ['post_title' => $record['title']], 'data' => [], 'seo' => [], 'errors' => empty($GLOBALS['blocked_row']) ? [] : ['Required field missing'], 'warnings' => [],
                 'changes' => ['post_title' => ['before' => $GLOBALS['records'][$id]['post_title'], 'after' => $record['title']]],
                 'schema_hash' => hash('sha256', serialize(self::schema($type))),
             ];
@@ -117,6 +166,58 @@ $GLOBALS['uid'] = 8;
 expect_state(!api_call('authorize', ['X-WP-Nonce' => 'valid']), 'Admin capability required');
 $GLOBALS['uid'] = 7;
 $source = source_token();
+$config = ['source' => $source, 'pod' => 'specimen', 'mapping' => ['post_title' => 'title']];
+$review_request = $config + ['preview_only' => true];
+$storage = $GLOBALS['storage_calls'];
+$GLOBALS['cache_reads'] = [];
+$review = api_call('preflight', $review_request);
+expect_state($GLOBALS['cache_reads'] === [false, 'schema'] && !$GLOBALS['filters'], 'Cold Pods schema cache remains request-local during validation');
+unset($GLOBALS['cache_reads']);
+expect_state(isset($review['review_hash']) && !isset($review['token']) && $review['rows'][0]['changes'] &&
+    $review['live'] === 2 && $GLOBALS['writes'] === 0 && $storage === $GLOBALS['storage_calls'],
+    'Validation returns field diffs and a review signature with zero importer writes');
+expect_refusal(fn() => step($review['review_hash'], 0), 400, 'A review signature cannot execute a row');
+$approved = $config + ['review_hash' => $review['review_hash']];
+foreach (['pod' => 'another', 'mapping' => ['post_title' => 'other'], 'options' => ['preserve_blank' => false]] as $setting => $change) {
+    expect_refusal(fn() => api_call('preflight', array_merge($approved, [$setting => $change])), 409, 'Review binds ' . $setting);
+}
+expect_refusal(fn() => api_call('preflight', array_merge($approved, ['review_hash' => null])), 400, 'Null review signature cannot downgrade approval');
+expect_refusal(fn() => api_call('preflight', array_merge($review_request, ['preview_only' => 'true'])), 400, 'Invalid preview flag cannot open an executable plan');
+$GLOBALS['records'][101]['post_title'] = 'Edited since review';
+expect_refusal(fn() => api_call('preflight', $approved), 409, 'Mapped value change invalidates review');
+$GLOBALS['records'][101]['post_title'] = 'Original';
+$GLOBALS['blocked_row'] = true;
+$blocked = api_call('preflight', $review_request);
+expect_refusal(fn() => api_call('preflight', $config + ['review_hash' => $blocked['review_hash']]), 409, 'An explicitly confirmed blocked review cannot be staged');
+unset($GLOBALS['blocked_row']);
+expect_state($storage === $GLOBALS['storage_calls'], 'Rejected reviews do not store plans or revoke another approval');
+
+$other_source = source_token();
+expect_refusal(fn() => api_call('preflight', array_merge($approved, ['source' => $other_source])), 409, 'Matching rows from a different upload require a new review');
+$GLOBALS['uid'] = 9;
+expect_refusal(fn() => api_call('preflight', $review_request), 410, 'Another administrator cannot validate the source');
+$GLOBALS['uid'] = 7;
+$timeout = '_transient_timeout_' . RPI_Journal::key($other_source);
+$GLOBALS['options'][$timeout] = time() - 5;
+$storage = $GLOBALS['storage_calls'];
+expect_refusal(fn() => api_call('preflight', array_merge($review_request, ['source' => $other_source])), 410, 'Expired source refused during read-only validation');
+expect_state(!$GLOBALS['filters'], 'Pod cache hooks restored after a validation exception');
+expect_state(isset($GLOBALS['options'][$timeout]) && $storage === $GLOBALS['storage_calls'], 'Expired validation leaves database transient cleanup to WordPress');
+$GLOBALS['external_cache'] = true;
+$cached_source = source_token();
+$storage = $GLOBALS['storage_calls'];
+$cached = api_call('preflight', array_merge($review_request, ['source' => $cached_source]));
+expect_state(isset($cached['review_hash']) && $storage === $GLOBALS['storage_calls'], 'External cache source validates without storage writes');
+$GLOBALS['external_cache'] = false;
+
+$confirmed = api_call('preflight', $approved);
+expect_state(isset($confirmed['token']) && $GLOBALS['writes'] === 0, 'Matching review opens an executable plan without changing content');
+expect_refusal(fn() => step($confirmed['token'], 0, false), 403, 'Reviewed plan still needs separate live-record approval');
+expect_refusal(fn() => api_call('preflight', $approved), 409, 'An old approval cannot replace a newer active plan');
+$storage = $GLOBALS['storage_calls'];
+$fresh = api_call('preflight', $review_request);
+expect_state($fresh['review_hash'] !== $review['review_hash'] && $storage === $GLOBALS['storage_calls'] &&
+    get_transient(RPI_Journal::key($source))['active_plan'] === $confirmed['token'], 'New validation preserves the current executable session');
 $plan = start_plan($source);
 expect_state($GLOBALS['writes'] === 0 && $plan['live'] === 2 && isset($plan['rows'][0]['changes']), 'Preflight returns mapped changes and live count without content writes');
 $token = start_plan($source)['token'];

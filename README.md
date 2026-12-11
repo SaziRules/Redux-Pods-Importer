@@ -1,15 +1,15 @@
 # Redux Pods Importer
 
-**0.2.0-alpha.1 · disposable-site evaluation.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
+**0.3.0-alpha.1 · WordPress admin redesign.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
 
 ## Install and try a file
 
-1. On a disposable WordPress installation, activate Pods. Activate Yoast SEO if the CSV contains SEO fields. The initial test target is WordPress 6.8.3, PHP 8.2, MariaDB 10.11.11, Pods 3.3.9.2 and Yoast SEO 25.8.
-2. Upload `dist/redux-pods-importer-0.2.0-alpha.1.zip` in **Plugins → Add New → Upload Plugin**, then activate it. To build the ZIP from source, run `python3 scripts/package.py`. The plugin contains its fonts and assets and uses WordPress’s bundled React.
-3. In **Redux Importer → Import workspace**, choose a CSV, delimiter and destination Pod. **Pods explorer** lists field groups, types, defaults and relationship targets. The target must have meta storage and the account must have administrator and relevant post capabilities.
-4. Review the source preview and suggested mappings. Choose create-only, update-only or upsert, choose the identity, and set blank handling. Draft creation requires an unused normalized slug and a title. For updates matched by ID or a unique field, the existing slug is retained. A provided ID must belong to the selected post type. Blank IDs may create drafts in a creation mode.
-5. Run preflight and expand the field changes. A blocked row prevents the batch from starting. Review and approve the plan, then separately approve updates to published, private or scheduled records. Execution advances one row per request and stops on the first error.
-6. Download the CSV report and inspect the fields in Pods. Open **Import history** for saved results, interruption details, supported rollback and retention controls. See [recovery and retention](docs/RECOVERY.md).
+1. Activate Pods on your local WordPress site. Yoast SEO is optional. The initial Pods target is 3.3.9.2.
+2. For a fresh installation, upload `dist/redux-pods-importer-0.3.0-alpha.1.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. The plugin uses WordPress React, Dashicons and the system font stack.
+3. Open **Redux Pods Importer → Dashboard**. The summary counts available Pods, supported custom fields and your saved imports. **Pods Explorer** shows field definitions and relationship targets. **Settings** saves Easy/Advanced mode and import defaults for your account on this site.
+4. Open **Import**. Upload a UTF-8 CSV, inspect the preview, then select a Pod, strategy and matching field. New posts are drafts. Existing records keep their IDs, slugs and publication status. Review the blank-cell setting before proceeding.
+5. Use **Field mapping** to search, filter and page through grouped destinations. Review the sample and reason for each suggested source. Exclude any destination you want to preserve. **Validation** lists proposed field changes, warnings and blocked rows. Return to mapping to correct a problem and run validation again.
+6. Confirm the reviewed plan in **Import**. Published, private and scheduled updates require a second approval. If a reviewed input has changed, validate again. Progress advances as WordPress acknowledges each row. **Results** offers record links and a downloadable report. **Import History** retains results and recovery controls. [Recovery and retention](docs/RECOVERY.md)
 
 ## Data contract
 
@@ -28,7 +28,7 @@ The importer coordinates its own writes with a connection-scoped MySQL/MariaDB l
 
 | Purpose | Entry point |
 | --- | --- |
-| Audit and implementation priorities | [Audit](docs/AUDIT.md), [roadmap](docs/ROADMAP.md) |
+| Audit and implementation priorities | [Engine audit](docs/AUDIT.md), [interface audit](docs/UI-REDESIGN.md), [roadmap](docs/ROADMAP.md) |
 | Source and REST design | [Architecture](docs/ARCHITECTURE.md) |
 | Fast checks | `php tests/smoke.php`, `php tests/engine.php`, `php tests/recovery.php`, `php tests/integration/check-fixture.php` |
 | Real WordPress and optional Chromium suite | [Disposable runner](tests/integration/README.md) |

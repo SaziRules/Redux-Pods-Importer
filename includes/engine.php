@@ -15,6 +15,7 @@ final class RPI_Engine {
     const MAX_BYTES = 4194304;
     const MAX_ROWS = 1000;
     const MAX_COLS = 200;
+    const MAX_CELLS = 50000;
     const LIVE_STATUSES = ['publish', 'future', 'private'];
     const EDITABLE_STATUSES = ['publish', 'future', 'private', 'draft', 'pending'];
     const SEO = [

@@ -15,8 +15,11 @@ Read PRD.md, README.md, docs/ARCHITECTURE.md and docs/ACCEPTANCE.md before chang
 2. Audit alpha engine, especially required/conditional/read-only fields, relationship query constraints, schema change detection, native save result and read-back. Improve per-field diff and snapshot/rollback before production.
 3. Verify admin asset loading and REST routing including plain permalinks. Add job persistence, safe lock recovery, structured errors and automated integration tests. Commit each task separately.
 
-## Frontend agent (AGY or equivalent)
-Work against mocked API fixtures first; browser-test actual UI on staging afterward. Improve visual spacing, accessibility, mobile, source previews, field-level diffs, loading/error states, optional TypeScript/Vite migration. Keep scope isolated to plugin. Preserve exact logo asset and real workflow, never substitute mock success. No fabricated data in production UI.
+## Frontend agent
+
+Build a light-first WordPress administration interface using the core sidebar, contextual horizontal navigation, compact tables and existing native controls. Preserve the full-color emblem in the header and the supplied white sidebar icon. Scope styles to the plugin. Use plain-language field help, visible focus, accessible progress and text alongside status colors. Easy and Advanced mode must share the same integrity and authorization checks.
+
+Prioritize mapping workflows with more than 100 custom fields. Exercise synthetic data in development, then verify the six steps and screenshots on an authorized local site. Keep fixture results out of the runtime. Read docs/UI-REDESIGN.md for design decisions.
 
 ## Review agent (Claude Code)
 Independent security/data integrity review: REST nonce/capabilities, ID ownership, path/upload handling, HTML and CSV injection, update status/slug preservation, Pods constraints, stale sessions, concurrency, partial writes, reindexing and privacy. Add adversarial tests. Report findings with severity and reproducible steps. Do not sign off until critical/high issues fixed and integration suite passes.

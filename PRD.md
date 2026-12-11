@@ -9,8 +9,13 @@ Agency developer/admin: select a Pod, upload structured content, map fields, val
 ## Product principles
 Local-first, explicit target selection, fail closed, preview before writes, deterministic mapping, preserve unrelated content and post IDs. Draft creation only for V1; do not silently publish or move existing URLs. No direct SQL writes to Pods tables. Avoid implying that schema or content is verified by a mere successful import.
 
-## Workflow / UX
-Persistent sidebar with Import workspace and Pods explorer. Dark-first obsidian #090B10, elevated #11141D, violet #8C7BFF, mint #79D4AC, structural #292E3A, near-white #F1F3FA; light theme also available. Actual Redux emblem on transparent background, no recreated wordmark. Geist/Inter-style system stack; avoid external font requests. Source → Mapping → Preflight → Execute. Clear status, visible errors, accessible native controls, search/filter, responsive layout, no fake actions. Future: source previews, per-field diffs, keyboard navigation refinements, persistent history/presets.
+## WordPress administration experience
+
+Use the native WordPress sidebar for Dashboard, Import, Pods Explorer, Import History, Settings and System Status. Add Export or Presets only when working implementations exist. The default interface uses light surfaces, the WordPress system font, compact native controls, 4–8px radii and a clear keyboard focus ring. Show the full-color Redux emblem in the header and the supplied white icon in the WordPress menu. Scope all interface styles to importer screens.
+
+The dashboard shows real schema and history counts, working modules, compatibility notices and a saved Easy/Advanced choice. The sequence is Upload → Configure → Field Mapping → Validation → Import → Results. Give long field lists a searchable compact table, actual group labels, source samples, mapping explanations, filters and an explicit skip choice. Show field differences and warnings before approval. During review, the importer must not persist plans or write content. Build the executable plan after confirmation and recheck that its inputs and results match the reviewed plan. Progress and result links come from server receipts.
+
+Settings group personal defaults by task. The Easy view exposes the common path. Advanced controls add matching and parsing configuration. Protection of existing content, explicit live approval and actionable errors apply in every mode. Desktop, narrow mobile, keyboard and screen-reader workflows are release gates.
 
 ## Functional scope
 V0.1: WordPress post type Pods using meta storage, core title/slug/excerpt, common scalar and WYSIWYG fields, post relationships, six Yoast text fields, create/update/upsert, immutable slug match, manual override, blank preservation, preflight and sequential import with CSV report. Explicit approval for updates to published/private/scheduled content. Limits as documented in README.

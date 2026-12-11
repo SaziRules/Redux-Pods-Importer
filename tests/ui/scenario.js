@@ -73,7 +73,9 @@ window.testSection = async function testSection(section, calls, capture, measure
     } else {
       assert(getComputedStyle(adminMenu).display === 'none', 'Mobile sidebar should start closed');
       wpwrap.classList.add('wp-responsive-open');
-      assert(adminMenu.offsetWidth > 0, 'WordPress mobile drawer was suppressed');
+      const menuLink = adminMenu.querySelector('#adminmenu a');
+      const linkBounds = menuLink.getBoundingClientRect();
+      assert(linkBounds.width > 0 && linkBounds.height > 0, 'WordPress mobile menu link was suppressed');
       if (section === 'import') await observe('wordpress-menu');
       wpwrap.classList.remove('wp-responsive-open');
     }

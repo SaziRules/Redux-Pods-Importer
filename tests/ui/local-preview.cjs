@@ -31,7 +31,7 @@ async function main() {
         if (href.hostname !== 'redux-labs.local') throw Error('Unexpected destination');
         await page.goto(href.href);
         await page.locator('#rpi-app').getByRole('heading', { level: 1 }).first().waitFor();
-        const nativeMenu = page.locator('#adminmenuwrap');
+        const nativeMenu = page.locator('#adminmenu');
         if (width > 782) {
           assert(await nativeMenu.isVisible(), 'Native WordPress sidebar is hidden');
           const menu = await nativeMenu.boundingBox();

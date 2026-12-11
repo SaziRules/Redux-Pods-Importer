@@ -30,7 +30,7 @@ async function check() {
       const importUrl = await page.evaluate(() => window.RPI_CONFIG?.urls?.import);
       assert(importUrl, 'Redux dashboard configuration missing: ' + pageLabel);
       assert.equal(new URL(importUrl).origin, 'http://127.0.0.1');
-      const nativeMenu = page.locator('#adminmenuwrap');
+      const nativeMenu = page.locator('#adminmenu');
       const productMenu = nativeMenu.locator('#toplevel_page_redux-pods-importer');
       const entry = productMenu.locator('.wp-submenu a').filter({hasText:'Import / Update'});
       if (mobile) {
@@ -38,7 +38,7 @@ async function check() {
         await page.waitForFunction(() => window.jQuery?.('#adminmenu').data('wp-responsive') === 1);
         const toggle = page.locator('#wp-admin-bar-menu-toggle a');
         if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.tap();
-        await page.locator('#wpwrap.wp-responsive-open #adminmenuwrap').waitFor({state:'visible'});
+        await page.locator('#wpwrap.wp-responsive-open #adminmenu').waitFor({state:'visible'});
         if (!await entry.isVisible()) await productMenu.locator(':scope > a.menu-top').tap();
       }
       await nativeMenu.waitFor({state:'visible'});

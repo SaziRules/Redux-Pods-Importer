@@ -643,7 +643,68 @@
     );
   }
 
-  function Mapping({ schema, source, mapping, setField, reset, match, issues, busy, validate, back }) {
+  // A template contains column assignments only. Every use gets a new server-side review.
+  function MappingTemplate({ pod, fields, headers, mapping, apply, run, busy }) {
+    const chooser = useRef(null);
+    const [notice, setNotice] = useState('');
+    const destination = (field) => [field.group, field.type, field.target || '', !!field.multiple];
+    const limit = 1024 * 1024;
+    const contents = useMemo(() => JSON.stringify({
+      format: 'redux-pods-mapping', version: 1, pod,
+      fields: fields.filter(f => f.supported !== false && Object.hasOwn(mapping, f.key))
+        .map(f => ({ key: f.key, destination: destination(f), column: mapping[f.key] }))
+    }, null, 2), [pod, fields, mapping]);
+    const canDownload = new Blob([contents]).size <= limit;
+
+    function loadFile(file) {
+      if (!file) return;
+      setNotice('');
+      run('Checking mapping template…', async () => {
+        if (!file.size || file.size > limit) throw new Error('Choose a mapping template up to 1 MiB.');
+        const text = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('The mapping template could not be read.'));
+          reader.readAsText(file, 'UTF-8');
+        });
+        let template;
+        try { template = JSON.parse(text); } catch { throw new Error('Choose a valid Redux JSON mapping template.'); }
+        if (template?.format !== 'redux-pods-mapping' || template.version !== 1 || !Array.isArray(template.fields))
+          throw new Error('Choose a supported Redux mapping template.');
+        if (template.pod !== pod) throw new Error('This template belongs to a different destination Pod.');
+        const current = new Map(fields.map(field => [field.key, field]));
+        const assignments = new Map();
+        for (const entry of template.fields) {
+          const field = current.get(entry?.key);
+          if (!field || field.supported === false || JSON.stringify(entry.destination) !== JSON.stringify(destination(field)))
+            throw new Error('A template destination is missing, has changed type or is unavailable. Check the current Pod schema.');
+          if (assignments.has(field.key) || typeof entry.column !== 'string' || (entry.column && !headers.includes(entry.column)))
+            throw new Error('The template repeats a destination or references a missing source column.');
+          assignments.set(field.key, entry.column);
+        }
+        apply(Object.fromEntries(assignments));
+        setNotice('Mapping loaded. Review the assignments before validation.');
+      });
+    }
+    return h('details', { className: 'rw-format-help' },
+      h('summary', null, 'Mapping templates'),
+      h('div', { className: 'rw-format-body' },
+        h('p', null, 'Save column assignments and exclusions for this Pod. Loading a template replaces the current assignments.'),
+        h(Actions, null,
+          canDownload && h('a', { className: 'rw-sample-link', download: pod + '-mapping.json',
+            href: 'data:application/json;charset=utf-8,' + encodeURIComponent(contents) }, 'Download mapping'),
+          h(Button, { disabled: busy, onClick: () => chooser.current.click() }, 'Load mapping'),
+          h('input', { type: 'file', accept: '.json,application/json', hidden: true, ref: chooser,
+            'aria-label': 'Mapping template file', onChange: event => {
+              const file = event.target.files[0];
+              event.target.value = '';
+              loadFile(file);
+            } })),
+        !canDownload && h('p', null, 'The current mapping exceeds the 1 MiB template limit.'),
+        h('span', { role: 'status' }, notice)));
+  }
+
+  function Mapping({ pod, schema, source, mapping, setField, applyTemplate, run, reset, match, issues, busy, validate, back }) {
     const [view, setView] = useState(() => mappingViews.get(source) || 'visual');
     const changeView = (value) => {
       mappingViews.set(source, value);
@@ -772,6 +833,7 @@
         view === 'table' && h(SampleRecord, { source, sample, setSample }),
         h(Button, { onClick: reset, disabled: busy }, 'Reset suggestions')
       ),
+      h(MappingTemplate, { pod, fields: schema.schema, headers: source.headers, mapping, apply: applyTemplate, run, busy }),
       view === 'visual'
         ? h(VisualMappings, {
             source,
@@ -1509,6 +1571,12 @@
         break;
       case 2:
         content = h(Mapping, {
+          pod, run,
+          applyTemplate: (assignments) => {
+            setMapping(assignments);
+            setFieldErrors({});
+            clearReview();
+          },
           schema,
           source,
           mapping,

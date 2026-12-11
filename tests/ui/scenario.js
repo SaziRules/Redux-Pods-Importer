@@ -372,6 +372,32 @@ window.testSection = async function testSection(section, calls, capture, measure
     byLabel('CSV column for heading').value === 'alternative',
     'Keyboard assignment lost after switching layouts'
   );
+  const templateLink = root.querySelector('a[download$="-mapping.json"]');
+  const template = JSON.parse(decodeURIComponent(templateLink.href.split(',').slice(1).join(',')));
+  const assignment = template.fields.find(field => field.key === 'heading');
+  assert(assignment.column === 'alternative' && !templateLink.href.includes('ceramics') &&
+    !templateLink.href.includes('source-fixture'), 'Template must preserve assignments without record samples or tokens');
+  const templateInput = byLabel('Mapping template file');
+  const loadTemplate = (value) => {
+    const file = new File([JSON.stringify(value)], 'mapping.json', {type: 'application/json'});
+    Object.defineProperty(templateInput, 'files', {configurable:true, value:[file]});
+    templateInput.dispatchEvent(new Event('change', {bubbles:true}));
+  };
+  loadTemplate({...template, pod:'different-pod'});
+  await wait(() => root.textContent.includes('different destination Pod'), 'wrong destination rejected');
+  loadTemplate({...template, fields:[{...assignment, destination:['Pods','boolean','',false]}]});
+  await wait(() => root.textContent.includes('has changed type'), 'schema drift rejected');
+  loadTemplate({...template, fields:[{...assignment, column:'missing-column'}]});
+  await wait(() => root.textContent.includes('missing source column'), 'unknown column rejected');
+  assert(byLabel('CSV column for heading').value === 'alternative', 'Rejected template changed the working mapping');
+  loadTemplate({...template, fields:template.fields.map(f => f.key === 'heading' ? {...f, column:''} : f)});
+  await wait(() => byLabel('CSV column for heading').value === '', 'explicit exclusion in imported template');
+  const excludedTemplate = root.querySelector('a[download$="-mapping.json"]').href;
+  assert(JSON.parse(decodeURIComponent(excludedTemplate.split(',').slice(1).join(','))).fields
+    .some(f => f.key === 'heading' && f.column === ''), 'Template download lost an explicit exclusion');
+  loadTemplate(template);
+  await wait(() => byLabel('CSV column for heading').value === 'alternative', 'original mapping restored from file');
+  assert(!calls.some(call => call.route === 'execute'), 'Loading a mapping executed an import');
   assert(root.textContent.includes('Recognized alias.'), 'Missing server mapping rationale');
   if (measureLayout) {
     const currentStep = root.querySelector('[aria-current="step"]');

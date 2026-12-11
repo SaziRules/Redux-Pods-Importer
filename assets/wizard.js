@@ -3,6 +3,7 @@
   'use strict';
 
   const { createElement: h, Fragment, useState, useEffect, useMemo, useRef } = wp.element;
+  const sourceFormats = () => window.RPI_CONFIG.system.sourceFormats || ['csv'];
   const stages = ['Upload', 'Configure', 'Field mapping', 'Validation', 'Import', 'Results'];
   const strategies = [
     ['create', 'Create new only', 'Add unmatched rows as drafts.'],
@@ -93,7 +94,7 @@
     return h(
       'dl',
       { className: 'rw-context', 'aria-label': 'Import configuration' },
-      h('div', null, h('dt', null, 'Source file'), h('dd', null, h('code', null, source.name))),
+      h('div', null, h('dt', null, 'Source file'), h('dd', null, h('code', null, source.name), source.member && h('code', null, source.member))),
       destination &&
         h('div', null, h('dt', null, 'Destination Pod'), h('dd', null, destination.label, h('code', null, destination.name))),
       h(
@@ -108,14 +109,16 @@
   function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, replace, next, sizeLimitLabel, advanced, modeControl }) {
     const [over, setOver] = useState(false);
     const chooser = useRef(null);
-    const delimiterLabel = separators.find(([value]) => value === delimiter)?.[1] || delimiter;
+    const isTsv = /\.tsv$/i.test(file?.name || '');
+    const effectiveDelimiter = isTsv ? '\t' : delimiter;
+    const delimiterLabel = separators.find(([value]) => value === effectiveDelimiter)?.[1] || effectiveDelimiter;
     const delimiterControl = h(Field, { name: 'CSV delimiter' },
-      h(Select, { name: 'CSV delimiter', value: delimiter, options: separators, onChange: setDelimiter, disabled: busy }));
+      h(Select, { name: 'CSV delimiter', value: effectiveDelimiter, options: separators, onChange: setDelimiter, disabled: busy || isTsv }));
     const sampleCsv = [
       ['post_name', 'post_title', 'post_excerpt'],
       ['sample-field-notes', 'Sample field notes', 'Observations from a morning walk.'],
       ['sample-studio-visit', 'Sample studio visit', 'Notes from an afternoon in the studio.']
-    ].map((cells) => cells.join(delimiter)).join('\r\n') + '\r\n';
+    ].map((cells) => cells.join(effectiveDelimiter)).join('\r\n') + '\r\n';
 
     const sampleLink = h('a', {
       className: 'rw-sample-link', href: 'data:text/csv;charset=utf-8,' + encodeURIComponent('\uFEFF' + sampleCsv),
@@ -131,7 +134,7 @@
         h('details', { className: 'rw-format-help' },
           h('summary', null, 'File requirements'),
           h('div', { className: 'rw-format-body' },
-            h('p', null, 'Use UTF-8 with one unique header per column. Quote cells containing a delimiter or a line break.'),
+            h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break.' + (sourceFormats().includes('zip') ? ' A ZIP may contain one such file at its top level.' : '')),
             h('dl', null, [
               ['File size', sizeLimitLabel], ['Rows', '1,000'], ['Columns', '200'], ['Data cells', '50,000']
             ].map(([name, limit]) => h('div', { key: name }, h('dt', null, name), h('dd', null, limit + ' max.')))),
@@ -166,10 +169,10 @@
           }
         },
         h('span', { className: 'rw-file-art', 'aria-hidden': true }, h('span', {className:'rw-file-page'}, h('b', null, 'CSV'))),
-        h('strong', { className: 'rw-drop-title' }, file ? file.name : 'Drop a CSV file here'),
-        h('small', null, file ? file.size.toLocaleString() + ' bytes selected' : 'UTF-8 CSV · Up to ' + sizeLimitLabel),
+        h('strong', { className: 'rw-drop-title' }, file ? file.name : 'Drop a data file here'),
+        h('small', null, file ? file.size.toLocaleString() + ' bytes selected' : sourceFormats().map(ext => ext.toUpperCase()).join(' / ') + ' · Up to ' + sizeLimitLabel),
         h('input', {
-          type: 'file', accept: '.csv,text/csv', ref: chooser, hidden: true, disabled: busy, 'aria-label': 'CSV file',
+          type: 'file', accept: sourceFormats().map(ext => '.' + ext).join(','), ref: chooser, hidden: true, disabled: busy, 'aria-label': 'CSV file',
           onChange: (event) => {
             chooseFile(event.target.files);
             event.target.value = '';
@@ -1234,15 +1237,16 @@
       if (!files?.length) return;
       setFile(null);
       let issue = '';
-      if (files.length !== 1 || !/\.csv$/i.test(files[0].name)) issue = 'Choose one .csv file.';
-      else if (!files[0].size) issue = 'The file is empty. Choose a CSV containing headers and records.';
+      const extension = /\.([a-z0-9]+)$/i.exec(files[0].name)?.[1].toLowerCase();
+      if (files.length !== 1 || !sourceFormats().includes(extension)) issue = 'Choose one supported data file.';
+      else if (!files[0].size) issue = 'The file is empty. Choose a file containing headers and records.';
       else if (files[0].size > maxFileBytes)
-        issue = 'This file exceeds ' + sizeLimitLabel + '. Split it into smaller CSV files.';
+        issue = 'This file exceeds ' + sizeLimitLabel + '. Split the data into smaller files.';
       setError(issue);
       if (!issue) setFile(files[0]);
     }
     function upload() {
-      run('Reading CSV…', async () => {
+      run('Reading source file…', async () => {
         const body = new FormData();
         body.append('file', file);
         body.append('delimiter', delimiter);
@@ -1547,7 +1551,7 @@
       { className: 'rpi-wizard' },
       step === 0 && !source
         ? h(Heading, {title:'Import & update data', illustration:true,
-            description:'Bring your CSV into WordPress. Map columns to Pods fields and review every change before importing.'},
+            description:'Bring your data into WordPress. Map columns to Pods fields and review every change before importing.'},
             h('a', {href:window.RPI_CONFIG.urls.explorer}, 'Explore Pods fields', h('span', {'aria-hidden':true}, ' →')))
         : h(Heading, {title:'Import & update data', compact:true}),
       h(

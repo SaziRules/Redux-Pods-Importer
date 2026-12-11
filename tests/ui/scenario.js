@@ -251,7 +251,9 @@ window.testSection = async function testSection(section, calls, capture, measure
   };
   setFile(file);
   await wait(() => !button('Upload and preview').disabled, 'valid file accepted');
-  setFile(new File(['ignored'], 'invalid.txt', { type: 'text/plain' }));
+  setFile(new File(['slug\ttitle\nrecord\tTitle'], 'records.tsv', { type:'text/tab-separated-values' }));
+  await wait(() => byLabel('CSV delimiter')?.disabled && byLabel('CSV delimiter').value === '\t', 'TSV enforces tab delimiter');
+  setFile(new File(['ignored'], 'invalid.pdf', { type: 'text/plain' }));
   await wait(
     () => button('Upload and preview').disabled && root.querySelector('[role=alert]'),
     'invalid replacement rejected'

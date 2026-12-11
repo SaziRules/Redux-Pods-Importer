@@ -76,16 +76,24 @@ final class RPI_REST {
     public static function upload($request): array {
         $file = $request->get_file_params()['file'] ?? [];
         if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) ||
-            !is_uploaded_file($file['tmp_name']) || !is_string($file['name'] ?? null) ||
-            strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)) !== 'csv') {
-            throw new RuntimeException('Choose a valid CSV file.');
+            !is_uploaded_file($file['tmp_name']) || !is_string($file['name'] ?? null)) {
+            throw new RuntimeException('Choose a valid local data file.');
         }
-        $csv = RPI_Engine::parse_csv($file['tmp_name'], (string)($request->get_param('delimiter') ?? ','));
+        $size = filesize($file['tmp_name']);
+        if (!$size || $size > min(RPI_Engine::MAX_BYTES, wp_max_upload_size())) {
+            throw new RuntimeException('The file is empty or exceeds the site upload limit.');
+        }
+        $delimiter = $request->get_param('delimiter') ?? ',';
+        if (!is_string($delimiter)) throw new RuntimeException('Invalid delimiter.');
+        $source = RPI_CSV::from_upload($file['tmp_name'], $file['name'], $delimiter);
+        $csv = $source['csv'];
         $token = bin2hex(random_bytes(20));
         self::store($token, ['kind' => 'csv', 'csv' => $csv]);
         return [
             'token' => $token, 'name' => sanitize_file_name($file['name']), 'headers' => $csv['headers'],
             'count' => count($csv['rows']), 'sample' => array_slice($csv['rows'], 0, 2),
+            'format' => $source['format'], 'delimiter' => $source['delimiter'],
+            'member' => isset($source['member']) ? sanitize_file_name($source['member']) : null,
         ];
     }
 

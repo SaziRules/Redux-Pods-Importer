@@ -65,6 +65,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       php: '8.2.29',
       pods: '3.3.9.2',
       yoast: '29.0',
+      sourceFormats: ['csv','tsv','txt','zip'],
       maxRows: 1000,
       maxColumns: 200,
       maxCells: 50000,

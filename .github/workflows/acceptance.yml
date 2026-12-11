@@ -16,6 +16,7 @@ jobs:
       - name: Run standalone checks and package the candidate
         run: |
           set -eu
+          php tests/sources.php
           php tests/smoke.php
           php tests/engine.php
           php tests/recovery.php

@@ -11,7 +11,7 @@ function rpi_session(int $user_id): array {
     return ['cookie' => LOGGED_IN_COOKIE . '=' . rawurlencode($cookie), 'nonce' => wp_create_nonce('wp_rest')];
 }
 
-function rpi_http(string $path, array $auth, ?array $json = null, ?string $csv = null, array $query = []): array {
+function rpi_http(string $path, array $auth, ?array $json = null, ?string $csv = null, array $query = [], string $filename = 'synthetic.csv'): array {
     $url = 'http://127.0.0.1/?' . http_build_query(['rest_route' => '/redux-importer/v1/' . $path] + $query);
     $headers = [];
     if (isset($auth['nonce'])) $headers[] = 'X-WP-Nonce: ' . $auth['nonce'];
@@ -25,7 +25,7 @@ function rpi_http(string $path, array $auth, ?array $json = null, ?string $csv =
         if ($csv !== null) {
             $file = tempnam(sys_get_temp_dir(), 'rpi-http-');
             file_put_contents($file, $csv);
-            curl_setopt($curl, CURLOPT_POSTFIELDS, ['file' => new CURLFile($file, 'text/csv', 'synthetic.csv'), 'delimiter' => ',']);
+            curl_setopt($curl, CURLOPT_POSTFIELDS, ['file' => new CURLFile($file, 'application/octet-stream', $filename), 'delimiter' => ',']);
         } elseif ($json !== null) {
             $headers[] = 'Content-Type: application/json';
             curl_setopt($curl, CURLOPT_POSTFIELDS, wp_json_encode($json));

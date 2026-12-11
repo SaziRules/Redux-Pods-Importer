@@ -99,6 +99,7 @@ final class RPI_Admin {
                 'wordpress' => get_bloginfo('version'), 'php' => PHP_VERSION,
                 'pods' => defined('PODS_VERSION') ? PODS_VERSION : null,
                 'yoast' => defined('WPSEO_VERSION') ? WPSEO_VERSION : null,
+                'sourceFormats' => RPI_CSV::upload_formats(),
                 'maxUploadBytes' => min(wp_max_upload_size(), RPI_Engine::MAX_BYTES),
                 'maxRows' => RPI_Engine::MAX_ROWS, 'maxColumns' => RPI_Engine::MAX_COLS,
                 'maxCells' => RPI_Engine::MAX_CELLS,

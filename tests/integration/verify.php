@@ -22,6 +22,11 @@ $discovery = rpi_response(rpi_http('pods', $owner), 'Discover');
 rpi_expect(!array_diff(array_keys($schemas), array_column($discovery, 'name')), 'Missing fixture Pods in discovery.');
 echo "PASS HTTP permissions and three-Pod discovery\n";
 
+// A real mixed-case TSV upload must follow the same schema, review and execute path.
+$tab_file = "slug\ttitle\nrollback-course\tTemporary title\n";
+$tab_upload = rpi_response(rpi_http('upload', $owner, null, $tab_file, [], 'synthetic.TSV'), 'Upload TSV');
+rpi_expect($tab_upload['delimiter'] === "\t" && $tab_upload['sample'][0]['title'] === 'Temporary title', 'TSV readback failed.');
+rpi_response(rpi_http('discard', $owner, ['token'=>$tab_upload['token']]), 'Discard preview');
 $originals = [];
 foreach (rpi_fixture_rows('lab_course', $schemas['lab_course']) as $row) {
     $id = wp_insert_post([
@@ -39,9 +44,7 @@ foreach (rpi_fixture_rows('lab_course', $schemas['lab_course']) as $row) {
 $first_slug = array_key_first($originals);
 $first_id = $originals[$first_slug];
 $previous = get_post_field('post_title', $first_id, 'raw');
-$source = rpi_response(rpi_http('upload', $owner, null, rpi_fixture_csv([
-    ['slug' => $first_slug, 'title' => 'Temporary title for restoration'],
-])), 'Upload rollback fixture');
+$source = rpi_response(rpi_http('upload', $owner, null, "slug\ttitle\n" . $first_slug . "\tTemporary title for restoration\n", [], 'rollback.tsv'), 'Upload rollback fixture');
 $test_plan = rpi_review_and_stage($owner, [
     'source' => $source['token'], 'pod' => 'lab_course', 'mapping' => ['post_name' => 'slug', 'post_title' => 'title'],
     'options' => ['mode' => 'update'],

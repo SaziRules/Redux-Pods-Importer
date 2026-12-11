@@ -4,6 +4,13 @@ require_once __DIR__ . '/csv.php';
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/mapping.php';
 
+/** Supplies a recovery identity when a content API fails after the record is known. */
+final class RPI_Row_Write_Error extends RuntimeException {
+    public function __construct(public int $record_id, Throwable $cause) {
+        parent::__construct("Record $record_id may be partially written. " . $cause->getMessage(), 0, $cause);
+    }
+}
+
 final class RPI_Engine {
     const MAX_BYTES = 4194304;
     const MAX_ROWS = 1000;
@@ -364,7 +371,7 @@ final class RPI_Engine {
             }
             return $id;
         } catch (Throwable $error) {
-            throw new RuntimeException("Record $id may be partially written. " . $error->getMessage(), 0, $error);
+            throw new RPI_Row_Write_Error($id, $error);
         }
     }
 }

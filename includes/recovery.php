@@ -69,7 +69,7 @@ final class RPI_Recovery {
     public static function restore(string $type, array $snap, array $restore): void {
         $id = $snap['id'];
         if ($restore['data']) {
-            $saved = pods($type, $id)->save($restore['data']);
+            $saved = pods($type, $id)->save($restore['data'], null, $id, ['allow_custom_fields'=>false]);
             if (is_wp_error($saved) || !is_numeric($saved) || (int)$saved !== $id) {
                 throw new RuntimeException('Pods could not restore all mapped fields.');
             }

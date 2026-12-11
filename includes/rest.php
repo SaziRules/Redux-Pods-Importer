@@ -183,6 +183,11 @@ final class RPI_REST {
                 $result['status'] = $item['action'] === 'create' ? 'created' : 'updated';
             }
         } catch (Throwable $error) {
+            if ($error instanceof RPI_Row_Write_Error && isset($snapshot)) {
+                $result['id'] = $error->record_id;
+                $snapshot['record_id'] = $error->record_id;
+                RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
+            }
             $result['status'] = 'error';
             $result['message'] = $error instanceof RuntimeException ? $error->getMessage() : 'Unexpected row failure. Review the record and saved snapshot.';
         }

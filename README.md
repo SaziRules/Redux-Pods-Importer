@@ -1,44 +1,39 @@
-# Redux Pods Importer · 0.1.0-alpha
+# Redux Pods Importer
 
-**Developer alpha — staging only.** A standalone, local-first CSV import workspace for meta-backed Pods post types. The UI uses WordPress's bundled React (`wp.element`), so the installable ZIP requires no npm build, Node server, CDN, or separate hosting. The interface is styled like a modern SaaS product; it is not a literal Next.js application.
+**0.2.0-alpha.1 · disposable-site evaluation.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
 
-## Install and evaluate
-1. Clone a client site to staging and take a database backup. Confirm WordPress 6.5+, PHP 8.0+, Pods active, REST API available, and pretty permalinks. The initial target is Pods 3.3.9.2; actual compatibility has not yet been tested.
-2. Upload the plugin ZIP in Plugins → Add New → Upload Plugin, activate, and open Redux Importer in the admin sidebar.
-3. Choose a CSV and explicitly select the target Pod. Review automatic matches. A normalized slug column is mandatory. New records are drafts; existing status is preserved by design. Published/private/scheduled updates require a separate explicit approval.
-4. Run preflight. Inspect all row identities and warnings. Correct any blocked rows before execution. On Miracle Plumbing, first use the one-record water heater test file with Update existing only. Expected: one update, zero creates; if not, STOP. Inspect Pods fields, HTML, status, ID and Elementor dynamic tags after a staging execution.
-5. Download the report, clear the session, and check the actual content. See docs/ACCEPTANCE.md for release gates.
+## Install and try a file
 
-## Implemented in this alpha
-- Discover meta-backed Pods post types and field definitions through Pods API.
-- CSV UTF-8 parsing, BOM, multiline quoted cells; comma, tab, semicolon. Limits: 4 MiB, 200 data rows, 200 columns per file.
-- Exact-name and unambiguous normalized label/alias mapping; manual overrides, filtering, skip fields.
-- Slug-scoped create/update/upsert, draft-only creation, explicit live-update approval, blank preservation option, duplicate and missing relationship checks.
-- Ordinary text, paragraph, WYSIWYG (safe HTML), numeric, currency, phone, email, website, boolean, single/multiple post relationships (ID, slug, then exact title).
-- Six allowlisted Yoast metadata destinations if Yoast is active. No automatic canonicals, robots or OG image updates. Reindex and verify Yoast separately.
-- Server preflight, user-bound one-hour transient sessions, sequential one-record requests, execution stop on first error, report CSV. Admin capability and REST nonce checks. No arbitrary meta writes, deletion, or template rendering.
-- Scoped responsive dark/light UI with transparent Redux brand icon, upload, mapping, preflight, execution and basic Pods explorer.
+1. On a disposable WordPress installation, activate Pods. Activate Yoast SEO if the CSV contains SEO fields. The initial test target is WordPress 6.8.3, PHP 8.2, MariaDB 10.11.11, Pods 3.3.9.2 and Yoast SEO 25.8.
+2. Upload `dist/redux-pods-importer-0.2.0-alpha.1.zip` in **Plugins → Add New → Upload Plugin**, then activate it. To build the ZIP from source, run `python3 scripts/package.py`. The plugin contains its fonts and assets and uses WordPress’s bundled React.
+3. In **Redux Importer → Import workspace**, choose a CSV, delimiter and destination Pod. **Pods explorer** lists field groups, types, defaults and relationship targets. The target must have meta storage and the account must have administrator and relevant post capabilities.
+4. Review the source preview and suggested mappings. Choose create-only, update-only or upsert, choose the identity, and set blank handling. Draft creation requires an unused normalized slug and a title. For updates matched by ID or a unique field, the existing slug is retained. A provided ID must belong to the selected post type. Blank IDs may create drafts in a creation mode.
+5. Run preflight and expand the field changes. A blocked row prevents the batch from starting. Review and approve the plan, then separately approve updates to published, private or scheduled records. Execution advances one row per request and stops on the first error.
+6. Download the CSV report and inspect the fields in Pods. Open **Import history** for saved results, interruption details, supported rollback and retention controls. See [recovery and retention](docs/RECOVERY.md).
 
-## Known limitations and risks
-Not tested against a running WordPress/Pods installation. PHP syntax and isolated helper tests are not integration testing. There is no transactional rollback; a failed row may be partly written and a new draft may remain. Do not use on production until integration, authorization, metadata fidelity and browser tests pass. The importer checks post modification time/status and current schema, but not every meta-only concurrent change. Do not edit target posts or Pods concurrently. Native Pods validators, field permissions, bidirectional and conditional logic, custom relationship query restrictions, and save hooks need integration verification. Relationship target types other than posts, repeaters, files, date fields, taxonomies, advanced content types, exports, saved presets, persistent history, rollback and background jobs are not implemented. The UI does not yet show a per-field before/after diff or support session resume. Source data and plans are stored in user-keyed server transients; expired transients may remain in the database until cleanup. Clear the session after use. A fatal interruption may leave a site-wide execution lock; inspect the affected record and logs before a developer removes the `rpi_execution_lock` option, and run a new preflight. Do not treat a successful report as proof of field fidelity; inspect real Pods values.
+## Data contract
 
-## Source layout
-- `redux-pods-importer.php`: bootstrap, admin screen and asset loading
-- `includes/engine.php`: schema discovery, parsing, mapping, validation and writes
-- `includes/rest.php`: REST boundary, sessions and execution
-- `assets/app.js`, `assets/app.css`: React UI and scoped theme
-- `assets/icon-*.png`: approved transparent icon, 32/128/512px
-- `tests/smoke.php`: offline smoke tests (CLI only)
-- `PRD.md`, `AGENTS.md`, `CLAUDE.md`, `docs/`: development handoff
+- **CSV.** UTF-8 with optional BOM, comma/semicolon/tab delimiters, quoted multiline values and doubled quotes. Limits per file are 4 MiB, 1,000 rows, 200 columns and 50,000 data cells. Split larger files and import parents before children.
+- **Mapping.** Exact machine names, normalized names, field labels and recognized aliases. Ambiguities remain available for manual selection. Core writing is limited to title and excerpt, plus slug on new drafts. Existing post bodies, publication statuses, featured images, Elementor data and unrelated fields are outside the write destinations.
+- **Pods.** Supports ordinary text, paragraph, WYSIWYG, decimal, currency, email, website, phone, boolean and post relationships. Rich text passes through WordPress’s safe HTML filter. Field/group restrictions, conditional logic, repeats, bidirectional and custom-query relationships are excluded. Static required defaults are available for new drafts. Other required configurations can block the row.
+- **Identity.** Slug, scoped post ID, or a configured unique nonrepeatable text, email or phone field. Existing ID and permalink changes are blocked. Relationships resolve by numeric post ID, exact slug, then exact title. The field’s target, selection limit, allowed statuses and current user's read permission are checked. Enable draft selection on the relationship field when using draft parents.
+- **Yoast.** Seven allowlisted destinations cover title, meta description, keyphrase, canonical URL, Open Graph title and description, and breadcrumb title. Canonical requires a manual mapping and an absolute HTTP(S) URL without credentials. A canonical value is metadata and does not modify routing. Client-specific indexing and rendered output require verification.
+- **Privacy.** Source and plan transients have a one-hour lifetime. Persistent history stores mapped before/intended/after values in private per-user options. Use **Remove import history** to remove those snapshots. No telemetry or external content processing is shipped.
 
-## Local checks
-```sh
-php -l redux-pods-importer.php
-php -l includes/engine.php
-php -l includes/rest.php
-node --check assets/app.js
-php tests/smoke.php
-# optional actual CSV/package mapping check (external client data folder)
-php tests/smoke.php /path/to/miracle-fixtures
-```
-No client CSVs or credentials are bundled. Keep them outside the reusable repository.
+## Limits for this candidate
+
+The importer coordinates its own writes with a connection-scoped MySQL/MariaDB lock. An external editor, a save hook or another plugin can still modify content. Snapshots and read-back detect some conflicts. WordPress and Pods writes span several operations, so a failure may leave a partial row or draft. Automatic rollback is limited to supported updates with matching snapshots. Hosted database proxies, custom field hooks, large file throughput, full browser accessibility, Yoast indexing and Elementor rendering require qualification on the intended installation.
+
+## Development
+
+| Purpose | Entry point |
+| --- | --- |
+| Audit and implementation priorities | [Audit](docs/AUDIT.md), [roadmap](docs/ROADMAP.md) |
+| Source and REST design | [Architecture](docs/ARCHITECTURE.md) |
+| Fast checks | `php tests/smoke.php`, `php tests/engine.php`, `php tests/recovery.php`, `php tests/integration/check-fixture.php` |
+| Real WordPress and optional Chromium suite | [Disposable runner](tests/integration/README.md) |
+| UI regression checks | [Browser and React test instructions](tests/ui/README.md) |
+| Build | `python3 scripts/package.py` |
+| Release history | [Changelog](CHANGELOG.md) |
+
+The original handoff, client-shaped acceptance sequence and historical results remain in [PRD.md](PRD.md), [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) and [docs/TEST-RESULTS.txt](docs/TEST-RESULTS.txt). Use generated fixtures in development. Keep client content and credentials outside this repository.

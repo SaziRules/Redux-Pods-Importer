@@ -108,111 +108,81 @@
   function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, replace, next, sizeLimitLabel }) {
     const [over, setOver] = useState(false);
     const chooser = useRef(null);
+    const sampleCsv = [
+      ['post_name', 'post_title', 'post_excerpt'],
+      ['sample-field-notes', 'Sample field notes', 'Observations from a morning walk.'],
+      ['sample-studio-visit', 'Sample studio visit', 'Notes from an afternoon in the studio.']
+    ].map((cells) => cells.join(delimiter)).join('\r\n') + '\r\n';
+
     return h(
-      Fragment,
-      null,
-      h('h2', null, 'Upload CSV'),
-      source
-        ? h(
-            Fragment,
-            null,
-            h('h3', null, 'Source preview'),
-            h(
-              Table,
-              { name: 'CSV preview', headers: source.headers, className: 'rw-source' },
-              h(
-                'tbody',
-                null,
-                source.sample.map((row, i) =>
-                  h(
-                    'tr',
-                    { key: i },
-                    source.headers.map((name) =>
-                      h('td', { key: name }, h('span', { className: 'rw-source-value' }, display(row[name])))
-                    )
-                  )
-                )
-              )
-            ),
-            h(
-              Actions,
-              null,
-              h(Button, { onClick: replace, disabled: busy }, 'Replace file'),
-              h(Button, { onClick: next, primary: true, disabled: busy }, 'Continue to configuration')
-            )
+      'div', { className: 'rw-local-source' },
+      h('div', { className: 'rw-source-bar' },
+        h('h2', { className: 'rw-source-heading' },
+          h('span', { className: 'dashicons dashicons-upload', 'aria-hidden': true }), 'Upload from this device'),
+        h('a', {
+          className: 'rw-sample-link',
+          href: 'data:text/csv;charset=utf-8,' + encodeURIComponent('\uFEFF' + sampleCsv),
+          download: 'redux-pods-sample.csv'
+        }, h('span', { className: 'dashicons dashicons-media-spreadsheet', 'aria-hidden': true }), 'Sample CSV')
+      ),
+      h('div', { className: 'rw-source-tools' },
+        h('p', null, source ? 'Choose a destination Pod next, then validate your mappings.' :
+          'Upload a CSV to preview its rows before choosing a destination Pod.'),
+        h('details', { className: 'rw-format-help' },
+          h('summary', null, 'File requirements'),
+          h('div', { className: 'rw-format-body' },
+            h('p', null, 'Use UTF-8 with one unique header per column. Quote cells containing a delimiter or a line break.'),
+            h('dl', null, [
+              ['File size', sizeLimitLabel], ['Rows', '1,000'], ['Columns', '200'], ['Data cells', '50,000']
+            ].map(([name, limit]) => h('div', { key: name }, h('dt', null, name), h('dd', null, limit + ' max.')))),
+            h('p', null, 'The sample uses the selected delimiter and two example records. Select a Pod and validate the rows before importing. New records start as drafts.')
           )
-        : h(
-            Fragment,
-            null,
-            h(
-              'p',
-              { className: 'rw-intro' },
-              'Start with a source file. You can inspect a sample before choosing a destination.'
-            ),
-            h(
-              'div',
-              { className: 'rw-upload-grid' },
-              h(
-                'div',
-                {
-                  className: 'rw-drop' + (over ? ' rw-dragging' : ''),
-                  onDragOver: (event) => {
-                    event.preventDefault();
-                    if (!busy) setOver(true);
-                  },
-                  onDragLeave: () => setOver(false),
-                  onDrop: (event) => {
-                    event.preventDefault();
-                    setOver(false);
-                    if (!busy) chooseFile(event.dataTransfer.files);
-                  }
-                },
-                h('span', { className: 'rw-file-icon dashicons dashicons-media-spreadsheet', 'aria-hidden': true }),
-                h('strong', { className: 'rw-drop-title' }, file ? file.name : 'Drop a CSV file here'),
-                h('small', null, file ? file.size.toLocaleString() + ' bytes selected' : '.csv · UTF-8 or UTF-8 BOM'),
-                h('input', {
-                  type: 'file',
-                  accept: '.csv,text/csv',
-                  ref: chooser,
-                  hidden: true,
-                  disabled: busy,
-                  'aria-label': 'CSV file',
-                  onChange: (event) => {
-                    chooseFile(event.target.files);
-                    event.target.value = '';
-                  }
-                }),
-                h(Button, { onClick: () => chooser.current.click(), disabled: busy }, 'Browse files')
-              ),
-              h(
-                'div',
-                { className: 'rw-file-settings' },
-                h('h3', null, 'File requirements'),
-                h(
-                  'dl',
-                  { className: 'rw-limits' },
-                  [
-                    ['File size', sizeLimitLabel],
-                    ['Records', '1,000'],
-                    ['Columns', '200'],
-                    ['Data cells', '50,000']
-                  ].map(([label, limit]) => h('div', { key: label }, h('dt', null, label), h('dd', null, limit + ' max.')))
-                ),
-                h(
-                  Field,
-                  { name: 'CSV delimiter' },
-                  h(Select, {
-                    name: 'CSV delimiter',
-                    value: delimiter,
-                    options: separators,
-                    onChange: setDelimiter,
-                    disabled: busy
-                  })
-                )
-              )
-            ),
-            h(Actions, null, h(Button, { primary: true, onClick: upload, disabled: !file || busy }, 'Upload and preview'))
-          )
+        )
+      ),
+      source ? h(Fragment, null,
+        h('div', { className: 'rw-preview-head' },
+          h('h3', null, 'Source preview'),
+          h('span', null, source.sample.length + ' of ' + source.count + (source.count === 1 ? ' row' : ' rows'))
+        ),
+        h(Table, { name: 'CSV preview', headers: source.headers, className: 'rw-source' },
+          h('tbody', null, source.sample.map((row, i) => h('tr', { key: i },
+            source.headers.map(name => h('td', { key: name }, h('span', { className: 'rw-source-value' }, display(row[name])))))))),
+        h(Actions, null, h(Button, { onClick: replace, disabled: busy }, 'Replace file'),
+          h(Button, { onClick: next, primary: true, disabled: busy }, 'Continue to configuration'))
+      ) : h(Fragment, null,
+        h('div', {
+          className: 'rw-drop rw-device-drop' + (over ? ' rw-dragging' : ''),
+          onDragOver: (event) => {
+            event.preventDefault();
+            if (!busy) setOver(true);
+          },
+          onDragLeave: (event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setOver(false);
+          },
+          onDrop: (event) => {
+            event.preventDefault();
+            setOver(false);
+            if (!busy) chooseFile(event.dataTransfer.files);
+          }
+        },
+        h('span', { className: 'rw-upload-mark dashicons ' + (file ? 'dashicons-media-spreadsheet' : 'dashicons-upload'), 'aria-hidden': true }),
+        h('strong', { className: 'rw-drop-title' }, file ? file.name : 'Drop a CSV file here'),
+        h('small', null, file ? file.size.toLocaleString() + ' bytes selected' : 'UTF-8 CSV · Up to ' + sizeLimitLabel),
+        h('input', {
+          type: 'file', accept: '.csv,text/csv', ref: chooser, hidden: true, disabled: busy, 'aria-label': 'CSV file',
+          onChange: (event) => {
+            chooseFile(event.target.files);
+            event.target.value = '';
+          }
+        }),
+        h(Button, { onClick: () => chooser.current.click(), disabled: busy, primary: true }, 'Browse files')
+        ),
+        h('div', { className: 'rw-upload-controls' },
+          h(Field, { name: 'CSV delimiter' },
+            h(Select, { name: 'CSV delimiter', value: delimiter, options: separators, onChange: setDelimiter, disabled: busy })),
+          h(Button, { primary: true, onClick: upload, disabled: !file || busy }, 'Upload and preview')
+        )
+      )
     );
   }
 
@@ -734,6 +704,7 @@
 
   function Results({ state, editUrl, downloadReport, historyUrl, reset, busy }) {
     const [page, setPage] = useState(0);
+    const [filter, setFilter] = useState('all');
     const rows = (state.results || []).slice();
     if (state.pending)
       rows.push({
@@ -741,6 +712,7 @@
         status: 'uncertain',
         message: 'Inspect the record and the saved snapshot before retrying.'
       });
+    const visibleRows = filter === 'all' ? rows : rows.filter((receipt) => receipt.status === filter);
     function link(id) {
       const url = new URL(editUrl, window.location.href);
       url.searchParams.set('post', String(id));
@@ -751,7 +723,7 @@
       Fragment,
       null,
       h('h2', null, state.done && !state.stopped ? 'Import complete' : 'Import stopped'),
-      h(ExecutionSummary, { state, total: state.total }),
+      h(ExecutionSummary, { state, total: state.total, showActivity: false }),
       state.pending &&
         h(
           Note,
@@ -760,13 +732,23 @@
             state.pending.row +
             ' is uncertain. Review the saved snapshot and the record before retrying.'
         ),
+      h('div', { className: 'rw-receipt-tools' },
+        h('h3', null, 'Row results'),
+        h(Field, { name: 'Filter results' }, h(Select, {
+          name: 'Filter results', value: filter,
+          onChange: (next) => { setFilter(next); setPage(0); },
+          options: [
+            ['all', 'All results'], ['created', 'Created'], ['updated', 'Updated'], ['skipped', 'Skipped'],
+            ['error', 'Errors'], ...(state.pending ? [['uncertain', 'Uncertain']] : [])
+          ]
+        }))),
       h(
         Table,
         { name: 'Import results', headers: ['CSV row', 'Record', 'Result', 'Details'] },
         h(
           'tbody',
           null,
-          rows
+          visibleRows
             .slice(page * pageSize, (page + 1) * pageSize)
             .map((r) =>
               h(
@@ -780,13 +762,14 @@
                     ? h('a', { href: link(r.id) }, r.slug || 'Record #' + r.id)
                     : r.slug || '—'
                 ),
-                h('td', null, r.status),
+                h('td', null, h('span', { className: 'rw-receipt-status', 'data-status': r.status }, r.status)),
                 h('td', null, r.message || (r.can_rollback ? 'Restore available in history' : '—'))
               )
-            )
+            ),
+          !visibleRows.length && h('tr', null, h('td', { colSpan: 4 }, 'No records match this filter.'))
         )
       ),
-      h(Pagination, { total: rows.length, page, change: setPage }),
+      h(Pagination, { total: visibleRows.length, page, change: setPage }),
       h(
         Note,
         null,
@@ -802,25 +785,34 @@
     );
   }
 
-  function ExecutionSummary({ state, total }) {
-    const rows = state?.results || [];
-    return h(
-      Fragment,
-      null,
-      h('progress', {
-        className: 'rw-progress',
-        'aria-label': 'Import progress',
-        max: Math.max(1, total),
-        value: state?.cursor || 0
-      }),
-      h('p', { role: 'status' }, (state?.cursor || 0) + ' of ' + total + ' records processed'),
-      h(Stats, {
-        items: [
-          ['Succeeded', rows.filter((r) => ['updated', 'created'].includes(r.status)).length],
-          ['Errors', rows.filter((r) => r.status === 'error').length],
-          ['Skipped', rows.filter((r) => r.status === 'skipped').length]
-        ]
-      })
+  function ExecutionSummary({ state, total, showActivity = true }) {
+    const receipts = state?.results || [];
+    const processed = state?.cursor || 0;
+    const counts = { created: 0, updated: 0, skipped: 0, error: 0 };
+    for (const receipt of receipts) {
+      if (Object.hasOwn(counts, receipt.status)) counts[receipt.status]++;
+    }
+    const percent = total ? Math.floor(processed / total * 100) : 0;
+    return h(Fragment, null,
+      h('div', { className: 'rw-run-summary' },
+        h('div', { className: 'rw-run-line' },
+          h('strong', null, percent + '%'),
+          h('p', { role: 'status' }, processed + ' of ' + total + ' records processed')
+        ),
+        h('progress', { className: 'rw-progress', 'aria-label': 'Import progress', max: Math.max(1, total), value: processed }),
+        h(Stats, { items: [['Processed', processed], ['Created', counts.created], ['Updated', counts.updated],
+          ['Skipped', counts.skipped], ['Errors', counts.error]] })
+      ),
+      showActivity && h('section', { className: 'rw-activity', 'aria-label': 'Recent row activity' },
+        h('h3', null, 'Recent row activity'),
+        receipts.length ? h('ol', null, receipts.slice(-5).reverse().map((receipt) =>
+          h('li', { key: receipt.row },
+            h('span', { className: 'rw-receipt-row' }, 'Row ' + receipt.row),
+            h('span', { className: 'rw-receipt-status', 'data-status': receipt.status }, receipt.status),
+            h('span', null, receipt.slug || (receipt.id ? 'Record #' + receipt.id : '—')),
+            receipt.message && h('small', null, receipt.message)
+          ))) : h('p', null, 'Waiting for the first row result from WordPress.')
+      )
     );
   }
 

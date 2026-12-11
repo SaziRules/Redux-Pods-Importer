@@ -1,212 +1,370 @@
 <?php
 if (!defined('ABSPATH')) exit;
-/** Pure helpers and explicit allowlists. No direct database writes. */
+require_once __DIR__ . '/csv.php';
+require_once __DIR__ . '/schema.php';
+require_once __DIR__ . '/mapping.php';
+
 final class RPI_Engine {
     const MAX_BYTES = 4194304;
-    const MAX_ROWS = 200;
+    const MAX_ROWS = 1000;
     const MAX_COLS = 200;
-    const LIVE_STATUSES = ['publish','future','private'];
-    const MATCH_STATUSES = ['publish','draft','pending','private','future','trash'];
+    const LIVE_STATUSES = ['publish', 'future', 'private'];
+    const EDITABLE_STATUSES = ['publish', 'future', 'private', 'draft', 'pending'];
     const SEO = [
         'seo_title' => ['SEO title','_yoast_wpseo_title',['meta_title','seo_title']],
         'seo_description' => ['SEO description','_yoast_wpseo_metadesc',['meta_description','seo_description']],
-        'seo_focus' => ['Focus keyphrase','_yoast_wpseo_focuskw',['primary_keyword','focus_keyword']],
+        'seo_focus' => ['Focus keyphrase','_yoast_wpseo_focuskw',['primary_keyword','focus_keyword','focus_keyphrase']],
+        'seo_canonical' => ['Canonical URL','_yoast_wpseo_canonical',['canonical_url']],
         'seo_og_title' => ['Social title','_yoast_wpseo_opengraph-title',['og_title']],
         'seo_og_description' => ['Social description','_yoast_wpseo_opengraph-description',['og_description']],
         'seo_breadcrumb' => ['Breadcrumb title','_yoast_wpseo_bctitle',['breadcrumb_label']],
     ];
-    public static function norm($s): string { return strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '_', trim((string)$s)), '_')); }
-    public static function discover(): array {
-        if (!function_exists('pods') || !function_exists('pods_api')) throw new RuntimeException('Activate Pods first.');
-        $out = [];
-        foreach (get_post_types(['show_ui'=>true], 'objects') as $name=>$pt) {
-            if (in_array($name, ['attachment','revision','elementor_library'], true)) continue;
-            $def = pods_api()->load_pod(['name'=>$name], false);
-            if (!$def || ($def['type'] ?? '') !== 'post_type' || !in_array(($def['storage'] ?? 'meta'), ['meta',''], true)) continue;
-            if (!current_user_can($pt->cap->edit_posts)) continue;
-            $out[] = ['name'=>$name,'label'=>$pt->label];
+
+    public static function discover(): array { return RPI_Schema::discover(); }
+    public static function schema(string $type): array { return RPI_Schema::fields($type); }
+    public static function norm($s): string { return RPI_Mapping::norm((string) $s); }
+    public static function parse_csv(string $path, string $delimiter=','): array { return RPI_CSV::parse($path, $delimiter); }
+    public static function mapping_details(array $headers, array $schema): array { return RPI_Mapping::explain($headers, $schema); }
+    public static function auto_map(array $headers, array $schema): array {
+        $map = [];
+        foreach (self::mapping_details($headers, $schema) as $key => $detail) {
+            if ($detail['column'] !== null) $map[$key] = $detail['column'];
         }
-        return $out;
+        return $map;
     }
-    public static function schema(string $type): array {
-        if (!in_array($type, array_column(self::discover(),'name'), true)) throw new RuntimeException('Unsupported or unavailable Pods post type.');
-        $fields = [
-            'post_title'=>['key'=>'post_title','label'=>'Post title','type'=>'text','group'=>'Core','aliases'=>['title']],
-            'post_name'=>['key'=>'post_name','label'=>'Post slug / match key','type'=>'slug','group'=>'Core','aliases'=>['slug','post_slug']],
-            'post_excerpt'=>['key'=>'post_excerpt','label'=>'Excerpt','type'=>'paragraph','group'=>'Core','aliases'=>['excerpt','short_description']],
-        ];
-        $p = pods($type);
-        foreach ($p->fields() as $name=>$f) {
-            $name = (string)($f['name'] ?? $name); $kind=(string)($f['type'] ?? '');
-            if (isset($fields[$name]) || isset(self::SEO[$name]) || !preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_]*$/',$name)) continue;
-            $supported = in_array($kind,['text','paragraph','wysiwyg','number','currency','website','email','phone','boolean'],true);
-            $target = ''; $multiple = false;
-            if ($kind === 'pick') {
-                $target = (string)($f['pick_val'] ?? '');
-                $multiple = ($f['pick_format_type'] ?? 'single') === 'multi';
-                $supported = ($f['pick_object'] ?? '') === 'post_type' && post_type_exists($target);
+
+    private static function lookup(string $type, array $query): array {
+        // Include custom and hidden statuses in duplicate detection. Only the explicit editable statuses may be written.
+        return array_map('intval', get_posts($query + [
+            'post_type'=>$type, 'post_status'=>array_values(get_post_stati()), 'numberposts'=>2,
+            'fields'=>'ids', 'suppress_filters'=>true, 'orderby'=>'ID', 'order'=>'ASC',
+        ]));
+    }
+
+    public static function matches(string $type, string $slug): array {
+        return self::lookup($type, ['name'=>$slug]);
+    }
+
+    public static function relationship(array $field, string $value, string $delimiter): mixed {
+        $tokens = $field['multiple'] ? explode($delimiter, $value) : [$value];
+        $ids = [];
+        foreach ($tokens as $token) {
+            $token = trim($token);
+            if ($token === '') throw new RuntimeException('Empty relationship token.');
+            $target = $field['target'];
+            if (ctype_digit($token)) {
+                $found = [(int) $token];
+            } else {
+                $found = sanitize_title($token) === $token ? self::matches($target, $token) : [];
+                if (!$found) {
+                    $found = self::lookup($target, ['title'=>$token]);
+                    if (count($found) === 1 && get_post_field('post_title', $found[0], 'raw') !== $token) $found = [];
+                }
             }
-            if (!empty($f['repeatable']) || !empty($f['read_only']) || !empty($f['readonly'])) $supported=false;
-            $fields[$name]=['key'=>$name,'label'=>(string)($f['label'] ?? $name),'type'=>$kind,'group'=>'Pods','target'=>$target,'multiple'=>$multiple,'supported'=>$supported,'required'=>!empty($f['required']),'aliases'=>[]];
+            if (count($found) !== 1 || !$found[0]) throw new RuntimeException("Missing or ambiguous relationship: $token ($target).");
+            $post = get_post($found[0]);
+            if (!$post || $post->post_type !== $target || !in_array($post->post_status, $field['target_statuses'], true)
+                || !current_user_can('read_post', $post->ID)) throw new RuntimeException("Unavailable relationship: $token ($target).");
+            if (in_array((int) $post->ID, $ids, true)) throw new RuntimeException("Duplicate relationship: $token.");
+            $ids[] = (int) $post->ID;
         }
-        if (defined('WPSEO_VERSION')) foreach (self::SEO as $key=>$v) {
-            $fields[$key]=['key'=>$key,'label'=>$v[0],'type'=>'text','group'=>'SEO','aliases'=>$v[2]];
+        if (!empty($field['limit']) && count($ids) > $field['limit']) throw new RuntimeException('Too many related records for this field.');
+        return $field['multiple'] ? $ids : $ids[0];
+    }
+
+    public static function convert(array $field, string $value, string $delimiter): mixed {
+        if (trim($value) === '') {
+            if (!empty($field['required'])) throw new RuntimeException('Required field cannot be blank.');
+            return $field['type'] === 'pick' ? ($field['multiple'] ? [] : 0) : '';
         }
-        return $fields;
-    }
-    public static function auto_map(array $headers,array $schema): array {
-        $m=[];
-        foreach($schema as $key=>$f) {
-            if (($f['supported'] ?? true) === false) continue;
-            if (in_array($key,$headers,true)) { $m[$key]=$key; continue; }
-            $wanted=array_map([self::class,'norm'], array_merge([$key,$f['label']],$f['aliases'] ?? []));
-            $hits=array_values(array_filter($headers,fn($h)=>in_array(self::norm($h),$wanted,true)));
-            if(count($hits)===1) $m[$key]=$hits[0];
+        if (!empty($field['max_length']) && preg_match_all('/./us', $value) > $field['max_length']) {
+            throw new RuntimeException('Value exceeds the configured field length.');
         }
-        return $m;
-    }
-    public static function parse_csv(string $path,string $delimiter=','): array {
-        if (!in_array($delimiter,[',',';',"\t"],true)) throw new RuntimeException('Invalid delimiter.');
-        if (!is_readable($path) || filesize($path)>self::MAX_BYTES) throw new RuntimeException('CSV must be readable and under 4 MB.');
-        $h=fopen($path,'rb'); if (!$h) throw new RuntimeException('Cannot open CSV.');
-        try {
-            $headers=fgetcsv($h,0,$delimiter,'"','');
-            if (!$headers) throw new RuntimeException('CSV is empty.');
-            $headers[0]=preg_replace('/^\xEF\xBB\xBF/','',(string)$headers[0]);
-            $headers=array_map(fn($x)=>trim((string)$x),$headers);
-            if(count($headers)>self::MAX_COLS || in_array('',$headers,true) || count(array_unique($headers))!==count($headers)) throw new RuntimeException('Blank, duplicate or excessive column names.');
-            foreach($headers as $v) if(!preg_match('//u',$v)) throw new RuntimeException('Use UTF-8 CSV.');
-            $rows=[]; $n=1;
-            while(($row=fgetcsv($h,0,$delimiter,'"',''))!==false) {
-                $n++; if($row===[null]) continue;
-                if(count($row)!==count($headers)) throw new RuntimeException("CSV record $n has an inconsistent number of columns.");
-                foreach($row as $v) if(!preg_match('//u',(string)$v)) throw new RuntimeException("Invalid UTF-8 in record $n.");
-                $rows[]=array_combine($headers,array_map(fn($x)=>(string)$x,$row));
-                if(count($rows)>self::MAX_ROWS) throw new RuntimeException('Alpha limit: 200 data rows per file. Split larger files.');
-            }
-            if(!$rows) throw new RuntimeException('No data rows found.');
-            return ['headers'=>$headers,'rows'=>$rows];
-        } finally { fclose($h); }
-    }
-    public static function matches(string $type,string $slug): array {
-        return get_posts(['post_type'=>$type,'name'=>$slug,'post_status'=>self::MATCH_STATUSES,'numberposts'=>3,'suppress_filters'=>true,'fields'=>'ids']);
-    }
-    public static function relationship(array $f,string $value,string $delimiter): mixed {
-        $target=$f['target']; $tokens=$f['multiple']?explode($delimiter,$value):[$value]; $ids=[];
-        foreach($tokens as $raw) {
-            $raw=trim($raw); if($raw==='') throw new RuntimeException('Empty relationship token.');
-            if (ctype_digit($raw)) { $idsFound=[(int)$raw]; }
-            else {
-                $idsFound=self::matches($target,sanitize_title($raw));
-                if(!$idsFound) $idsFound=get_posts(['post_type'=>$target,'title'=>$raw,'post_status'=>self::MATCH_STATUSES,'numberposts'=>3,'fields'=>'ids','suppress_filters'=>true]);
-            }
-            if(count($idsFound)!==1) throw new RuntimeException("Missing or ambiguous relationship: $raw ($target).");
-            $id=(int)$idsFound[0]; $p=get_post($id);
-            if(!$p || $p->post_type!==$target || $p->post_status==='trash' || !current_user_can('read_post',$id)) throw new RuntimeException("Invalid relationship: $raw ($target).");
-            $ids[]=$id;
-        }
-        return $f['multiple'] ? array_values(array_unique($ids)) : $ids[0];
-    }
-    public static function convert(array $f,string $value,string $delimiter): mixed {
-        if($value==='') { if(!empty($f['required'])) throw new RuntimeException('Required field cannot be blank.'); return $f['type']==='pick'?($f['multiple']?[]:0):''; }
-        switch($f['type']) {
-            case 'pick': return self::relationship($f,$value,$delimiter);
-            case 'number': case 'currency': if(!is_numeric(trim($value))) throw new RuntimeException('Expected a number.'); return trim($value);
-            case 'boolean': $v=strtolower(trim($value)); if(in_array($v,['1','true','yes','on'],true))return 1; if(in_array($v,['0','false','no','off'],true))return 0; throw new RuntimeException('Expected yes/no or 1/0.');
-            case 'website': if(!filter_var($value,FILTER_VALIDATE_URL)||!preg_match('~^https?://~i',$value)) throw new RuntimeException('Expected an HTTP(S) URL.'); return esc_url_raw($value,['http','https']);
-            case 'email': if(!is_email($value)) throw new RuntimeException('Invalid email address.'); return sanitize_email($value);
-            case 'wysiwyg': return wp_kses_post($value);
+        switch ($field['type']) {
+            case 'pick': return self::relationship($field, $value, $delimiter);
+            case 'number':
+            case 'currency':
+                $value = trim($value);
+                if (!preg_match('/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/D', $value)) throw new RuntimeException('Expected a decimal number.');
+                return $value;
+            case 'boolean':
+                $value = strtolower(trim($value));
+                if (in_array($value, ['1','true','yes','on'], true)) return 1;
+                if (in_array($value, ['0','false','no','off'], true)) return 0;
+                throw new RuntimeException('Expected yes/no or 1/0.');
+            case 'website':
+                if (!filter_var($value, FILTER_VALIDATE_URL) || !preg_match('~^https?://~i', $value) || parse_url($value, PHP_URL_USER) !== null) {
+                    throw new RuntimeException('Expected an absolute HTTP(S) URL without credentials.');
+                }
+                return esc_url_raw($value, ['http','https']);
+            case 'email':
+                if (!is_email($value)) throw new RuntimeException('Invalid email address.');
+                return sanitize_email($value);
+            case 'wysiwyg':
             case 'paragraph': return wp_kses_post($value);
             default: return sanitize_text_field($value);
         }
     }
-    public static function plan(string $type,array $csv,array $mapping,array $opts): array {
-        $schema=self::schema($type); $mode=$opts['mode'] ?? 'upsert';
-        if(!in_array($mode,['upsert','create','update'],true)) throw new RuntimeException('Invalid import mode.');
-        $delimiter=$opts['relationship_delimiter'] ?? '|'; if(!in_array($delimiter,['|',',',';'],true)) throw new RuntimeException('Invalid relationship delimiter.');
-        $headers=$csv['headers']; $rows=$csv['rows'];
-        foreach($mapping as $key=>$col) if(!isset($schema[$key]) || ($schema[$key]['supported']??true)===false || !in_array($col,$headers,true)) throw new RuntimeException('Invalid or unsupported mapping: '.$key);
-        if(empty($mapping['post_name'])) throw new RuntimeException('Map the post slug to a CSV column first.');
-        $plan=[]; $seen=[]; $pt=get_post_type_object($type);
-        foreach($rows as $i=>$row) {
-            $item=['row'=>$i+2,'slug'=>trim($row[$mapping['post_name']]),'id'=>0,'action'=>'','errors'=>[],'warnings'=>[],'data'=>[],'core'=>[],'seo'=>[]];
+
+    private static function identify(string $type, string $key, string $value): array {
+        if ($key === 'post_name') return self::matches($type, $value);
+        if ($key === 'post_id') {
+            if ($value === '') return [];
+            $id = filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+            if (!$id || !($p = get_post($id)) || $p->post_type !== $type) {
+                throw new RuntimeException('Post ID must identify an existing record in the selected post type.');
+            }
+            return [(int) $id];
+        }
+        // Eligible identity fields are configured unique, nonrepeatable text-like fields in meta storage.
+        return self::lookup($type, ['meta_query'=>[['key'=>$key, 'value'=>$value, 'compare'=>'=','type'=>'BINARY']]]);
+    }
+
+    private static function unique_match(string $type, string $key, string $value): int {
+        $ids = self::identify($type, $key, $value);
+        if (count($ids) > 1) throw new RuntimeException('Ambiguous record match.');
+        return $ids[0] ?? 0;
+    }
+
+    public static function plan(string $type, array $csv, array $mapping, array $opts): array {
+        $schema = self::schema($type);
+        $hash = hash('sha256', serialize($schema));
+        $mode = $opts['mode'] ?? 'upsert';
+        $delimiter = $opts['relationship_delimiter'] ?? '|';
+        $preserve = $opts['preserve_blank'] ?? true;
+        $match = $opts['match_by'] ?? 'post_name';
+        if (!in_array($mode, ['upsert','create','update'], true) || !in_array($delimiter, ['|',',',';'], true) || !is_bool($preserve)) {
+            throw new RuntimeException('Invalid import options.');
+        }
+        foreach ($mapping as $key => $column) {
+            if (!isset($schema[$key]) || !($schema[$key]['supported'] ?? true) || !in_array($column, $csv['headers'], true)) {
+                throw new RuntimeException('Unsupported destination or source column: ' . $key);
+            }
+        }
+        if (!is_string($match) || !isset($mapping[$match]) || (!in_array($match, ['post_name','post_id'], true) && empty($schema[$match]['unique']))) {
+            throw new RuntimeException('Choose a supported identity and map it to a source column.');
+        }
+        $plan = $seen = $slugs = $titles = $unique_values = [];
+        $pt = get_post_type_object($type);
+        foreach ($csv['rows'] as $index => $row) {
+            $slug = isset($mapping['post_name']) ? trim($row[$mapping['post_name']]) : '';
+            $identity = trim($row[$mapping[$match]]);
+            $item = ['row'=>$index + 2, 'slug'=>$slug, 'id'=>0, 'action'=>'', 'errors'=>[], 'warnings'=>[],
+                'core'=>[], 'data'=>[], 'seo'=>[], 'changes'=>[], 'relationships'=>[],
+                'required_checks'=>[], 'identity'=>['key'=>$match, 'value'=>$identity], 'schema_hash'=>$hash, 'delimiter'=>$delimiter];
             try {
-                $slug=$item['slug']; if($slug===''||sanitize_title($slug)!==$slug) throw new RuntimeException('Provide a nonempty, already-normalized post slug.');
-                if(isset($seen[$slug])) throw new RuntimeException('Duplicate slug within CSV.'); $seen[$slug]=true;
-                $ids=self::matches($type,$slug);
-                if(count($ids)>1) throw new RuntimeException('Ambiguous existing slug.');
-                $id=$ids?(int)$ids[0]:0; $item['id']=$id;
-                $p=$id?get_post($id):null;
-                if($p && $p->post_status==='trash') throw new RuntimeException('Matching record is in Trash; resolve manually.');
-                if(($id && $mode==='create')||(!$id && $mode==='update')) { $item['action']='skip'; $plan[]=$item; continue; }
-                $item['action']=$id?'update':'create';
-                if($id && !current_user_can('edit_post',$id)) throw new RuntimeException('No permission to update this post.');
-                if(!$id && !current_user_can($pt->cap->create_posts)) throw new RuntimeException('No permission to create posts.');
-                $item['status']=$p?$p->post_status:'draft';
-                $item['schema_hash']=hash('sha256',serialize($schema));
-                $item['modified']=$p?$p->post_modified_gmt:'';
-                if($p && in_array($p->post_status,self::LIVE_STATUSES,true)) $item['warnings'][]='Existing published/private/scheduled record will be updated in place.';
-                foreach($mapping as $key=>$col) {
-                    if($key==='post_name') continue;
-                    $value=(string)$row[$col]; if(trim($value)==='' && ($opts['preserve_blank']??true)) continue;
-                    try { $v=self::convert($schema[$key],$value,$delimiter); }
-                    catch(Throwable $e){ $item['errors'][]=$key.': '.$e->getMessage(); continue; }
-                    if($schema[$key]['group']==='Core') $item['core'][$key]=$v;
-                    elseif($schema[$key]['group']==='SEO') $item['seo'][$key]=$v;
-                    else $item['data'][$key]=$v;
+                if (($slug !== '' && sanitize_title($slug) !== $slug) || ($match === 'post_name' && $slug === '')) {
+                    throw new RuntimeException('Supply a normalized post slug.');
                 }
-                if(!$id) {
-                    if(trim((string)($item['core']['post_title']??''))==='') $item['errors'][]='New records require post title.';
-                    foreach($schema as $key=>$f) if(!empty($f['required'])&&(!isset($item['data'][$key])||$item['data'][$key]==='')) $item['errors'][]='Missing required field: '.$key;
-                    if(!empty($item['core']['post_title'])) {
-                        $same=get_posts(['post_type'=>$type,'title'=>$item['core']['post_title'],'post_status'=>self::MATCH_STATUSES,'numberposts'=>2,'fields'=>'ids','suppress_filters'=>true]);
-                        if($same) $item['errors'][]='Same title exists under another slug. Resolve manually to avoid duplicate.';
+                if ($match !== 'post_id' && $identity === '') throw new RuntimeException('Missing record identity.');
+                if (!in_array($match, ['post_id','post_name'], true) && self::convert($schema[$match], $identity, $delimiter) !== $identity) {
+                    throw new RuntimeException('Unique match value changes during validation.');
+                }
+                if ($identity !== '' && isset($seen[$identity])) throw new RuntimeException('Duplicate identity in CSV.');
+                if ($slug !== '' && isset($slugs[$slug])) throw new RuntimeException('Duplicate slug in CSV.');
+                $seen[$identity] = true;
+                if ($slug !== '') $slugs[$slug] = true;
+                $id = self::unique_match($type, $match, $identity);
+                $item['id'] = $id;
+                $p = $id ? get_post($id) : null;
+                if ($id && (!$p || !in_array($p->post_status, self::EDITABLE_STATUSES, true) || !current_user_can('edit_post', $id))) {
+                    throw new RuntimeException('The matching record is unavailable for editing.');
+                }
+                if ($id && $slug !== '' && $slug !== $p->post_name) throw new RuntimeException('Mapped slug differs from the existing permalink slug.');
+                if ($p) $item['slug'] = $p->post_name;
+                if (($id && $mode === 'create') || (!$id && $mode === 'update')) {
+                    $item['action'] = 'skip';
+                    $plan[] = $item;
+                    continue;
+                }
+                if (!$id && ($slug === '' || !current_user_can($pt->cap->create_posts) || self::matches($type, $slug))) {
+                    throw new RuntimeException('Draft creation requires permission and an unused explicit slug.');
+                }
+                $item['action'] = $id ? 'update' : 'create';
+                $item['status'] = $p ? $p->post_status : 'draft';
+                $item['modified'] = $p ? $p->post_modified_gmt : '';
+                if (in_array($item['status'], self::LIVE_STATUSES, true)) $item['warnings'][] = 'Explicit live-record approval required.';
+                foreach ($schema as $key => $field) {
+                    if ($key === 'post_name' || $key === 'post_id') continue;
+                    $raw = isset($mapping[$key]) ? $row[$mapping[$key]] : null;
+                    if ($raw === null || ($preserve && trim($raw) === '')) {
+                        if (empty($field['required'])) continue;
+                        if ($id) {
+                            if (empty($field['supported'])) $item['errors'][] = "Cannot verify restricted required field: $key.";
+                            else $item['required_checks'][$key] = true;
+                            continue;
+                        }
+                        $raw = $field['default'] ?? null;
+                        if ($raw === null || empty($field['supported'])) {
+                            $item['errors'][] = "Missing required field: $key.";
+                            continue;
+                        }
+                    }
+                    try {
+                        $value = self::convert($field, $raw, $delimiter);
+                        if (!empty($field['unique']) && $value !== '') {
+                            $existing = self::unique_match($type, $key, (string) $value);
+                            if (($existing && $existing !== $id) || isset($unique_values[$key][$value])) {
+                                throw new RuntimeException('Duplicate unique field value.');
+                            }
+                            $unique_values[$key][$value] = true;
+                        }
+                        if ($key === $match && $value !== $identity) throw new RuntimeException('Identity must match the stored form exactly.');
+                        if (!empty($field['required']) && $value === '') throw new RuntimeException('Required field became empty.');
+                        if ($field['type'] === 'pick' && trim($raw) !== '') $item['relationships'][$key] = $raw;
+                        $bucket = ['Core'=>'core', 'SEO'=>'seo', 'Pods'=>'data'][$field['group']];
+                        $item[$bucket][$key] = $value;
+                    } catch (RuntimeException $error) {
+                        $item['errors'][] = "$key: " . $error->getMessage();
                     }
                 }
-            } catch(Throwable $e){$item['errors'][]=$e->getMessage();}
-            $plan[]=$item;
+                if (!$id) {
+                    $title = $item['core']['post_title'] ?? '';
+                    if ($title === '') throw new RuntimeException('New drafts need a mapped title.');
+                    if (isset($titles[$title])) throw new RuntimeException('Multiple drafts would have the same title.');
+                    $titles[$title] = true;
+                    if (self::lookup($type, ['title'=>$title])) throw new RuntimeException('A record with the same title already exists.');
+                }
+                self::check_required($type, $id, $item['required_checks'], $schema);
+                $before = $id ? self::values($type, $id, $item, $schema) : [];
+                foreach ($item['core'] + $item['data'] + $item['seo'] as $key => $after) {
+                    $item['changes'][$key] = ['before'=>$before[$key] ?? null, 'after'=>self::stored($schema[$key], $after)];
+                }
+                if ($id && !$item['errors'] && !array_filter($item['changes'], static fn($diff) => $diff['before'] !== $diff['after'])) {
+                    $item['action'] = 'skip';
+                    $item['warnings'] = [];
+                }
+            } catch (RuntimeException $error) {
+                $item['errors'][] = $error->getMessage();
+            }
+            $plan[] = $item;
         }
         return $plan;
     }
-    public static function write(string $type,array $item,bool $allowLive): int {
-        $schema=self::schema($type); if(hash('sha256',serialize($schema))!==($item['schema_hash']??'')) throw new RuntimeException('Field definitions changed after preflight. Validate again.'); $id=(int)$item['id']; $slug=$item['slug'];
-        $ids=self::matches($type,$slug); $pt=get_post_type_object($type);
-        if($id) {
-            $p=get_post($id);
-            if(count($ids)!==1 || (int)$ids[0]!==$id || !$p || $p->post_modified_gmt!==$item['modified'] || $p->post_status!==$item['status']) throw new RuntimeException('Record changed after preflight. Validate again.');
-            if(!current_user_can('edit_post',$id)) throw new RuntimeException('No edit permission.');
-            if(in_array($p->post_status,self::LIVE_STATUSES,true) && !$allowLive) throw new RuntimeException('Explicit approval required for published/private/scheduled records.');
-        } else {
-            if($ids || !current_user_can($pt->cap->create_posts)) throw new RuntimeException('Slug now exists or create permission denied.');
-            if(get_posts(['post_type'=>$type,'title'=>$item['core']['post_title'],'post_status'=>self::MATCH_STATUSES,'numberposts'=>1,'fields'=>'ids','suppress_filters'=>true])) throw new RuntimeException('Title now exists. Validate again.');
-        }
-        foreach($item['data'] as $key=>$v) {
-            if(!isset($schema[$key])||($schema[$key]['supported']??true)===false||$schema[$key]['group']!=='Pods') throw new RuntimeException('Field schema changed. Validate again.');
-            if($schema[$key]['type']==='pick') foreach((array)$v as $related) {
-                if(!$related) continue; $p=get_post($related);
-                if(!$p||$p->post_type!==$schema[$key]['target']||$p->post_status==='trash'||!current_user_can('read_post',$related)) throw new RuntimeException('Related record no longer valid.');
+
+    private static function check_required(string $type, int $id, array $keys, array $schema): void {
+        if (!$keys) return;
+        $values = self::values($type, $id, ['data'=>$keys, 'core'=>[], 'seo'=>[]], $schema);
+        foreach ($values as $key => $value) {
+            if ($value === '' || $value === [] || ($schema[$key]['type'] === 'pick' && !$value)) {
+                throw new RuntimeException("Required field is empty: $key.");
             }
         }
-        if(!$id) {
-            $new=wp_insert_post(wp_slash(array_merge($item['core'],['post_type'=>$type,'post_name'=>$slug,'post_status'=>'draft'])),true);
-            if(is_wp_error($new)||!$new) throw new RuntimeException(is_wp_error($new)?$new->get_error_message():'Create failed.');
-            $id=(int)$new;
+    }
+
+    /** Compare database representations without rounding decimal strings or treating an unchecked box as missing. */
+    private static function stored(array $field, $value): mixed {
+        if ($field['type'] === 'pick') {
+            if ($value === false || $value === null || $value === '' || $value === 0) $value = [];
+            $ids = [];
+            foreach ((array) $value as $id) {
+                if (!is_numeric($id) || (int) $id <= 0) throw new RuntimeException('Pods returned an unrecognized related ID.');
+                $ids[] = (int) $id;
+            }
+            if (empty($field['multiple']) && count($ids) > 1) throw new RuntimeException('Multiple values in single relationship.');
+            return $field['multiple'] ? $ids : ($ids[0] ?? 0);
+        }
+        if ($value === null || $value === false) $value = '';
+        if (!is_scalar($value)) throw new RuntimeException('Unexpected stored value shape.');
+        if ($value !== '' && $field['type'] === 'boolean') {
+            if (!in_array((string) $value, ['0','1'], true)) throw new RuntimeException('Unexpected stored boolean.');
+            return (int) $value;
+        }
+        $s = (string) $value;
+        if (in_array($field['type'], ['currency','number'], true) && preg_match('/^([+-]?)(\d*)(?:\.(\d*))?$/D', $s, $m) && $s !== '') {
+            $whole = ltrim($m[2], '0');
+            $fraction = rtrim($m[3] ?? '', '0');
+            $number = ($whole === '' ? '0' : $whole) . ($fraction === '' ? '' : '.' . $fraction);
+            return $number !== '0' && $m[1] === '-' ? '-' . $number : $number;
+        }
+        return $s;
+    }
+
+    public static function values(string $type, int $id, array $item, ?array $schema = null): array {
+        if (!$id || get_post_type($id) !== $type) throw new RuntimeException('Record identity changed.');
+        $schema ??= self::schema($type);
+        $values = [];
+        $pod = $item['data'] ? pods($type, $id) : null;
+        foreach ($item['core'] + $item['data'] + $item['seo'] as $key => $_) {
+            if (!isset($schema[$key]) || !($schema[$key]['supported'] ?? true)) throw new RuntimeException("Unavailable field: $key.");
+            $field = $schema[$key];
+            switch ($field['group']) {
+                case 'Core': $value = get_post_field($key, $id, 'raw'); break;
+                case 'SEO': $value = get_post_meta($id, self::SEO[$key][1], true); break;
+                case 'Pods':
+                    $value = $field['type'] === 'pick'
+                        ? $pod->field(['name'=>$key, 'output'=>'ids', 'raw'=>true])
+                        : $pod->raw($key);
+                    break;
+                default: throw new RuntimeException("Unexpected destination: $key.");
+            }
+            $values[$key] = self::stored($field, $value);
+        }
+        ksort($values);
+        return $values;
+    }
+
+    public static function write(string $type, array $item, bool $allowLive): int {
+        $schema = self::schema($type);
+        if ($item['errors'] || !in_array($item['action'], ['create','update'], true)
+            || hash('sha256', serialize($schema)) !== $item['schema_hash']) {
+            throw new RuntimeException('The approved plan is no longer valid. Run preflight again.');
+        }
+        $id = (int) $item['id'];
+        $slug = $item['slug'];
+        $identity = $item['identity'];
+        if (self::unique_match($type, $identity['key'], $identity['value']) !== $id) throw new RuntimeException('Record match changed since preflight.');
+        if ($id) {
+            $post = get_post($id);
+            if (!$post || $post->post_type !== $type || $post->post_name !== $slug || $post->post_status !== $item['status']
+                || $post->post_modified_gmt !== $item['modified'] || !current_user_can('edit_post', $id)) {
+                throw new RuntimeException('Record or edit permission changed since preflight.');
+            }
+            if (in_array($post->post_status, self::LIVE_STATUSES, true) && !$allowLive) throw new RuntimeException('Confirm the live-record update.');
+            foreach (self::values($type, $id, $item, $schema) as $key => $value) {
+                if ($value !== $item['changes'][$key]['before']) throw new RuntimeException("Field changed since preflight: $key.");
+            }
+        } elseif (!current_user_can(get_post_type_object($type)->cap->create_posts) || self::matches($type, $slug)
+            || self::lookup($type, ['title'=>$item['core']['post_title']])) {
+            throw new RuntimeException('Draft permission or identity changed since preflight.');
+        }
+        self::check_required($type, $id, $item['required_checks'], $schema);
+        foreach ($item['data'] as $key => $value) {
+            if (empty($schema[$key]['unique']) || $value === '') continue;
+            $owner = self::unique_match($type, $key, (string) $value);
+            if ($owner && $owner !== $id) throw new RuntimeException("Unique value already in use: $key.");
+        }
+        foreach ($item['relationships'] as $key => $raw) {
+            if (self::relationship($schema[$key], $raw, $item['delimiter']) !== $item['data'][$key]) {
+                throw new RuntimeException("Relationship changed since preflight: $key.");
+            }
+        }
+        if (!$id) {
+            $created = wp_insert_post(wp_slash($item['core'] + ['post_type'=>$type, 'post_name'=>$slug, 'post_status'=>'draft']), true);
+            if (is_wp_error($created) || !$created) throw new RuntimeException(is_wp_error($created) ? $created->get_error_message() : 'Draft creation failed.');
+            $id = (int) $created;
         }
         try {
-            if(get_post_field('post_name',$id)!==$slug) throw new RuntimeException('WordPress changed the requested slug; inspect record.');
-            if($item['data']) {
-                $saved=pods($type,$id)->save($item['data']);
-                if(is_wp_error($saved)||!is_numeric($saved)||(int)$saved!==$id) throw new RuntimeException(is_wp_error($saved)?$saved->get_error_message():'Pods save did not return expected record ID.');
+            if (get_post_field('post_name', $id, 'raw') !== $slug) throw new RuntimeException('WordPress changed the requested slug.');
+            if ($item['data']) {
+                $saved = pods($type, $id)->save($item['data'], null, $id, ['allow_custom_fields'=>false]);
+                if (is_wp_error($saved) || !is_numeric($saved) || (int) $saved !== $id) throw new RuntimeException('Pods did not confirm the record save.');
             }
-            if($item['id'] && $item['core']) {
-                $r=wp_update_post(wp_slash(array_merge(['ID'=>$id],$item['core'])),true);
-                if(is_wp_error($r)||!$r) throw new RuntimeException(is_wp_error($r)?$r->get_error_message():'Core update failed.');
+            if ($item['id'] && $item['core']) {
+                $saved = wp_update_post(wp_slash(['ID'=>$id] + $item['core']), true);
+                if (is_wp_error($saved) || !$saved) throw new RuntimeException('Core update failed.');
             }
-            if($item['seo'] && !defined('WPSEO_VERSION')) throw new RuntimeException('Yoast became unavailable.');
-            foreach($item['seo'] as $key=>$v) if(isset(self::SEO[$key])) update_post_meta($id,self::SEO[$key][1],wp_slash(sanitize_text_field((string)$v)));
-            $p=get_post($id);
-            if(!$p || $p->post_type!==$type || $p->post_name!==$slug || $p->post_status!==$item['status']) throw new RuntimeException('Post identity/status changed unexpectedly. Inspect immediately.');
+            foreach ($item['seo'] as $key => $value) update_post_meta($id, self::SEO[$key][1], wp_slash($value));
+            $post = get_post($id);
+            if (!$post || $post->post_type !== $type || $post->post_name !== $slug || $post->post_status !== $item['status']) {
+                throw new RuntimeException('Post identity or status changed.');
+            }
+            foreach (self::values($type, $id, $item, $schema) as $key => $value) {
+                if ($value !== $item['changes'][$key]['after']) throw new RuntimeException("Persisted value differs from the approved value: $key.");
+            }
             return $id;
-        } catch(Throwable $e){ throw new RuntimeException('Record '.$id.' may be partially written. '.$e->getMessage()); }
+        } catch (Throwable $error) {
+            throw new RuntimeException("Record $id may be partially written. " . $error->getMessage(), 0, $error);
+        }
     }
 }

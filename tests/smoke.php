@@ -19,6 +19,18 @@ try{
  verify(RPI_Engine::auto_map(['Hero Heading','hero-heading'],$schema)===[],'Ambiguous normalized mapping skipped');
  verify(RPI_Engine::convert(['type'=>'boolean'],'false','|')===0,'False boolean preserved');
  rejects(fn()=>RPI_Engine::convert(['type'=>'number'],'not numeric','|'),'Invalid numeric value rejected');
+ file_put_contents($tmp,"\xEF\xBB\xBF\"slug\",title\r\na,Name\r\n");
+ verify(RPI_Engine::parse_csv($tmp)['headers'][0]==='slug','Quoted first header after BOM');
+ foreach (['Unclosed quoted field'=>"slug,title\na,\"unfinished",'Quote inside unquoted field'=>"slug,title\na,ab\"cd",'Text after closing quote'=>"slug,title\na,\"b\"c",'Binary content'=>"slug,title\na,b\0c"] as $case=>$input) {
+  file_put_contents($tmp,$input); rejects(fn()=>RPI_Engine::parse_csv($tmp),$case.' rejected');
+ }
+ file_put_contents($tmp,"slug,title\n".str_repeat("a,b\n",1000));
+ verify(count(RPI_Engine::parse_csv($tmp)['rows'])===1000,'1,000-row bounded file parsed');
+ file_put_contents($tmp,"a,b\n",FILE_APPEND);
+ rejects(fn()=>RPI_Engine::parse_csv($tmp),'Row limit enforced');
+ $ambiguous=['headline'=>['label'=>'Heading'],'hero'=>['label'=>'Heading']];
+ verify(RPI_Engine::auto_map(['Heading'],$ambiguous)===[],'Shared label does not claim two destinations');
+ verify(RPI_Engine::auto_map(['headline'],['headline'=>['label'=>'Headline'],'hero'=>['label'=>'Headline']])===['headline'=>'headline'],'Exact machine match reserves its header');
 }finally{unlink($tmp);}
 // Optional local test with exported configurations and matching CSV files.
 if(isset($argv[1])){

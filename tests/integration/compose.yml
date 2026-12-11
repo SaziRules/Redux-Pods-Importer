@@ -1,0 +1,42 @@
+services:
+  db:
+    image: mariadb:10.11.11
+    environment:
+      MARIADB_DATABASE: rpi_test
+      MARIADB_USER: rpi_test
+      MARIADB_PASSWORD: ${RPI_TEST_PASSWORD:?runner required}
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+    networks: [lab]
+
+  wordpress:
+    image: wordpress:6.8.3-php8.2-apache
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: rpi_test
+      WORDPRESS_DB_USER: rpi_test
+      WORDPRESS_DB_PASSWORD: ${RPI_TEST_PASSWORD:?runner required}
+      RPI_DISPOSABLE_SUITE: "1"
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_SITEURL', 'http://127.0.0.1');
+        define('WP_HOME', 'http://127.0.0.1');
+        define('WP_ENVIRONMENT_TYPE', 'local');
+        define('WP_HTTP_BLOCK_EXTERNAL', true);
+        define('DISABLE_WP_CRON', true);
+        define('AUTOMATIC_UPDATER_DISABLED', true);
+        define('FS_METHOD', 'direct');
+    volumes:
+      - .:/rpi-tests:ro
+      - ${RPI_TEST_PACKAGES:?runner required}:/rpi-packages:ro
+    networks: [lab]
+
+networks:
+  lab:
+    internal: true

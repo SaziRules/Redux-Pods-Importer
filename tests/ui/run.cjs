@@ -52,6 +52,8 @@ const styles = [
   path.join(wp, 'wp-includes/css/buttons.min.css'),
   path.join(wp, 'wp-admin/css/common.min.css'),
   path.join(wp, 'wp-admin/css/forms.min.css'),
+  path.join(wp, 'wp-admin/css/admin-menu.min.css'),
+  path.join(wp, 'wp-includes/css/admin-bar.min.css'),
   path.join(assets, 'app.css')
 ]
   .map(inlineStylesheet)
@@ -59,19 +61,46 @@ const styles = [
 const wizardStyle = inlineStylesheet(path.join(wizardAssets, 'wizard.css'));
 const version = read(path.resolve(assets, '../redux-pods-importer.php')).match(/^\s*\* Version:\s*(\S+)\s*$/m)[1];
 
+// Native WordPress selectors and installed styles; navigation labels are synthetic fixture data.
+function adminFrame(section) {
+  const icon = fs.readFileSync(path.join(assets, 'plugin-icon.png')).toString('base64');
+  function toolbarIcon(name) {
+    const file = path.join(wp, 'wp-includes/images/icon-library', name + '.svg');
+    return fs.existsSync(file) ? '<span aria-hidden="true" class="ab-icon svg-icon">' + read(file).replace('<svg ', '<svg width="24" height="24" focusable="false" aria-hidden="true" ') + '</span>' :
+      '<span aria-hidden="true" class="ab-icon dashicons dashicons-' + name + '"></span>';
+  }
+  const items = [['Dashboard','dashboard'], ['Posts','admin-post'], ['Media','admin-media'], ['Pages','admin-page'],
+    ['Comments','admin-comments'], ['Appearance','admin-appearance'], ['Plugins','admin-plugins'],
+    ['Users','admin-users'], ['Tools','admin-tools'], ['Settings','admin-settings']];
+  const menu = items.map(([name, glyph]) =>
+    '<li class="menu-top"><a href="#wpbody" class="menu-top"><div class="wp-menu-image dashicons-before dashicons-' +
+    glyph + '"></div><div class="wp-menu-name">' + name + '</div></a></li>').join('');
+  const sections = ['Dashboard','Import / Update','Pods Explorer','Import History','Settings','System Status'];
+  const submenu = allSections.map((key,i) => '<li' + (section === key ? ' class="current"' : '') +
+    '><a href="admin.php?page=redux-pods-importer' + (key === 'dashboard' ? '' : '-' + key) + '">' + sections[i] + '</a></li>').join('');
+  return '<div id="wpadminbar"><div id="wp-toolbar" class="quicklinks"><ul id="wp-admin-bar-root-default" class="ab-top-menu">' +
+    '<li id="wp-admin-bar-menu-toggle"><a class="ab-item" aria-label="WordPress menu" href="#adminmenu">' + toolbarIcon('menu') + '</a></li>' +
+    '<li id="wp-admin-bar-wp-logo"><a class="ab-item" aria-label="About WordPress" href="#wpbody">' + toolbarIcon('wordpress') + '</a></li>' +
+    '<li><span class="ab-item">Importer test site</span></li></ul></div></div>' +
+    '<div id="wpwrap"><div id="adminmenumain"><div id="adminmenuback"></div><div id="adminmenuwrap"><ul id="adminmenu">' +
+    menu + '<li class="menu-top wp-has-current-submenu wp-menu-open"><a href="#rpi-app" class="menu-top wp-has-current-submenu">' +
+    '<div class="wp-menu-image"><img alt="" src="data:image/png;base64,' + icon + '"></div><div class="wp-menu-name">Redux Pods Importer</div></a>' +
+    '<ul class="wp-submenu wp-submenu-wrap">' + submenu + '</ul></li></ul></div></div>' +
+    '<div id="wpcontent"><div id="wpbody"><div id="wpbody-content"><div class="wrap" id="rpi-app"></div></div></div></div></div>';
+}
+
 function html(section, root, bridge) {
   const dist = path.join(wp, 'wp-includes/js/dist');
   const sources = ['vendor/react.min.js', 'vendor/react-dom.min.js', 'escape-html.min.js', 'element.min.js'].map(
     (file) => script(read(path.join(dist, file)))
   );
   const logo = fs.readFileSync(path.join(assets, 'icon-128.png')).toString('base64');
-  // Captures include the plugin content area; the test does not fabricate a WordPress admin menu.
   return (
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<!doctype html><html lang="en" class="wp-toolbar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:\">" +
     styles +
     (section === 'import' ? wizardStyle : '') +
-    '</head><body class="wp-admin wp-core-ui admin-color-modern"><div id="wpbody-content"><div class="wrap" id="rpi-app"></div></div>' +
+    '</head><body class="wp-admin wp-core-ui admin-color-modern admin-bar auto-fold sticky-menu">' + adminFrame(section) +
     sources.join('') +
     script(
       'window.fixtureLogo="data:image/png;base64,' +
@@ -132,7 +161,7 @@ function setupScreenshots(engine) {
       ' · ' +
       engine +
       '\n' +
-      'Plugin content area at 1280, 820 and 375 pixels. The surrounding WordPress admin menu is outside these captures.\n' +
+      '1280, 820 and 375 pixels. Navigation is synthetic fixture markup with installed WordPress menu and toolbar styles.\n' +
       'The browser ran the shipped interface with installed WordPress runtime assets and synthetic REST responses. ' +
       'The mapping fixture contains 133 custom fields. Validation, progress, results and recovery use generated records.\n'
   );

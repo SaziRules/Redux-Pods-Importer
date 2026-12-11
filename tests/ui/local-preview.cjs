@@ -31,7 +31,17 @@ async function main() {
         if (href.hostname !== 'redux-labs.local') throw Error('Unexpected destination');
         await page.goto(href.href);
         await page.locator('#rpi-app').getByRole('heading', { level: 1 }).first().waitFor();
-        await page.waitForFunction(() => document.body.classList.contains('rpi-workspace-active'));
+        const nativeMenu = page.locator('#adminmenuwrap');
+        if (width > 782) {
+          assert(await nativeMenu.isVisible(), 'Native WordPress sidebar is hidden');
+          const menu = await nativeMenu.boundingBox();
+          const app = await page.locator('#rpi-app').boundingBox();
+          assert(app.x >= menu.x + menu.width - 1, 'Importer overlaps WordPress sidebar');
+        } else {
+          await page.locator('#wp-admin-bar-menu-toggle a').click();
+          assert(await nativeMenu.isVisible(), 'WordPress mobile drawer is inaccessible');
+          await page.locator('#wp-admin-bar-menu-toggle a').click();
+        }
         if (key === 'import') {
           await page.getByRole('link', { name: 'Sample CSV' }).waitFor();
         }

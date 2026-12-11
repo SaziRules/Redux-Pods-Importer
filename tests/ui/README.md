@@ -16,13 +16,13 @@ node tests/ui/run.cjs
 
 ## Fixture screenshots and layout
 
-Browser runs use 1280px, 820px and 375px viewports. The fixture mounts the plugin in WordPress’s admin content wrapper and embeds local styles, images and fonts for offline rendering. Captures include the plugin navigation, current wizard step and generated records.
+Browser runs use 1280px, 820px and 375px viewports. The fixture mounts the plugin in WordPress’s admin content wrapper and embeds local styles, images and fonts for offline rendering. Captures include a representative native WordPress menu with installed menu/toolbar styles, the plugin navigation, the current step and generated records. Layout checks exercise expanded, folded and mobile-open native navigation.
 
 Set `RPI_TEST_SECTION=import` or another screen key to repeat an individual screen.
 
 ```sh
 "$test_deps/node_modules/.bin/playwright" install chromium
-RPI_SCREENSHOTS="$PWD/dist/import-update-screenshots" node tests/ui/run.cjs --browser
+RPI_SCREENSHOTS="$PWD/dist/native-admin-screenshots" node tests/ui/run.cjs --browser
 ```
 
 Set `RPI_BROWSER_CHANNEL=chrome` to use installed Google Chrome. On macOS with the command line developer tools installed, `node tests/ui/run.cjs --webkit` runs the same fixture in a native Apple WebKit web view. `RPI_SCREENSHOTS` is optional for either browser. Capture filenames start with `fixture-` and include their viewport width.

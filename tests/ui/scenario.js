@@ -60,7 +60,24 @@ window.testSection = async function testSection(section, calls, capture, measure
 
   await wait(() => root.querySelector('h1, h2'), 'screen mount');
   assert(root.querySelectorAll('h1').length === 1, 'Screen needs a single page heading');
-  await wait(() => document.body.classList.contains('rpi-workspace-active'), 'workspace navigation mounted');
+  const adminMenu = document.querySelector('#adminmenuwrap');
+  assert(getComputedStyle(document.querySelector('#adminmenumain')).display !== 'none', 'Importer hid the WordPress sidebar');
+  if (measureLayout) {
+    const wpwrap = document.querySelector('#wpwrap');
+    if (innerWidth > 782) {
+      const sideBySide = () => root.getBoundingClientRect().left >= adminMenu.getBoundingClientRect().right - 1;
+      assert(adminMenu.offsetWidth > 0 && sideBySide(), 'Importer overlaps the native menu');
+      document.body.classList.add('folded');
+      assert(adminMenu.offsetWidth === 36 && sideBySide(), 'WordPress collapsed sidebar is obstructed');
+      document.body.classList.remove('folded');
+    } else {
+      assert(getComputedStyle(adminMenu).display === 'none', 'Mobile sidebar should start closed');
+      wpwrap.classList.add('wp-responsive-open');
+      assert(adminMenu.offsetWidth > 0, 'WordPress mobile drawer was suppressed');
+      if (section === 'import') await observe('wordpress-menu');
+      wpwrap.classList.remove('wp-responsive-open');
+    }
+  }
   const activate = async (control) => {
     assert(control && !control.disabled, 'Keyboard target is missing or disabled');
     control.focus();
@@ -69,35 +86,22 @@ window.testSection = async function testSection(section, calls, capture, measure
     else control.click();
     await new Promise((resolve) => setTimeout(resolve, 20));
   };
-  const compactMenu = measureLayout && innerWidth <= 960;
-  if (compactMenu) {
-    const toggle = button('Workspace menu');
-    assert(toggle?.getAttribute('aria-expanded') === 'false', 'Mobile menu must start collapsed');
-    await activate(toggle);
-    await wait(() => toggle.getAttribute('aria-expanded') === 'true', 'open mobile menu');
-  }
-  const rail = root.querySelector('nav[aria-label="Importer navigation"]');
-  assert(rail, 'Missing workspace navigation');
-  const importEntry = [...rail.querySelectorAll('a')].find((el) => /import\s*\/\s*update/i.test(el.textContent));
-  assert(importEntry?.href === RPI_CONFIG.urls.import, 'Import / Update entry points to the wrong screen');
-  for (const href of Object.values(RPI_CONFIG.urls)) {
-    assert(
-      [...rail.querySelectorAll('a')].some((el) => el.href === href),
-      'Missing workspace destination ' + href
-    );
-  }
-  assert(root.querySelector('a[href="' + RPI_CONFIG.wpAdmin + '"]'), 'Missing return link to WordPress');
+  const headerAction = root.querySelector('.rpi-header-action');
+  const target = section === 'import' ? 'history' : 'import';
+  assert(headerAction?.href === RPI_CONFIG.urls[target], 'Wrong contextual header action');
   if (measureLayout) {
-    importEntry.focus();
-    assert(
-      document.activeElement === importEntry && importEntry.getBoundingClientRect().width > 0,
-      'Import / Update entry is not visible or keyboard-focusable'
-    );
-    importEntry.blur();
-  }
-  if (compactMenu) {
-    await activate(button('Workspace menu'));
-    await wait(() => button('Workspace menu').getAttribute('aria-expanded') === 'false', 'close mobile menu');
+    const hero = root.querySelector('.rpi-hero');
+    assert(getComputedStyle(hero).backgroundImage.includes('linear-gradient'), 'Redux gradient missing');
+    const rail = root.querySelector('.rpi-links');
+    const primary = innerWidth > 1100 ? rail.querySelector('a[aria-current]') : headerAction;
+    assert(rail.querySelectorAll('a').length === 6 && primary, 'Missing workspace destinations');
+    if (innerWidth > 1100) {
+      assert(new URL(primary.href).href === RPI_CONFIG.urls[section], 'Wrong current section');
+      assert(rail.getBoundingClientRect().right <= hero.getBoundingClientRect().left, 'Product rail overlaps content');
+    }
+    primary.focus();
+    assert(document.activeElement === primary && primary.offsetWidth > 0, 'Workspace navigation is inaccessible');
+    primary.blur();
   }
   if (section === 'dashboard') {
     await wait(
@@ -278,25 +282,6 @@ window.testSection = async function testSection(section, calls, capture, measure
   radio('update').click();
   assert(radio('update').checked && !radio('upsert').checked, 'Update-only strategy could not be selected');
   await observe('configure-choices');
-  if (measureLayout && innerWidth > 960) {
-    const rail = root.querySelector('.rpi-rail');
-    // The offscreen macOS WebView reports fixed elements in document coordinates.
-    // Compare to a viewport anchor so the same assertion applies in Chromium.
-    const marker = document.createElement('span');
-    marker.style.cssText = 'position:fixed; top:0; left:0; pointer-events:none;';
-    document.body.append(marker);
-    const offset = () => rail.getBoundingClientRect().top - marker.getBoundingClientRect().top;
-    const before = offset();
-    const shell = root.querySelector('.rpi-shell');
-    const distance = Math.min(180, Math.floor((shell.offsetHeight - rail.offsetHeight) / 2));
-    assert(distance > 0, 'Configuration fixture needs a scrollable workspace');
-    window.scrollBy(0, distance);
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    assert(getComputedStyle(rail).position === 'fixed' && Math.abs(offset() - before) <= 1,
-      'Desktop navigation must remain anchored to the viewport while scrolling');
-    marker.remove();
-    window.scrollTo(0, 0);
-  }
   await choose('Search Pods', 'lab_course');
   assert(!radio('lab_campus'), 'Pod search retained an unrelated destination');
   const course = radio('lab_course');

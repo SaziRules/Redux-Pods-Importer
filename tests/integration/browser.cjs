@@ -16,10 +16,10 @@ async function check() {
       await page.goto('http://127.0.0.1/wp-admin/admin.php?page=redux-pods-importer');
       const importUrl = await page.evaluate(() => window.RPI_CONFIG.urls.import);
       assert.equal(new URL(importUrl).origin, 'http://127.0.0.1');
-      if (width < 400) await page.getByRole('button', { name: 'Workspace menu' }).click();
-      const entry = page
-        .getByRole('navigation', { name: 'Importer navigation' })
-        .getByRole('link', { name: /Import \/ Update/ });
+      const nativeMenu = page.locator('#adminmenuwrap');
+      if (width < 400) await page.locator('#wp-admin-bar-menu-toggle a').click();
+      assert(await nativeMenu.isVisible(), 'WordPress navigation must be available');
+      const entry = nativeMenu.locator('#toplevel_page_redux-pods-importer .wp-submenu a').filter({hasText:'Import / Update'});
       assert.equal(await entry.getAttribute('href'), importUrl);
       await entry.click();
       const workspace = page.locator('#rpi-app');

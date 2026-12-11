@@ -89,6 +89,22 @@
     return field.group_label || field.group || 'Pods';
   }
 
+  function SourceContext({ source, destination }) {
+    return h(
+      'dl',
+      { className: 'rw-context', 'aria-label': 'Import configuration' },
+      h('div', null, h('dt', null, 'Source file'), h('dd', null, h('code', null, source.name))),
+      destination &&
+        h('div', null, h('dt', null, 'Destination Pod'), h('dd', null, destination.label, h('code', null, destination.name))),
+      h(
+        'div',
+        { className: 'rw-volume' },
+        h('dt', { className: 'rpi-sr' }, 'Source dimensions'),
+        h('dd', null, source.count + (source.count === 1 ? ' row' : ' rows') + ' · ' + source.headers.length + ' columns')
+      )
+    );
+  }
+
   function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, replace, next, sizeLimitLabel }) {
     const [over, setOver] = useState(false);
     const chooser = useRef(null);
@@ -100,12 +116,6 @@
         ? h(
             Fragment,
             null,
-            h(
-              'p',
-              { className: 'rw-fileinfo' },
-              h('strong', null, source.name),
-              ' · ' + source.count + ' records · ' + source.headers.length + ' columns'
-            ),
             h('h3', null, 'Source preview'),
             h(
               Table,
@@ -134,49 +144,72 @@
         : h(
             Fragment,
             null,
-            h('p', { className: 'rw-intro' }, 'Choose a UTF-8 CSV file to preview its columns and records.'),
             h(
-              'div',
-              {
-                className: 'rw-drop' + (over ? ' rw-dragging' : ''),
-                onDragOver: (event) => {
-                  event.preventDefault();
-                  if (!busy) setOver(true);
-                },
-                onDragLeave: () => setOver(false),
-                onDrop: (event) => {
-                  event.preventDefault();
-                  setOver(false);
-                  if (!busy) chooseFile(event.dataTransfer.files);
-                }
-              },
-              h('span', { className: 'dashicons dashicons-upload', 'aria-hidden': true }),
-              h('strong', null, file ? file.name : 'Drop a CSV file here'),
-              h('small', null, 'Up to ' + sizeLimitLabel + ' · 1,000 records · 200 columns · 50,000 data cells'),
-              h('input', {
-                type: 'file',
-                accept: '.csv,text/csv',
-                ref: chooser,
-                hidden: true,
-                disabled: busy,
-                'aria-label': 'CSV file',
-                onChange: (event) => {
-                  chooseFile(event.target.files);
-                  event.target.value = '';
-                }
-              }),
-              h(Button, { onClick: () => chooser.current.click(), disabled: busy }, 'Browse files')
+              'p',
+              { className: 'rw-intro' },
+              'Start with a source file. You can inspect a sample before choosing a destination.'
             ),
             h(
-              Field,
-              { name: 'CSV delimiter' },
-              h(Select, {
-                name: 'CSV delimiter',
-                value: delimiter,
-                options: separators,
-                onChange: setDelimiter,
-                disabled: busy
-              })
+              'div',
+              { className: 'rw-upload-grid' },
+              h(
+                'div',
+                {
+                  className: 'rw-drop' + (over ? ' rw-dragging' : ''),
+                  onDragOver: (event) => {
+                    event.preventDefault();
+                    if (!busy) setOver(true);
+                  },
+                  onDragLeave: () => setOver(false),
+                  onDrop: (event) => {
+                    event.preventDefault();
+                    setOver(false);
+                    if (!busy) chooseFile(event.dataTransfer.files);
+                  }
+                },
+                h('span', { className: 'rw-file-icon dashicons dashicons-media-spreadsheet', 'aria-hidden': true }),
+                h('strong', { className: 'rw-drop-title' }, file ? file.name : 'Drop a CSV file here'),
+                h('small', null, file ? file.size.toLocaleString() + ' bytes selected' : '.csv · UTF-8 or UTF-8 BOM'),
+                h('input', {
+                  type: 'file',
+                  accept: '.csv,text/csv',
+                  ref: chooser,
+                  hidden: true,
+                  disabled: busy,
+                  'aria-label': 'CSV file',
+                  onChange: (event) => {
+                    chooseFile(event.target.files);
+                    event.target.value = '';
+                  }
+                }),
+                h(Button, { onClick: () => chooser.current.click(), disabled: busy }, 'Browse files')
+              ),
+              h(
+                'div',
+                { className: 'rw-file-settings' },
+                h('h3', null, 'File requirements'),
+                h(
+                  'dl',
+                  { className: 'rw-limits' },
+                  [
+                    ['File size', sizeLimitLabel],
+                    ['Records', '1,000'],
+                    ['Columns', '200'],
+                    ['Data cells', '50,000']
+                  ].map(([label, limit]) => h('div', { key: label }, h('dt', null, label), h('dd', null, limit + ' max.')))
+                ),
+                h(
+                  Field,
+                  { name: 'CSV delimiter' },
+                  h(Select, {
+                    name: 'CSV delimiter',
+                    value: delimiter,
+                    options: separators,
+                    onChange: setDelimiter,
+                    disabled: busy
+                  })
+                )
+              )
             ),
             h(Actions, null, h(Button, { primary: true, onClick: upload, disabled: !file || busy }, 'Upload and preview'))
           )
@@ -190,7 +223,6 @@
     schema,
     loading,
     retry,
-    source,
     mode,
     setMode,
     match,
@@ -213,7 +245,6 @@
       Fragment,
       null,
       h('h2', null, 'Configure import'),
-      h('p', { className: 'rw-intro' }, source.name + ' · ' + source.count + ' records'),
       h(
         'div',
         { className: 'rw-grid' },
@@ -366,6 +397,8 @@
       return [...groups.values()].flat();
     }, [search, filter, match, mapping, schema, issues]);
     const current = Math.min(page, Math.max(0, Math.ceil(entries.length / pageSize) - 1));
+    const groupSizes = new Map();
+    for (const item of entries) groupSizes.set(item.groupId, (groupSizes.get(item.groupId) || 0) + 1);
     const visible = entries.slice(current * pageSize, (current + 1) * pageSize);
     const groups = new Map();
     for (const item of visible) {
@@ -378,14 +411,21 @@
     return h(
       Fragment,
       null,
-      h('h2', null, 'Field mapping'),
       h(
-        'p',
-        { className: 'rw-intro' },
-        mapped +
-          ' of ' +
-          supported +
-          ' supported fields mapped. Review suggested matches and exclude any field you want to preserve.'
+        'div',
+        { className: 'rw-map-heading' },
+        h(
+          'div',
+          null,
+          h('h2', null, 'Field mapping'),
+          h('p', { className: 'rw-intro' }, 'Choose a CSV column for each destination field you want to write.')
+        ),
+        h(
+          'div',
+          { className: 'rw-map-coverage' },
+          h('span', null, mapped + ' of ' + supported + ' supported fields mapped'),
+          h('meter', { min: 0, max: Math.max(supported, 1), value: mapped, 'aria-label': 'Supported fields mapped' })
+        )
       ),
       h(
         'div',
@@ -438,6 +478,7 @@
           ),
         h(Button, { onClick: reset, disabled: busy }, 'Reset suggestions')
       ),
+      h('p', { className: 'rw-scroll-help' }, 'Scroll across the table to see samples and mapping status.'),
       h(
         Table,
         {
@@ -466,7 +507,12 @@
                     className: 'dashicons dashicons-arrow-' + (closed[groupId] ? 'right' : 'down') + '-alt2',
                     'aria-hidden': true
                   }),
-                  items[0].group
+                  items[0].group,
+                  h(
+                    'small',
+                    { className: 'rw-group-count' },
+                    groupSizes.get(groupId) + (groupSizes.get(groupId) === 1 ? ' field' : ' fields')
+                  )
                 )
               )
             ),
@@ -485,7 +531,7 @@
                   h(
                     'td',
                     null,
-                    f.type,
+                    h('code', { className: 'rw-type' }, f.type),
                     f.target && h('small', null, (f.multiple ? 'Multiple' : 'Single') + ' · ' + f.target)
                   ),
                   h(
@@ -514,7 +560,20 @@
                   h(
                     'td',
                     null,
-                    h('strong', { className: state.error || state.ambiguous ? 'rw-attention' : '' }, state.status),
+                    h(
+                      'strong',
+                      {
+                        className: 'rw-state',
+                        'data-state': state.error
+                          ? 'error'
+                          : state.ambiguous
+                            ? 'ambiguous'
+                            : state.value
+                              ? 'mapped'
+                              : 'unmapped'
+                      },
+                      state.status
+                    ),
                     state.reason && h('small', null, state.reason)
                   )
                 )
@@ -1006,7 +1065,6 @@
         Fragment,
         null,
         h('h2', null, token ? 'Import progress' : 'Confirm import'),
-        h('p', { className: 'rw-intro' }, source.name + ' → ' + (pods.find((p) => p.name === pod)?.label || pod)),
         token
           ? h(
               Fragment,
@@ -1127,7 +1185,6 @@
           schema,
           loading: schemaLoading,
           retry: () => setSchemaAttempt((n) => n + 1),
-          source,
           mode,
           setMode: settingsChanged(setMode),
           match,
@@ -1191,11 +1248,13 @@
           h(
             'li',
             { key: stage, 'aria-current': i === step ? 'step' : undefined, className: i < step ? 'rw-visited' : undefined },
-            h('span', { 'aria-hidden': true }, i < step ? '✓' : String(i + 1)),
-            stage
+            h('span', { className: 'rw-step-number', 'aria-hidden': true }, i < step ? '✓' : String(i + 1).padStart(2, '0')),
+            i < step && h('span', { className: 'rpi-sr' }, 'Completed step ' + (i + 1) + '. '),
+            h('span', null, stage)
           )
         )
       ),
+      source && h(SourceContext, { source, destination: pods.find((item) => item.name === pod) }),
       h(
         'section',
         { className: 'rpi-panel rw-panel', ref: panel, tabIndex: -1, 'aria-label': stages[step] },

@@ -1,4 +1,19 @@
-# Release acceptance · 0.2.0-alpha.1
+# Release acceptance
+
+## 0.3.0-alpha.1 development candidate
+
+| Gate | Evidence |
+| --- | --- |
+| Installable artifact | WordPress plugin ZIP with 18 source-verified files and the supplied Redux emblems. Repeated build has the same SHA-256. |
+| Responsive administration | 12 Apple WebKit runs across six screens at 1280px and 375px, plus 12 DOM runs. The fixture covers a 133-custom-field destination, blocked relationships, consent, stale reviews, interruption, reports and recovery. |
+| Native navigation | The menu and hook implementations from the installed WordPress 7.2 source registered each screen and its assets in isolation. |
+| Existing importer behavior | Parser, engine, validation and recovery tests passed with isolated storage. Full DB/PHP hook behavior, cross-process locking and persisted relationships need live verification. |
+| Redux Labs LocalWP | Live access and checkout deployment require an authorized workspace with access to the site's plugin directory, HTTP and MySQL. Verify activation, authenticated navigation and native Pods read-back using synthetic content. |
+| Staging and production | Production sign-off requires a successful authorized staging run. |
+
+[Executed tests and compatibility](TEST-RESULTS.md) · [Audit and screenshots methodology](UI-REDESIGN.md) · [Staging sequence](ACCEPTANCE.md)
+
+## Historical acceptance · 0.2.0-alpha.1
 
 **Development artifact available. Production sign-off is pending.** Native WordPress integration, release-browser checks and the authorized staging import are pending. The archive installs through the standard WordPress ZIP layout. Installation and activation on the pinned stack still need an executed result.
 

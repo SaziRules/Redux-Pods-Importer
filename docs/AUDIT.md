@@ -1,5 +1,8 @@
 # Alpha audit
 
+The subsequent administration audit covers navigation, mapping, validation and the redesigned six-step workflow. [Interface audit and design references](UI-REDESIGN.md)
+
+
 Baseline: main at 00aaa7e. All 17 files from the supplied archive were present and the working tree was clean. GitHub listed main. The scope is a WordPress administrator importing into a selected, meta-backed Pods custom post type. No client installation or credentials are needed for development.
 
 | Priority | Observation in the baseline | Acceptance test |

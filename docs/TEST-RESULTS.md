@@ -1,4 +1,21 @@
-# Test results · 0.2.0-alpha.1
+# Test results
+
+## 0.3.0-alpha.1 · 11 December 2026
+
+| Check | Executed result |
+| --- | --- |
+| PHP 8.2.29 | 25 runtime and test files passed syntax checks. 18 parser/mapping, 30 engine and 49 recovery/validation assertions passed with isolated storage. Covered read-only validation, input/record changes after review, consent, blocked rows and retry safety. |
+| WordPress menu | The installed Redux Labs WordPress 7.2 menu and hook implementations passed 35 assertions with isolated user options and enqueue callbacks. Covered all six screen hooks, a single render per page, the two distinct Redux emblems, asset scope, permission guard and account settings. No site bootstrap or database connection was used. |
+| Schema fixtures | The CSV round trip found 28 groups, 133 fields, 96 records and 160 parent slugs across three synthetic schemas. |
+| React DOM | The shipping scripts passed 12 section/routing cases with the WordPress runtime from Redux Labs. Both plain and pretty REST roots were exercised. |
+| Apple WebKit | All six screens passed at 1280px and 375px using 133 custom fields in a single synthetic destination. Checked mapping filters and scroll, focus, invalid relationships, stale reviews, interrupted progress, retry, report, saved settings and recovery controls. 28 PNGs capture the plugin content area with fixture responses. |
+| Packaging | Two builds produced byte-identical 18-file archives. Source comparison and ZIP integrity checks passed. SHA-256 `5dc9dff346b10e80abcf8379dddeadfd8a15b36a48014812298b3184fbdaaa0b`. |
+
+**LocalWP qualification is open.** The installed source reported WordPress 7.2, Pods 3.3.9.2 and Yoast 29.0. HTTP access to the Redux Labs site was denied by this workspace. Chrome exited before page load. The WebKit runs used synthetic REST responses. Authenticated admin rendering, plugin activation, actual Pods writes and a staging-site run still require recorded results. Screen-reader use and Windows/Android browser layout remain unverified.
+
+The installer and static assets have no frontend build requirement. See the [browser test commands](../tests/ui/README.md) for fixture and authenticated LocalWP runs.
+
+## Historical results · 0.2.0-alpha.1
 
 Executed on 11 December 2026 from the integrated source and its generated ZIP. The previous release’s supplied test log remains in `TEST-RESULTS.txt`.
 

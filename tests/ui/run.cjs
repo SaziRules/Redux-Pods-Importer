@@ -1,51 +1,172 @@
-/* NODE_PATH can point at a separate test toolchain. Release assets have no npm dependency.
- * DOM: node tests/ui/run.cjs (requires jsdom, react, react-dom).
- * Browser: RPI_WP_ROOT=/path/to/wordpress node tests/ui/run.cjs --browser
- * (requires @playwright/test and installed Chromium; RPI_BROWSER_CHANNEL can select chrome).
- */
+/* Test assets and fixtures are excluded from the WordPress plugin ZIP. */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
-const app = fs.readFileSync(path.join(__dirname, '../../assets/app.js'), 'utf8');
-const styles = fs.readFileSync(path.join(__dirname, '../../assets/app.css'), 'utf8');
-const fixture = fs.readFileSync(path.join(__dirname, 'scenario.js'), 'utf8');
-const site = 'https://rpi.test/';
-const roots = [site + 'site/wp-json/redux-importer/v1/', site + 'site/?rest_route=%2Fredux-importer%2Fv1%2F'];
-const html = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="rpi-app"></div>';
+const { execFileSync } = require('node:child_process');
+const assets = process.env.RPI_UI_ASSETS || path.resolve(__dirname, '../../assets');
+const wizardAssets = process.env.RPI_WIZARD_ASSETS || assets;
+const wp = process.env.RPI_WP_ROOT;
+const shots = process.env.RPI_SCREENSHOTS;
+const sections = ['dashboard', 'import', 'explorer', 'history', 'settings', 'status'];
+const origin = 'https://fixture.invalid';
+const roots = [origin + '/site/wp-json/redux-importer/v1/', origin + '/site/?rest_route=%2Fredux-importer%2Fv1%2F'];
+const read = (file) => fs.readFileSync(file, 'utf8');
+const script = (contents) => '<script>' + contents.replace(/<\/script/gi, '<\\/script') + '</script>';
+const css = (file) => '<style>' + read(file) + '</style>';
+if (!wp) throw Error('Set RPI_WP_ROOT to an installed WordPress public directory.');
+
+function html(section, root, bridge) {
+  const dist = path.join(wp, 'wp-includes/js/dist');
+  const styles = [
+    path.join(wp, 'wp-includes/css/dashicons.min.css'),
+    path.join(wp, 'wp-includes/css/buttons.min.css'),
+    path.join(wp, 'wp-admin/css/common.min.css'),
+    path.join(wp, 'wp-admin/css/forms.min.css'),
+    path.join(assets, 'app.css'),
+    path.join(wizardAssets, 'wizard.css')
+  ]
+    .map(css)
+    .join('');
+  const sources = ['vendor/react.min.js', 'vendor/react-dom.min.js', 'escape-html.min.js', 'element.min.js'].map(
+    (file) => script(read(path.join(dist, file)))
+  );
+  const logo = fs.readFileSync(path.join(assets, 'icon-128.png')).toString('base64');
+  const version = read(path.resolve(assets, '../redux-pods-importer.php')).match(/^\s*\* Version:\s*(\S+)\s*$/m)[1];
+  // Captures include the plugin content area; the test does not fabricate a WordPress admin menu.
+  return (
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:\">" +
+    styles +
+    '</head><body class="wp-admin wp-core-ui"><div style="padding:0 16px"><div id="rpi-app"></div></div>' +
+    sources.join('') +
+    script(
+      'window.fixtureLogo="data:image/png;base64,' +
+        logo +
+        '";window.fixtureVersion=' +
+        JSON.stringify(version) +
+        ';'
+    ) +
+    script(read(path.join(__dirname, 'fixture.js'))) +
+    script(read(path.join(__dirname, 'scenario.js'))) +
+    script(
+      'window.fixtureCalls=window.installFixture(' +
+        JSON.stringify(root) +
+        ',' +
+        JSON.stringify(section) +
+        ',true);'
+    ) +
+    script(read(path.join(wizardAssets, 'wizard.js'))) +
+    script(read(path.join(assets, 'app.js'))) +
+    (bridge ? script(bridge) : '') +
+    '</body></html>'
+  );
+}
 
 async function dom() {
-  const {JSDOM} = require('jsdom');
+  const { JSDOM, VirtualConsole } = require('jsdom');
   for (const root of roots) {
-    const d = new JSDOM(html, {url: site, runScripts: 'outside-only', pretendToBeVisual: true});
-    global.window = d.window;
-    global.document = d.window.document;
-    try {
-      d.window.wp = {element: {...require('react'), ...require('react-dom/client')}};
-      d.window.eval(fixture);
-      const calls = d.window.rpiTest(root);
-      d.window.eval(app);
-      console.log('DOM', root, await d.window.rpiScenario(calls, false));
-    } finally { d.window.close(); }
+    for (const section of sections) {
+      const errors = [];
+      const vc = new VirtualConsole();
+      vc.on('jsdomError', (err) => {
+        if (err.type !== 'css-parsing') errors.push(err.message);
+      });
+      const d = new JSDOM(html(section, root), {
+        url: origin + '/wp-admin/admin.php',
+        runScripts: 'dangerously',
+        pretendToBeVisual: true,
+        virtualConsole: vc
+      });
+      try {
+        await d.window.testSection(section, d.window.fixtureCalls, async () => {}, false);
+        if (errors.length) throw Error(errors.join('\n'));
+        console.log('PASS DOM', root, section);
+      } finally {
+        d.window.close();
+      }
+    }
   }
 }
 
-async function browser() {
-  const {chromium} = require('@playwright/test');
-  const b = await chromium.launch({channel: process.env.RPI_BROWSER_CHANNEL});
-  try {
-    const vendor = path.join(process.env.RPI_WP_ROOT, 'wp-includes/js/dist/vendor');
-    for (const [i, root] of roots.entries()) {
-      const page = await b.newPage({viewport: {width: i ? 375 : 1280, height: 850}, reducedMotion: 'reduce'});
-      await page.route('**/*', route => route.request().url() === site ? route.fulfill({contentType:'text/html',body:html}) : route.abort());
-      await page.goto(site);
-      await page.addStyleTag({content: styles});
-      for (const name of ['react.min.js', 'react-dom.min.js']) await page.addScriptTag({path: path.join(vendor,name)});
-      await page.evaluate(() => { window.wp = {element: {...window.React, ...window.ReactDOM}}; });
-      await page.addScriptTag({content: fixture});
-      await page.evaluate(root => {window.rpiCalls = window.rpiTest(root);}, root);
-      await page.addScriptTag({content: app});
-      console.log('Chromium', root, await page.evaluate(() => window.rpiScenario(window.rpiCalls, true)));
-      await page.close();
-    }
-  } finally { await b.close(); }
+function setupScreenshots() {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  fs.writeFileSync(
+    path.join(shots, 'README.txt'),
+    'Browser captures of the shipped plugin UI using installed WordPress runtime assets and synthetic REST responses. These are test fixtures. No live client data or live import is depicted.\n'
+  );
 }
-(process.argv.includes('--browser') ? browser() : dom()).catch(error => { console.error(error); process.exitCode = 1; });
+
+async function browser() {
+  const { chromium } = require('@playwright/test');
+  const browser = await chromium.launch({ channel: process.env.RPI_BROWSER_CHANNEL });
+  try {
+    for (const [i, root] of roots.entries()) {
+      const width = i ? 375 : 1280;
+      for (const section of sections) {
+        const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+        await page.route('**/*', (route) =>
+          route.request().url() === origin + '/'
+            ? route.fulfill({ contentType: 'text/html', body: html(section, root) })
+            : route.abort()
+        );
+        await page.exposeFunction('takeFixtureShot', async (name) => {
+          if (shots) await page.screenshot({ path: path.join(shots, 'fixture-' + width + '-' + name + '.png') });
+        });
+        await page.goto(origin);
+        await page.evaluate(
+          (section) => window.testSection(section, window.fixtureCalls, window.takeFixtureShot, true),
+          section
+        );
+        console.log('PASS Chromium', width, section);
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+function webkit() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rpi-webkit-'));
+  try {
+    execFileSync('clang', [
+      '-Wno-deprecated-declarations',
+      '-framework',
+      'Cocoa',
+      '-framework',
+      'WebKit',
+      path.join(__dirname, 'webkit.m'),
+      '-o',
+      path.join(tmp, 'render')
+    ]);
+    const pages = [];
+    for (const [i, root] of roots.entries()) {
+      const width = i ? 375 : 1280;
+      for (const section of sections) {
+        const name = width + '-' + section;
+        const bridge = `window.qaError='';
+          window.addEventListener('error',e=>{window.qaError=e.message;});
+          window.testSection(${JSON.stringify(section)},window.fixtureCalls,name=>new Promise(resolve=>{window.qaShot=name;window.qaContinue=resolve;}),true)
+            .then(()=>{window.qaDone=true;},e=>{window.qaError=e.message;});`;
+        const file = path.join(tmp, name + '.html');
+        fs.writeFileSync(file, html(section, root, bridge));
+        pages.push({ name, width, file });
+      }
+    }
+    fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(pages));
+    execFileSync(path.join(tmp, 'render'), [path.join(tmp, 'manifest.json'), shots || ''], { stdio: 'inherit' });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+setupScreenshots();
+Promise.resolve()
+  .then(() =>
+    process.argv.includes('--browser') ? browser() : process.argv.includes('--webkit') ? webkit() : dom()
+  )
+  .catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });

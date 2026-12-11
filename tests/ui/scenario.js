@@ -1,147 +1,279 @@
-/* Synthetic same-origin REST fixture for browser and DOM regression tests. */
-window.rpiTest = function installFixture(root) {
-  const calls = [];
-  const fields = [
-    {key: 'post_name', label: 'Post slug', type: 'slug', group: 'Core'},
-    {key: 'post_id', label: 'Post ID', type: 'id', group: 'Identity'},
-    {key: 'heading', label: 'Heading', type: 'text', group: 'Pods'},
-    {key: 'restricted', label: 'Restricted field', type: 'file', group: 'Pods', supported: false, reason: 'Unsupported type'}
-  ];
-  const suggestions = {post_name: 'slug', heading: 'headline'};
-  const record = {row: 2, slug: 'sample', id: 12, status: 'updated', message: '+2 "credits"', can_rollback: true};
-  const existing = {row: 2, slug: 'sample', id: 12, action: 'update', warnings: ['Live record'], errors: [], changes: {heading: {before: 'Earlier', after: 'Updated'}}};
-  let trips = 0;
-  let rejectDiscard = true;
-  window.RPI_CONFIG = {nonce: 'local-fixture', root, version: 'test', logo: 'data:,'};
-  window.fetch = async (url, options) => {
-    const route = (url.searchParams.get('rest_route') || url.pathname).split('/').pop();
-    const json = typeof options.body === 'string' ? JSON.parse(options.body) : {};
-    calls.push({route, json});
-    const assert = (value, message) => { if (!value) throw Error(message); };
-    assert(options.headers['X-WP-Nonce'] === 'local-fixture' && options.credentials === 'same-origin', 'Missing nonce or credential scope');
-    assert(url.origin === location.origin, 'Unexpected request origin');
-    let payload;
-    if (route === 'pods') payload = [{name:'lab_book', label:'Books'}];
-    else if (route === 'schema') {
-      assert(url.searchParams.get('pod') === 'lab_book', 'Destination missing from query');
-      payload = url.searchParams.has('source') ? {schema: fields, mapping: suggestions, mapping_details: {
-        post_name: {confidence: 'high', reason: 'Recognized alias'}, heading: {confidence:'high', reason:'Exact label'},
-        post_id: {reason:'No suggestion'}
-      }} : fields;
-    } else if (route === 'upload') {
-      assert(options.body.get('file').name === 'sample.csv', 'Expected CSV multipart upload');
-      payload = {name:'sample.csv', token:'source', count:2, headers:['slug','headline','alternate'],
-        sample:[{slug:'sample',headline:'Updated',alternate:'<em>preview</em>'}]};
-    } else if (route === 'preflight') {
-      assert(json.mapping.heading === 'alternate' && json.options.match_by === 'post_name', 'Manual override or matching option lost');
-      payload = {token:'plan' + (++trips), rows:[existing,{...existing,row:3,slug:'second',warnings:[]}],live:1,
-        blocked:0,counts:{create:0,update:2,skip:0}};
-    } else if (route === 'execute') {
-      assert(json.confirm === true && json.allow_live === true && [0,1].includes(json.cursor), 'Missing explicit consent or cursor');
-      payload = {cursor:json.cursor + 1,done:json.cursor === 1,stopped:false,total:2,
-        results:json.cursor ? [record,{...record,row:3}] : [record]};
-    } else if (route === 'history') {
-      const job = {token:'saved',pod:'lab_book',status:'completed',live:1,cursor:1,total:1,started:1,updated:2,results:[record]};
-      payload = url.searchParams.get('token') ? job : {jobs:[job]};
-      if (url.searchParams.get('row')) payload.snapshot = {before:{heading:'Earlier'},intended:{heading:'Updated'},after:{heading:'Updated'}};
-    } else if (route === 'rollback') {
-      assert(json.token === 'saved' && json.row === 2 && json.confirm === true && json.allow_live === true, 'Invalid recovery approval');
-      record.rolled_back = true; record.can_rollback = false;
-      payload = {};
-    } else if (route === 'discard') {
-      if (json.token === 'source' && rejectDiscard) {
-        rejectDiscard = false;
-        return {ok:false,json:async () => ({message:'Temporary cleanup failure'})};
-      }
-      payload = {discarded:true};
-    }
-    else throw new Error('Unexpected endpoint ' + route);
-    return {ok:true,json:async () => payload};
+/* Runs the same scenario in JSDOM and browser engines. Uses DOM events on the shipped controls. */
+window.testSection = async function testSection(section, calls, capture, measureLayout) {
+  const root = document.getElementById('rpi-app');
+  const assert = (condition, message) => {
+    if (!condition) throw Error(message);
   };
-  return calls;
-};
+  const wait = async (condition, description) => {
+    for (let i = 0; i < 450; i++) {
+      const result = condition();
+      if (result) return result;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
+    throw Error('Timed out at ' + description + '. ' + root.textContent.slice(-650));
+  };
+  const button = (text) =>
+    [...root.querySelectorAll('button')].find(
+      (el) => el.textContent.trim() === text || el.getAttribute('aria-label') === text
+    );
+  const click = async (text) => {
+    const el = await wait(() => {
+      const b = button(text);
+      return b && !b.disabled && b;
+    }, text);
+    el.click();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  };
+  const byLabel = (label) => {
+    const el = [...root.querySelectorAll('input,select')].find(
+      (el) =>
+        el.getAttribute('aria-label') === label ||
+        (el.labels && [...el.labels].some((node) => node.textContent.trim().startsWith(label)))
+    );
+    return el;
+  };
+  const choose = async (label, value) => {
+    const el = await wait(() => byLabel(label), 'control ' + label);
+    const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  const check = async (label) => {
+    const el = await wait(() => byLabel(label), 'checkbox ' + label);
+    el.click();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  };
+  const observe = async (name) => {
+    if (measureLayout) {
+      assert(document.documentElement.scrollWidth <= innerWidth + 1, 'Horizontal viewport overflow at ' + name);
+      window.scrollTo(0, 0);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    await capture(name);
+  };
+  const nav = (name) => root.querySelector('a[href="' + RPI_CONFIG.urls[name] + '"]');
 
-window.rpiScenario = async function scenario(calls, measureLayout) {
-  function assert(ok, msg) { if (!ok) throw Error(msg); }
-  const wait = async (test, description) => {
-    for (let i = 0; i < 200; i++) {
-      if (test()) return;
-      await new Promise(resolve => setTimeout(resolve, 10));
-    }
-    throw Error('Timed out waiting for ' + description + ' · ' + document.querySelector('#rpi-app').textContent.slice(-500));
-  };
-  const find = name => [...document.querySelectorAll('button')].find(el => el.textContent === name);
-  const click = async name => { await wait(() => find(name) && !find(name).disabled, name); find(name).click(); await new Promise(r => setTimeout(r, 10)); };
-  const choose = (name,value) => {
-    const node = document.querySelector('select[aria-label="' + name + '"]');
-    node.value = value;
-    node.dispatchEvent(new Event('change', {bubbles:true}));
-  };
-  const check = text => {
-    const el = [...document.querySelectorAll('label')].find(e => e.textContent.startsWith(text))?.querySelector('input[type=checkbox]');
-    assert(el, 'Missing checkbox ' + text); el.click();
-  };
-  await wait(() => !document.querySelector('select[aria-label="Destination Pod"]')?.disabled && calls.some(c=>c.route==='pods'), 'discovery');
-  assert(document.querySelector('select[aria-label="Destination Pod"]').value === '', 'First Pod should require explicit choice');
-  await click('Light theme');
-  assert(document.querySelector('.rpi-light'), 'Light theme missing');
-  await click('Pods explorer');
-  await click('Inspect Books');
-  await wait(() => document.querySelector('table[aria-label="Pod fields"]'), 'Explorer field list');
-  await click('Import to lab_book');
-  const input = document.querySelector('input[type=file]');
-  const file = new File(['slug,headline,alternate\nsample,Updated,safe'], 'sample.csv', {type:'text/csv'});
-  Object.defineProperty(input,'files',{configurable:true,value:[file]});
-  input.dispatchEvent(new Event('change',{bubbles:true}));
+  await wait(() => root.querySelector('h1, h2'), 'screen mount');
+  if (section === 'dashboard') {
+    await wait(
+      () => calls.some((c) => c.route === 'schema') && calls.some((c) => c.route === 'history'),
+      'real data requests'
+    );
+    await wait(() => nav('import') && nav('explorer'), 'module links');
+    assert(nav('history'), 'Missing history link');
+    await wait(
+      () => [...root.querySelectorAll('dd')].map((el) => el.textContent).join(',') === '2,132,1',
+      'computed summary'
+    );
+    await observe('dashboard');
+    await check('Easy');
+    await wait(() => calls.some((c) => c.route === 'preferences' && c.json.advanced === false), 'save Easy mode');
+    return;
+  }
+  if (section === 'status') {
+    await wait(
+      () => root.textContent.includes('8.2.29') && root.textContent.includes('3.3.9.2'),
+      'compatibility values'
+    );
+    await wait(
+      () => calls.some((c) => c.route === 'pods') && root.textContent.includes('Connected'),
+      'REST connection'
+    );
+    await observe('system-status');
+    await click('Run connection check');
+    await wait(() => calls.filter((c) => c.route === 'pods').length === 2, 'repeat REST check');
+    return;
+  }
+  if (section === 'settings') {
+    await wait(() => button('Save changes'), 'settings form');
+    await click('Import defaults');
+    await choose('Import strategy', 'update');
+    await observe('settings');
+    await click('Save changes');
+    await wait(() => root.textContent.includes('Changes saved.'), 'saved defaults');
+    assert(
+      calls.some((c) => c.route === 'preferences' && c.json.mode === 'update'),
+      'Saved strategy missing'
+    );
+    await click('General');
+    await choose('Interface mode', 'easy');
+    await click('Save changes');
+    await click('Import defaults');
+    assert(!byLabel('Relationship delimiter'), 'Easy mode exposed advanced defaults');
+    return;
+  }
+  if (section === 'explorer') {
+    await wait(() => root.textContent.includes('Courses'), 'discovered Pod');
+    await choose('Destination Pod', 'lab_course');
+    await wait(() => root.textContent.includes('Course detail 129'), 'schema populated');
+    assert(root.querySelector('a[href*="target=lab_course"]'), 'Missing destination-specific import link');
+    await observe('explorer');
+    await choose('Field group', 'Programme links');
+    await choose('Search fields', 'parent');
+    await wait(() => root.textContent.includes('1 of 136 fields'), 'schema group and search filters');
+    return;
+  }
+  if (section === 'history') {
+    await wait(
+      () => root.textContent.includes('lab_course') || root.textContent.includes('Courses'),
+      'history records'
+    );
+    await observe('history');
+    await click('Inspect import');
+    await click('Inspect row 2');
+    await wait(() => root.textContent.includes('Original heading'), 'saved snapshot');
+    await check('Restore this row');
+    assert(button('Restore row')?.disabled, 'Live rollback lacks separate approval');
+    await check('Allow changes to published');
+    await click('Restore row');
+    await wait(() => root.textContent.includes('Restored'), 'restored status');
+    return;
+  }
+
+  await wait(() => root.querySelector('input[type=file]'), 'CSV input');
+  await observe('upload');
+  const file = new File(
+    [
+      'slug,headline,alternative\ncourse-one,Introduction to ceramics,<em>Studio practice</em>\ncourse-two,Advanced ceramics,Wheel techniques\n'
+    ],
+    'courses.csv',
+    { type: 'text/csv' }
+  );
+  const input = root.querySelector('input[type=file]');
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  await click('Upload and preview');
+  await wait(() => root.textContent.includes('Introduction to ceramics'), 'CSV sample');
+  await observe('upload-preview');
+  assert(
+    root.querySelector('table[aria-label="CSV preview"]').textContent.includes('<em>Studio practice</em>'),
+    'Rich-text preview lost the original markup'
+  );
+  assert(
+    !root.querySelector('em') ||
+      ![...root.querySelectorAll('em')].some((el) => el.textContent === 'Studio practice'),
+    'Source sample became markup'
+  );
+  await click('Continue to configuration');
+  assert(byLabel('Destination Pod')?.value === '', 'Destination was selected without operator input');
+  await choose('Destination Pod', 'lab_course');
+  await wait(
+    () => calls.some((c) => c.route === 'schema' && c.query.source === 'source-fixture'),
+    'source-scoped schema'
+  );
+  await observe('configure');
   await click('Continue to mapping');
-  await wait(() => document.querySelector('table[aria-label="Field mappings"]'), 'field mapping');
-  assert(document.querySelector('table[aria-label="CSV preview"]').textContent.includes('<em>preview</em>'), 'Source preview did not preserve text literally');
-  assert(!document.querySelector('table[aria-label="CSV preview"] em'), 'Source preview interpreted HTML');
-  assert(document.body.textContent.includes('Recognized alias'), 'Missing server mapping rationale');
-  assert(document.querySelector('select[aria-label="CSV column for restricted"]').disabled, 'Unsupported field accepts mappings');
-  choose('CSV column for heading','alternate');
-  await click('Run preflight');
-  await wait(() => find('Execute import'), 'preflight');
-  assert(document.body.textContent.includes('Earlier') && document.body.textContent.includes('Updated'), 'Diff missing values');
-  check('I have reviewed');
-  await new Promise(r=>setTimeout(r,10));
-  assert(find('Execute import').disabled, 'Live import lacks separate approval');
-  await click('Edit mapping');
-  assert(calls.some(c=>c.route==='discard' && c.json.token==='plan1'), 'Edited mapping retained approved plan');
-  await click('Run preflight');
-  await wait(() => find('Execute import'), 'fresh preflight');
-  assert(!document.querySelector('input[type=checkbox]:checked'), 'Prior approvals carried over');
-  check('Allow updates'); check('I have reviewed');
-  await click('Execute import');
-  await wait(() => document.body.textContent.includes('Import complete'), 'execution');
-  assert(calls.filter(c=>c.route==='execute').map(c=>c.json.cursor).join(',') === '0,1','Incorrect execution cursor sequence');
-  let reportBlob;
-  URL.createObjectURL = blob => { reportBlob = blob; return 'blob:synthetic-report'; };
+  await wait(() => byLabel('CSV column for heading'), 'mapping table');
+  assert(root.textContent.includes('Recognized alias.'), 'Missing server mapping rationale');
+  if (measureLayout) {
+    const region = root.querySelector('[role=region][aria-label="Field mappings"]');
+    assert(region.tabIndex === 0, 'Scrollable mapping table needs keyboard access');
+    region.focus();
+    assert(document.activeElement === region, 'Mapping table region could not receive keyboard focus');
+    if (innerWidth < 400) {
+      region.scrollLeft = 80;
+      assert(region.scrollLeft > 0, 'Wide mobile mapping table cannot be scrolled');
+      region.scrollLeft = 0;
+    }
+    assert(getComputedStyle(region.querySelector('thead th')).position === 'sticky', 'Missing sticky headers');
+  }
+  await observe('mapping');
+  const filter = byLabel('Filter fields');
+  assert(filter, 'Missing mapping filter');
+  const filterValues = Array.from(filter.options, (o) => o.value);
+  for (const value of ['all', 'mapped', 'unmapped', 'required', 'relationships', 'errors', 'ambiguous'])
+    assert(filterValues.includes(value), 'Missing field filter ' + value);
+  await choose('Filter fields', 'relationships');
+  await wait(() => byLabel('CSV column for parent'), 'relationship filter');
+  assert(!byLabel('CSV column for heading'), 'Relationship filter retained text field');
+  await choose('Filter fields', 'required');
+  await wait(() => byLabel('CSV column for heading'), 'required filter');
+  await choose('Filter fields', 'ambiguous');
+  await wait(() => byLabel('CSV column for ambiguous'), 'ambiguous filter');
+  await choose('Filter fields', 'all');
+  await choose('Search fields', 'Restricted field');
+  assert(byLabel('CSV column for locked')?.disabled, 'Unsupported field accepted mappings');
+  await choose('Search fields', 'Course detail 129');
+  await wait(() => byLabel('CSV column for detail_129'), 'search final custom field');
+  await choose('Search fields', '');
+  await choose('CSV column for heading', 'alternative');
+  await choose('Filter fields', 'relationships');
+  await choose('CSV column for parent', 'headline');
+  await click('Run validation');
+  await wait(
+    () => root.textContent.includes('Relationship target could not be resolved'),
+    'unresolved relationship'
+  );
+  assert(button('Continue to import').disabled, 'Unresolved relationship did not block import');
+  await observe('blocked-validation');
+  await click('Edit mappings');
+  await choose('Filter fields', 'errors');
+  await wait(() => byLabel('CSV column for parent'), 'server error associated with field');
+  await choose('CSV column for parent', '');
+  await click('Run validation');
+  await wait(() => button('Continue to import'), 'validation results');
+  assert(
+    calls.filter((c) => c.route === 'preflight').every((c) => c.json.preview_only === true),
+    'Preview acquired execution authority'
+  );
+  assert(!calls.some((c) => c.route === 'execute'), 'Execution called before confirmation');
+  const change = root.querySelector('[aria-label="Validation results"] td details');
+  change.open = true;
+  assert(
+    change.textContent.includes('Original heading') && change.textContent.includes('<em>Studio practice</em>'),
+    'Validation field comparison missing'
+  );
+  await observe('validation');
+  await click('Continue to import');
+  await wait(() => button('Start import'), 'confirmation step');
+  await check('I have reviewed the validation results');
+  assert(button('Start import').disabled, 'Existing published update missed separate approval');
+  await check('Allow changes to published');
+  await observe('import-confirmation');
+  await click('Start import');
+  await wait(() => root.textContent.includes('A reviewed value changed.'), 'stale plan invalidated');
+  assert(!calls.some((c) => c.route === 'execute'), 'Stale plan reached execution');
+  await click('Run validation');
+  await click('Continue to import');
+  assert(!root.querySelector('input[type=checkbox]:checked'), 'Approval carried into a new review');
+  await check('I have reviewed the validation results');
+  await check('Allow changes to published');
+  await click('Start import');
+  await wait(
+    () => window.finishSecondBatch && root.textContent.includes('1 of 2 records processed'),
+    'live cursor feedback'
+  );
+  assert(root.querySelector('progress')?.value === 1, 'Import progress is not server-reported');
+  await observe('import-progress');
+  window.finishSecondBatch();
+  await wait(() => root.textContent.includes('Temporary transport interruption.'), 'interrupted cursor preserved');
+  await click('Retry from saved cursor');
+  await wait(() => root.textContent.includes('Import complete'), 'execution results');
+  const cursorRequests = calls.filter((c) => c.route === 'execute');
+  assert(cursorRequests.map((c) => c.json.cursor).join(',') === '0,1,1', 'Cursor sequence incorrect');
+  const acquired = calls.find((c) => c.route === 'preflight' && c.json.review_hash);
+  assert(acquired?.json.mapping.heading === 'alternative', 'Manual mapping lost at approval');
+  assert(root.querySelector('a[href*="post=24"]'), 'Result link missing');
+  await observe('results');
+  let blob;
+  URL.createObjectURL = (value) => {
+    blob = value;
+    return 'blob:test-report';
+  };
   URL.revokeObjectURL = () => {};
   HTMLAnchorElement.prototype.click = function () {};
   await click('Download report');
-  const csv = await new Promise(resolve => {
+  const csv = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.readAsText(reportBlob);
+    reader.onerror = reject;
+    reader.readAsText(blob);
   });
-  assert(csv.includes(`"'+2 ""credits"""`), 'Spreadsheet prefix and embedded quotes must be escaped');
-  await click('Import history');
-  await click('Inspect import');
-  await click('Inspect row 2');
-  await wait(() => document.querySelector('table[aria-label="Recovery snapshot"]'), 'recovery snapshot');
-  check('Restore this row');
-  await new Promise(r=>setTimeout(r,10));
-  assert(find('Restore row').disabled,'Live rollback lacks separate approval');
-  check('Allow changes to published');
-  await click('Restore row');
-  await wait(() => document.body.textContent.includes('Restored'),'restored result');
-  await click('Import workspace');
-  await click('Clear session');
-  await wait(() => document.body.textContent.includes('Temporary cleanup failure'), 'recoverable cleanup failure');
-  assert(find('Download report') && !find('Download report').disabled, 'Failed cleanup lost the report');
-  await click('Clear session');
-  await wait(() => find('Continue to mapping'), 'new import');
-  if(measureLayout) assert(document.documentElement.scrollWidth <= window.innerWidth, 'Viewport overflows horizontally');
-  return 'PASS explicit destination, Explorer, theme, multipart source, escaped preview, mapping rationale and override, invalidation, field diff, live consent, sequential cursor, history and recovery';
+  assert(csv.includes(`"'+2 ""credits"""`), 'Spreadsheet-safe quoting missing from report');
+  await click('Start another import');
+  await wait(() => root.textContent.includes('Temporary cleanup failure'), 'cleanup retry notice');
+  assert(!root.querySelector('input[type=file]'), 'Session cleared before cleanup succeeded');
+  await click('Start another import');
+  await wait(() => root.querySelector('input[type=file]'), 'new import after successful cleanup');
 };

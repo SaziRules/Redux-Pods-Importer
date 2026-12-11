@@ -12,7 +12,7 @@ The fast command `php tests/integration/check-fixture.php` exercises the actual 
 
 The baseline development host ran the fast command and PHP syntax checks. The full suite stopped before container provisioning because Docker Compose was unavailable. No WordPress, Pods or Yoast compatibility claim follows from the fast command. [Pods 3.3.9.2 release](https://github.com/pods-framework/pods/releases/tag/3.3.9.2)
 
-Set `RPI_BROWSER=1` to add a real Chromium test after native read-back. The runner installs Playwright Core 1.55.0 in its scratch directory and uses the corresponding official browser image inside the disposable WordPress container’s network namespace. It generates login cookies for the synthetic lab administrator, uploads a one-row CSV through the shipping admin page, checks the diff, confirms with the keyboard, executes and downloads the report at desktop and mobile widths. This option also requires npm and the browser image. The GitHub acceptance workflow selects this mode for pushes to develop, PRs and manual runs.
+Set `RPI_BROWSER=1` to add a real Chromium test after native read-back. The runner installs Playwright Core 1.55.0 in its scratch directory and uses the corresponding official browser image inside the disposable WordPress container’s network namespace. It signs the synthetic lab administrator in through the WordPress login form in each viewport, uploads a one-row CSV through the shipping admin page, checks the diff, confirms with the keyboard, executes and downloads the report at desktop and mobile widths. This option also requires npm and the browser image. The GitHub acceptance workflow selects this mode for pushes to develop, PRs and manual runs.
 
 
 ## Read-only LocalWP baseline

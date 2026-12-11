@@ -4,23 +4,34 @@ const fs = require('node:fs');
 const { chromium } = require('playwright-core');
 
 async function check() {
-  const cookies = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const account = JSON.parse(fs.readFileSync(0, 'utf8'));
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [1280, 375]) {
       const context = await browser.newContext({ viewport: { width, height: 850 }, reducedMotion: 'reduce' });
-      await context.addCookies(cookies);
       const page = await context.newPage();
+      const origin = 'http://127.0.0.1';
+      await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+      await page.goto(origin + '/wp-login.php');
+      await page.locator('#user_login').fill(account.login);
+      await page.locator('#user_pass').fill(account.password);
+      await page.locator('#wp-submit').click();
+      assert((await context.cookies(origin)).some(cookie => cookie.name.startsWith('wordpress_logged_in_')),
+        'WordPress did not set a logged-in cookie for the disposable administrator');
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto('http://127.0.0.1/wp-admin/admin.php?page=redux-pods-importer');
-      const importUrl = await page.evaluate(() => window.RPI_CONFIG.urls.import);
+      const response = await page.goto(origin + '/wp-admin/admin.php?page=redux-pods-importer');
+      const destination = new URL(page.url());
+      const pageLabel = destination.pathname + ' (HTTP ' + response?.status() + ', ' + await page.title() + ')';
+      assert(response?.ok() && destination.pathname === '/wp-admin/admin.php', 'Could not open Redux dashboard: ' + pageLabel);
+      const importUrl = await page.evaluate(() => window.RPI_CONFIG?.urls?.import);
+      assert(importUrl, 'Redux dashboard configuration missing: ' + pageLabel);
       assert.equal(new URL(importUrl).origin, 'http://127.0.0.1');
       const nativeMenu = page.locator('#adminmenuwrap');
       if (width < 400) await page.locator('#wp-admin-bar-menu-toggle a').click();
       assert(await nativeMenu.isVisible(), 'WordPress navigation must be available');
       const entry = nativeMenu.locator('#toplevel_page_redux-pods-importer .wp-submenu a').filter({hasText:'Import / Update'});
-      assert.equal(await entry.getAttribute('href'), importUrl);
+      assert.equal(new URL(await entry.getAttribute('href'), page.url()).href, importUrl);
       await entry.click();
       const workspace = page.locator('#rpi-app');
       const proposed = 'Browser review ' + width;

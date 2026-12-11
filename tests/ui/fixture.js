@@ -2,7 +2,14 @@
 window.installFixture = function installFixture(root, section, advanced = false) {
   const pods = [
     { name: 'lab_course', label: 'Courses', storage: 'meta' },
-    { name: 'lab_campus', label: 'Campuses', storage: 'meta' }
+    { name: 'lab_campus', label: 'Campuses', storage: 'meta' },
+    ...['Lectures', 'Studios', 'Materials', 'Artists', 'Galleries', 'Collections', 'Venues', 'Seasons'].map(
+      (label) => ({
+        name: 'lab_' + label.toLowerCase(),
+        label,
+        storage: 'meta'
+      })
+    )
   ];
   const groups = [
     'Course details',
@@ -48,6 +55,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
     version: window.fixtureVersion,
     section,
     urls,
+    wpAdmin: location.origin + '/wp-admin/',
     adminEdit: location.origin + '/wp-admin/post.php',
     logo: window.fixtureLogo,
     preferences,

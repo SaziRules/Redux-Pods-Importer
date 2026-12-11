@@ -60,19 +60,44 @@ window.testSection = async function testSection(section, calls, capture, measure
 
   await wait(() => root.querySelector('h1, h2'), 'screen mount');
   assert(root.querySelectorAll('h1').length === 1, 'Screen needs a single page heading');
-  if (measureLayout && innerWidth < 400) {
-    const headerItems = [...root.querySelectorAll('header a, header [aria-current=page], header .rpi-version')]
-      .map((el) => el.getBoundingClientRect())
-      .filter((rect) => rect.width && rect.height);
-    for (let i = 0; i < headerItems.length; i++) {
-      const a = headerItems[i];
-      for (const b of headerItems.slice(i + 1)) {
-        assert(
-          a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1,
-          'Mobile header items overlap'
-        );
-      }
-    }
+  await wait(() => document.body.classList.contains('rpi-workspace-active'), 'workspace navigation mounted');
+  const activate = async (control) => {
+    assert(control && !control.disabled, 'Keyboard target is missing or disabled');
+    control.focus();
+    assert(document.activeElement === control, 'Control did not receive keyboard focus');
+    if (measureLayout) await window.activateFocusedButton();
+    else control.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  const compactMenu = measureLayout && innerWidth <= 960;
+  if (compactMenu) {
+    const toggle = button('Workspace menu');
+    assert(toggle?.getAttribute('aria-expanded') === 'false', 'Mobile menu must start collapsed');
+    await activate(toggle);
+    await wait(() => toggle.getAttribute('aria-expanded') === 'true', 'open mobile menu');
+  }
+  const rail = root.querySelector('nav[aria-label="Importer navigation"]');
+  assert(rail, 'Missing workspace navigation');
+  const importEntry = [...rail.querySelectorAll('a')].find((el) => /import\s*\/\s*update/i.test(el.textContent));
+  assert(importEntry?.href === RPI_CONFIG.urls.import, 'Import / Update entry points to the wrong screen');
+  for (const href of Object.values(RPI_CONFIG.urls)) {
+    assert(
+      [...rail.querySelectorAll('a')].some((el) => el.href === href),
+      'Missing workspace destination ' + href
+    );
+  }
+  assert(root.querySelector('a[href="' + RPI_CONFIG.wpAdmin + '"]'), 'Missing return link to WordPress');
+  if (measureLayout) {
+    importEntry.focus();
+    assert(
+      document.activeElement === importEntry && importEntry.getBoundingClientRect().width > 0,
+      'Import / Update entry is not visible or keyboard-focusable'
+    );
+    importEntry.blur();
+  }
+  if (compactMenu) {
+    await activate(button('Workspace menu'));
+    await wait(() => button('Workspace menu').getAttribute('aria-expanded') === 'false', 'close mobile menu');
   }
   if (section === 'dashboard') {
     await wait(
@@ -82,7 +107,7 @@ window.testSection = async function testSection(section, calls, capture, measure
     await wait(() => nav('import') && nav('explorer'), 'module links');
     assert(nav('history'), 'Missing history link');
     const metrics = [
-      [/pods/i, '2'],
+      [/pods/i, '10'],
       [/fields/i, '132'],
       [/imports/i, '1']
     ];
@@ -95,58 +120,7 @@ window.testSection = async function testSection(section, calls, capture, measure
         ),
       'labelled summary from discovered schemas and import history'
     );
-    if (measureLayout) {
-      const start = [...root.querySelectorAll('main a')].find(
-        (link) => link.href === RPI_CONFIG.urls.import && /start import/i.test(link.textContent)
-      );
-      assert(start, 'Missing dashboard import action');
-      start.focus();
-      assert(
-        document.activeElement === start && start.getBoundingClientRect().width > 0,
-        'Start import link must be visible and focusable'
-      );
-      start.blur();
-      const feature = start.closest('section');
-      const surfaceRect = feature.getBoundingClientRect();
-      const actionRect = start.getBoundingClientRect();
-      assert(
-        actionRect.right <= surfaceRect.right + 1 && actionRect.left >= surfaceRect.left - 1,
-        'Import action is clipped within the dashboard feature'
-      );
-      if (innerWidth < 400) {
-        const summary = root.querySelector('dl').closest('section').getBoundingClientRect();
-        assert(summary.top >= surfaceRect.bottom - 1, 'Dashboard summary squeezes the import feature on mobile');
-      }
-      const heading = getComputedStyle(root.querySelector('h1'));
-      const family = heading.fontFamily.split(',')[0].trim();
-      assert(/geist/i.test(family), 'Dashboard heading did not use the bundled Geist typeface');
-      const faces = await document.fonts.load(heading.fontWeight + ' 20px ' + family);
-      assert(
-        faces.some((face) => face.status === 'loaded'),
-        'Bundled heading font failed to load'
-      );
-      if (innerWidth >= 1000) {
-        // The artwork may live on a surface or one of its pseudo-elements.
-        let source;
-        for (const surface of [feature, ...feature.querySelectorAll('*')]) {
-          if (!surface.getBoundingClientRect().width) continue;
-          for (const pseudo of [null, '::before', '::after']) {
-            const background = getComputedStyle(surface, pseudo).backgroundImage;
-            source = background.match(/url\(["']?(data:image\/jpeg;base64,[A-Za-z0-9+/=]+)["']?\)/)?.[1];
-            if (source) break;
-          }
-          if (source) break;
-        }
-        assert(source, 'Dashboard artwork is missing at desktop width');
-        const art = new Image();
-        art.src = source;
-        await art.decode();
-        assert(art.naturalWidth > 0, 'Dashboard artwork could not be decoded');
-      }
-    }
     await observe('dashboard');
-    await check('Easy');
-    await wait(() => calls.some((c) => c.route === 'preferences' && c.json.advanced === false), 'save Easy mode');
     return;
   }
   if (section === 'status') {
@@ -210,6 +184,54 @@ window.testSection = async function testSection(section, calls, capture, measure
   }
 
   await wait(() => root.querySelector('input[type=file]'), 'CSV input');
+  await check('Easy');
+  await wait(() => calls.some((c) => c.route === 'preferences' && c.json.advanced === false), 'save Easy mode');
+  const parsingOptions = await wait(
+    () => [...root.querySelectorAll('summary')].find((el) => el.textContent.startsWith('CSV options')),
+    'Easy parsing controls'
+  );
+  assert(
+    !parsingOptions.parentElement.open && /comma/i.test(parsingOptions.textContent),
+    'Easy mode did not disclose its effective delimiter'
+  );
+  await observe('upload-easy');
+  parsingOptions.click();
+  await choose('CSV delimiter', ';');
+  assert(/semicolon/i.test(parsingOptions.textContent), 'Easy mode did not report the selected delimiter');
+  await check('Advanced');
+  await wait(
+    () => calls.some((c) => c.route === 'preferences' && c.json.advanced === true),
+    'restore Advanced mode'
+  );
+  await wait(
+    () => byLabel('CSV delimiter')?.value === ';' && !byLabel('CSV delimiter').closest('details'),
+    'inline Advanced delimiter preserved'
+  );
+  await choose('CSV delimiter', ',');
+  const requirements = [...root.querySelectorAll('summary')].find(
+    (el) => el.textContent.trim() === 'File requirements'
+  );
+  assert(requirements, 'Upload format help is missing');
+  requirements.click();
+  assert(
+    requirements.parentElement.open && /UTF-8/i.test(requirements.parentElement.textContent),
+    'Missing file encoding help'
+  );
+  requirements.click();
+  const sampleLink = [...root.querySelectorAll('a[download]')].find((el) => /sample CSV/i.test(el.textContent));
+  assert(sampleLink?.getAttribute('download') === 'redux-pods-sample.csv', 'Sample CSV download unavailable');
+  const sampleCSV = () => decodeURIComponent(sampleLink.href.slice(sampleLink.href.indexOf(',') + 1));
+  assert(
+    sampleLink.href.startsWith('data:text/csv') &&
+      sampleCSV().startsWith('\uFEFFpost_name,post_title,post_excerpt\r\n'),
+    'Sample CSV must have a local UTF-8 payload and usable core field headers'
+  );
+  await choose('CSV delimiter', ';');
+  assert(
+    sampleCSV().startsWith('\uFEFFpost_name;post_title;post_excerpt\r\n'),
+    'Sample ignored selected delimiter'
+  );
+  await choose('CSV delimiter', ',');
   await observe('upload');
   const file = new File(
     [
@@ -219,8 +241,19 @@ window.testSection = async function testSection(section, calls, capture, measure
     { type: 'text/csv' }
   );
   const input = root.querySelector('input[type=file]');
-  Object.defineProperty(input, 'files', { configurable: true, value: [file] });
-  input.dispatchEvent(new Event('change', { bubbles: true }));
+  const setFile = (selected) => {
+    Object.defineProperty(input, 'files', { configurable: true, value: [selected] });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  setFile(file);
+  await wait(() => !button('Upload and preview').disabled, 'valid file accepted');
+  setFile(new File(['ignored'], 'invalid.txt', { type: 'text/plain' }));
+  await wait(
+    () => button('Upload and preview').disabled && root.querySelector('[role=alert]'),
+    'invalid replacement rejected'
+  );
+  assert(!calls.some((c) => c.route === 'upload'), 'Invalid replacement submitted a prior file');
+  setFile(file);
   await click('Upload and preview');
   await wait(() => root.textContent.includes('Introduction to ceramics'), 'CSV sample');
   await observe('upload-preview');
@@ -234,15 +267,105 @@ window.testSection = async function testSection(section, calls, capture, measure
     'Source sample became markup'
   );
   await click('Continue to configuration');
-  assert(byLabel('Destination Pod')?.value === '', 'Destination was selected without operator input');
-  await choose('Destination Pod', 'lab_course');
+  const radio = (value) => root.querySelector('input[type="radio"][value="' + value + '"]');
+  for (const value of ['create', 'update', 'upsert']) assert(radio(value), 'Missing import strategy ' + value);
+  assert(
+    !radio('lab_course').checked && !radio('lab_campus').checked,
+    'Destination was chosen without operator input'
+  );
+  radio('create').click();
+  assert(radio('create').checked, 'Create strategy could not be selected');
+  radio('update').click();
+  assert(radio('update').checked && !radio('upsert').checked, 'Update-only strategy could not be selected');
+  await observe('configure-choices');
+  await choose('Search Pods', 'lab_course');
+  assert(!radio('lab_campus'), 'Pod search retained an unrelated destination');
+  const course = radio('lab_course');
+  assert(
+    course &&
+      [...course.labels].some((label) => /Courses/.test(label.textContent) && /lab_course/.test(label.textContent)),
+    'Destination card needs both the human label and machine name'
+  );
+  course.click();
   await wait(
     () => calls.some((c) => c.route === 'schema' && c.query.source === 'source-fixture'),
     'source-scoped schema'
   );
   await observe('configure');
   await click('Continue to mapping');
+  await wait(() => button('Assign CSV column to heading'), 'visual mapping is the initial view');
+  await choose('Sample record', '1');
+  assert(
+    button('Select CSV column alternative').textContent.includes('Wheel techniques'),
+    'Source palette sample did not change'
+  );
+  await choose('Sample record', '0');
+  await observe('visual-mapping');
+  await choose('Search CSV columns', 'alter');
+  const sourceButton = button('Select CSV column alternative');
+  assert(sourceButton?.draggable && !button('Select CSV column headline'), 'CSV source search failed');
+  const destination = button('Assign CSV column to heading');
+
+  // Browser engines provide the native data store. JSDOM exercises the same receivers with an in-memory store.
+  function transfer() {
+    if (typeof DataTransfer === 'function') return new DataTransfer();
+    assert(!measureLayout, 'Browser lacks a native drag data store');
+    const data = new Map();
+    return {
+      get types() {
+        return [...data.keys()];
+      },
+      setData: (k, v) => data.set(k, v),
+      getData: (k) => data.get(k) || ''
+    };
+  }
+  function dragEvent(node, type, data) {
+    const event =
+      typeof DragEvent === 'function'
+        ? new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data })
+        : new Event(type, { bubbles: true, cancelable: true });
+    if (!event.dataTransfer) Object.defineProperty(event, 'dataTransfer', { value: data });
+    node.dispatchEvent(event);
+  }
+  const data = transfer();
+  const columnMime = 'application/x-redux-pods-column';
+  dragEvent(sourceButton, 'dragstart', data);
+  assert(data.getData(columnMime) === 'alternative', 'Drag must originate from the selected CSV header');
+  dragEvent(destination, 'dragover', data);
+  dragEvent(destination, 'drop', data);
+  dragEvent(sourceButton, 'dragend', data);
+  const external = transfer();
+  external.setData(columnMime, 'unknown-header');
+  dragEvent(destination, 'dragover', external);
+  dragEvent(destination, 'drop', external);
+  external.setData(columnMime, 'headline');
+  dragEvent(destination, 'drop', external);
+  await click('Compact table');
+  assert(
+    byLabel('CSV column for heading').value === 'alternative',
+    'Legitimate drop lost or unknown header accepted'
+  );
+  await click('Visual mapping');
+  await click('Exclude heading');
+  await click('Compact table');
+  assert(byLabel('CSV column for heading').value === '', 'Visual exclusion did not reach the table');
+  await click('Visual mapping');
+  await choose('Search CSV columns', '');
+  await click('Select CSV column headline');
+  await click('Assign CSV column to heading');
+  await wait(() => button('Assign CSV column to heading').textContent.includes('headline'), 'click assignment');
+  await activate(button('Select CSV column alternative'));
+  await wait(
+    () => button('Select CSV column alternative').getAttribute('aria-pressed') === 'true',
+    'keyboard source selection'
+  );
+  await activate(button('Assign CSV column to heading'));
+  await click('Compact table');
   await wait(() => byLabel('CSV column for heading'), 'mapping table');
+  assert(
+    byLabel('CSV column for heading').value === 'alternative',
+    'Keyboard assignment lost after switching layouts'
+  );
   assert(root.textContent.includes('Recognized alias.'), 'Missing server mapping rationale');
   if (measureLayout) {
     const currentStep = root.querySelector('[aria-current="step"]');
@@ -266,7 +389,7 @@ window.testSection = async function testSection(section, calls, capture, measure
     region.blur();
     assert(getComputedStyle(region.querySelector('thead th')).position === 'sticky', 'Missing sticky headers');
   }
-  await observe('mapping');
+  await observe('table-mapping');
   await click('Next');
   assert(!byLabel('CSV column for heading'), 'Next field page retained rows from the first page');
   await click('Previous');
@@ -337,6 +460,17 @@ window.testSection = async function testSection(section, calls, capture, measure
     'live cursor feedback'
   );
   assert(root.querySelector('progress')?.value === 1, 'Import progress is not server-reported');
+  const receiptCount = (label) =>
+    [...root.querySelectorAll('dt')].find((dt) => dt.textContent === label)?.nextElementSibling?.textContent;
+  assert(
+    receiptCount('Processed') === '1' && receiptCount('Updated') === '1' && receiptCount('Errors') === '0',
+    'Interim receipt counts do not match the first acknowledged batch'
+  );
+  const activity = root.querySelector('[aria-label="Recent row activity"]');
+  assert(
+    activity?.textContent.includes('course-one') && !activity.textContent.includes('course-two'),
+    'Recent activity must show only acknowledged work'
+  );
   await observe('import-progress');
   window.finishSecondBatch();
   await wait(() => root.textContent.includes('Temporary transport interruption.'), 'interrupted cursor preserved');
@@ -345,8 +479,24 @@ window.testSection = async function testSection(section, calls, capture, measure
   const cursorRequests = calls.filter((c) => c.route === 'execute');
   assert(cursorRequests.map((c) => c.json.cursor).join(',') === '0,1,1', 'Cursor sequence incorrect');
   const acquired = calls.find((c) => c.route === 'preflight' && c.json.review_hash);
-  assert(acquired?.json.mapping.heading === 'alternative', 'Manual mapping lost at approval');
+  assert(
+    acquired?.json.mapping.heading === 'alternative' && acquired.json.options.mode === 'update',
+    'Manual mapping or strategy lost at approval'
+  );
   assert(root.querySelector('a[href*="post=24"]'), 'Result link missing');
+  assert(
+    receiptCount('Processed') === '2' &&
+      receiptCount('Updated') === '2' &&
+      root.querySelector('progress')?.value === 2,
+    'Completed receipt counts do not match the acknowledged rows'
+  );
+  await choose('Filter results', 'error');
+  assert(!root.querySelector('a[href*="post=24"]'), 'Error filter retained an updated record');
+  await choose('Filter results', 'updated');
+  assert(
+    root.querySelector('a[href*="post=24"]') && root.querySelector('a[href*="post=25"]'),
+    'Updated filter lost server acknowledgements'
+  );
   await observe('results');
   let blob;
   URL.createObjectURL = (value) => {

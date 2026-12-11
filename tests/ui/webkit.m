@@ -1,6 +1,17 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 
+// Send a native Return key to the focused control in this isolated WebKit document.
+static void activateFocusedButton(WebView *view) {
+    NSView *document = view.mainFrame.frameView.documentView;
+    NSEvent *press = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0
+                                  windowNumber:0 context:nil characters:@"\r" charactersIgnoringModifiers:@"\r" isARepeat:NO keyCode:36];
+    NSEvent *release = [NSEvent keyEventWithType:NSEventTypeKeyUp location:NSZeroPoint modifierFlags:0 timestamp:0
+                                    windowNumber:0 context:nil characters:@"\r" charactersIgnoringModifiers:@"\r" isARepeat:NO keyCode:36];
+    [document keyDown:press];
+    [document keyUp:release];
+}
+
 // macOS WebKit DOM/layout capture for the self-contained synthetic HTML harness.
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
@@ -22,6 +33,10 @@ int main(int argc, const char *argv[]) {
                     [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.025]];
                     NSString *error = [view stringByEvaluatingJavaScriptFromString:@"window.qaError || ''"];
                     if (error.length) { fprintf(stderr, "%s: %s\n", [page[@"name"] UTF8String], error.UTF8String); return 1; }
+                    if ([[view stringByEvaluatingJavaScriptFromString:@"window.qaKey ? 'yes' : ''"] isEqualToString:@"yes"]) {
+                        activateFocusedButton(view);
+                        [view stringByEvaluatingJavaScriptFromString:@"window.qaKey();window.qaKey=null;"];
+                    }
                     NSString *name = [view stringByEvaluatingJavaScriptFromString:@"window.qaShot || ''"];
                     if (name.length) {
                         if (output.length) {

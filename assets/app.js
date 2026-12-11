@@ -268,6 +268,7 @@
     const [mapping, setMapping] = useState({});
     const [plan, setPlan] = useState(null);
     const [results, setResults] = useState(null);
+    const [executionFault, setExecutionFault] = useState('');
     const [step, setStep] = useState(0);
     const [view, setView] = useState('Import workspace');
     const [explored, setExplored] = useState(null);
@@ -319,8 +320,11 @@
     }
     function backToSource() {
       run('Closing source…', async () => {
-        await clearPlan();
+        // The server closes the source and its active plan together.
         if (source) await api('discard', {body: {token: source.token}});
+        setPlan(null);
+        setResults(null);
+        setExecutionFault('');
         setSource(null);
         setSchema(null);
         setMapping({});
@@ -363,12 +367,17 @@
       run('Import running…', async () => {
         setStep(3);
         let cursor = 0;
-        while (true) {
-          const state = await api('execute', {body: {token: plan.token, cursor, confirm: true, allow_live: allowLive}});
-          setResults(state);
-          if (state.done || state.stopped) break;
-          if (!Number.isInteger(state.cursor) || state.cursor <= cursor) throw new Error('The server did not advance the import. Inspect the import before retrying.');
-          cursor = state.cursor;
+        setExecutionFault('');
+        try {
+          while (true) {
+            const state = await api('execute', {body: {token: plan.token, cursor, confirm: true, allow_live: allowLive}});
+            setResults(state);
+            if (state.done || state.stopped) break;
+            if (!Number.isInteger(state.cursor) || state.cursor <= cursor) throw new Error('The server did not advance the import. Inspect the import before retrying.');
+            cursor = state.cursor;
+          }
+        } catch (err) {
+          setExecutionFault(err.message || String(err));
         }
       });
     }
@@ -409,12 +418,13 @@
       actions(button('Change source', backToSource, !!busy, true), button('Run preflight', validate, !!busy || !mapping[matchBy])));
     const finished = results?.done && !results?.stopped;
     const resultPanel = plan && h(Fragment, null,
-      h('h2', null, busy ? 'Import running' : results?.stopped || error ? 'Import interrupted' : finished ? 'Import complete' : 'Awaiting results'),
+      h('h2', null, busy ? 'Import running' : results?.stopped || executionFault ? 'Import interrupted' : finished ? 'Import complete' : 'Awaiting results'),
       h('progress', {value: results?.cursor || 0, max: plan.rows.length || 1, 'aria-label': 'Import progress'}),
       h('p', {role: 'status'}, (results?.cursor || 0) + ' of ' + plan.rows.length + ' records processed'),
       results?.results?.length > 0 && table('Import results', ['Row', 'Record', 'ID', 'Result', 'Message'],
         results.results.map(result => row(result.row, result.row, code(result.slug), result.id || '—', result.status, result.message))),
-      (error || results?.stopped) && note('Inspect the affected record and the available report before starting a new import.'),
+      executionFault && h('div', {className: 'rpi-alert', role: 'alert'}, executionFault),
+      (executionFault || results?.stopped) && note('Open Import history to check the last recorded row before starting another import.'),
       actions(button('Download report', () => downloadReport(results.results), !!busy || !results?.results?.length, true),
         button('Clear session', backToSource, !!busy)));
 
@@ -434,7 +444,7 @@
           steps.map((text, index) => h('li', {key: text, 'aria-current': index === step ? 'step' : undefined}, text))),
         h('section', {className: 'rpi-panel', ref: panel, tabIndex: -1, 'aria-busy': !!busy, 'aria-label': view === 'Import workspace' ? steps[step] : view},
           view === 'Import history' ? h(History, {busy: !!busy, run, currentPlan: plan?.token,
-            onChanged: (token, state) => { if (token === plan?.token) { setResults(state); setStep(3); } }}) :
+            onChanged: (token, state) => { if (token === plan?.token) { setExecutionFault(''); setResults(state); setStep(3); } }}) :
           view === 'Pods explorer' ? h(Explorer, {pods, busy: !!busy, browse, selected: explored?.pod,
             fields: explored?.fields || [], canChoose: !source, usePod: name => { setPod(name); setView('Import workspace'); }}) :
             [sourcePanel, mappingPanel, plan && h(Preflight, {key: plan.token, plan, busy: !!busy, onEdit: backToMapping, onExecute: execute}), resultPanel][step])));

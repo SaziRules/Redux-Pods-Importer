@@ -11,6 +11,7 @@ window.rpiTest = function installFixture(root) {
   const record = {row: 2, slug: 'sample', id: 12, status: 'updated', message: '', can_rollback: true};
   const existing = {row: 2, slug: 'sample', id: 12, action: 'update', warnings: ['Live record'], errors: [], changes: {heading: {before: 'Earlier', after: 'Updated'}}};
   let trips = 0;
+  let rejectDiscard = true;
   window.RPI_CONFIG = {nonce: 'local-fixture', root, version: 'test', logo: 'data:,'};
   window.fetch = async (url, options) => {
     const route = (url.searchParams.get('rest_route') || url.pathname).split('/').pop();
@@ -47,7 +48,13 @@ window.rpiTest = function installFixture(root) {
       assert(json.token === 'saved' && json.row === 2 && json.confirm === true && json.allow_live === true, 'Invalid recovery approval');
       record.rolled_back = true; record.can_rollback = false;
       payload = {};
-    } else if (route === 'discard') payload = {discarded:true};
+    } else if (route === 'discard') {
+      if (json.token === 'source' && rejectDiscard) {
+        rejectDiscard = false;
+        return {ok:false,json:async () => ({message:'Temporary cleanup failure'})};
+      }
+      payload = {discarded:true};
+    }
     else throw new Error('Unexpected endpoint ' + route);
     return {ok:true,json:async () => payload};
   };
@@ -118,6 +125,12 @@ window.rpiScenario = async function scenario(calls, measureLayout) {
   check('Allow changes to published');
   await click('Restore row');
   await wait(() => document.body.textContent.includes('Restored'),'restored result');
+  await click('Import workspace');
+  await click('Clear session');
+  await wait(() => document.body.textContent.includes('Temporary cleanup failure'), 'recoverable cleanup failure');
+  assert(find('Download report') && !find('Download report').disabled, 'Failed cleanup lost the report');
+  await click('Clear session');
+  await wait(() => find('Continue to mapping'), 'new import');
   if(measureLayout) assert(document.documentElement.scrollWidth <= window.innerWidth, 'Viewport overflows horizontally');
   return 'PASS explicit destination, Explorer, theme, multipart source, escaped preview, mapping rationale and override, invalidation, field diff, live consent, sequential cursor, history and recovery';
 };

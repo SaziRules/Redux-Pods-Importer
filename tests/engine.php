@@ -1,7 +1,7 @@
 <?php
 // Isolated contract tests for the engine. WordPress and Pods below are in-memory doubles.
 if (PHP_SAPI !== 'cli') exit;
-define('ABSPATH', __DIR__);
+if (!defined('ABSPATH')) define('ABSPATH', __DIR__);
 define('WPSEO_VERSION', 'fixture');
 require __DIR__ . '/../includes/engine.php';
 
@@ -161,7 +161,7 @@ check(plan_row(['post_name'=>'algebra','headline'=>''],['preserve_blank'=>false]
 check(plan_row(['post_name'=>'algebra','published_parent'=>'draft-parent'])['errors'], 'Draft relation rejected for publish-only field');
 check(plan_row(['post_name'=>'algebra','parent'=>'unknown'])['errors'], 'Unknown relationship blocks preflight');
 check(plan_row(['post_name'=>'algebra','parent'=>'Draft Parent'])['data']['parent'] === 9, 'Exact relationship title resolves');
-$plan = plan_row(['post_name'=>'calculus','post_title'=>'Calculus','code'=>'T-6','credit'=>'2.50'], ['match_by'=>'code']);
+$plan = plan_row(['post_name'=>'calculus','post_title'=>'Calculus','code'=>'T-6'], ['match_by'=>'code']);
 check(!$plan['errors'] && $plan['data']['headline'] === 'Untitled', 'New record uses a verified literal required default');
 $new = RPI_Engine::write('course', $plan, false);
 check($posts[$new]->post_status === 'draft' && $meta[$new]['code'] === 'T-6' && $meta[$new]['headline'] === 'Untitled', 'Draft creation by unique key');

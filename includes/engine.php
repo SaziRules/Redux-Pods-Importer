@@ -100,6 +100,15 @@ final class RPI_Engine {
             case 'currency':
                 $value = trim($value);
                 if (!preg_match('/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/D', $value)) throw new RuntimeException('Expected a decimal number.');
+                if (!isset($field['numeric_options'], $field['numeric_format']) || !class_exists('PodsForm')) {
+                    throw new RuntimeException('Pods numeric formatting is unavailable.');
+                }
+                // The native validator rejects an explicit plus. Submit the same decimal string tested here.
+                $value = ltrim($value, '+');
+                $encoded = PodsForm::pre_save($field['type'], $value, null, $field['key'], $field['numeric_options']);
+                if (!is_string($encoded) || self::stored($field, $encoded) !== self::stored($field, $value)) {
+                    throw new RuntimeException('The Pods field would change this number. Check its decimal precision and number format.');
+                }
                 return $value;
             case 'boolean':
                 $value = strtolower(trim($value));

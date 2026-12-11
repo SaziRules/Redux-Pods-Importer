@@ -50,7 +50,23 @@ final class RPI_Schema {
                 'default'=>null, 'target'=>'', 'multiple'=>false, 'limit'=>0, 'aliases'=>[],
             ];
             $reason = '';
-            if ($kind === 'pick') {
+            if (in_array($kind, ['number', 'currency'], true)) {
+                $options = [];
+                foreach (['format', 'format_type', 'format_sign', 'decimals', 'max_length', 'format_soft', 'html5'] as $suffix) {
+                    $key = $kind . '_' . $suffix;
+                    if (isset($f[$key])) $options[$key] = $f[$key];
+                }
+                $codec = class_exists('PodsForm') ? PodsForm::field_loader($kind) : null;
+                if (1 !== (int)($f['field_pre_save'] ?? 1)) {
+                    $reason = 'The native Pods numeric encoder is disabled for this field.';
+                } elseif (!is_object($codec) || get_class($codec) !== 'PodsField_' . ucfirst($kind) || !is_callable([$codec, 'get_number_format_args'])) {
+                    $reason = 'Pods numeric formatting is unavailable.';
+                } else {
+                    $descriptor['numeric_options'] = $options;
+                    // The effective separators can change with the site locale even if the field options stay the same.
+                    $descriptor['numeric_format'] = $codec->get_number_format_args($options);
+                }
+            } elseif ($kind === 'pick') {
                 $target = (string) $f->get_related_object_name();
                 $descriptor['target'] = $target;
                 $descriptor['multiple'] = $f->get_single_multi() === 'multi';

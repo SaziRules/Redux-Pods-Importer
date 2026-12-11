@@ -200,6 +200,7 @@
 #rpi-app .rw-choice strong { font-size: 13px; font-weight: 600; }
 #rpi-app .rw-choice small { color: var(--rpi-subtle); font-size: 12px; margin-top: 3px; }
 #rpi-app .rw-pod-choices small { font-family: var(--rpi-mono); font-size: 11px; }
+#rpi-app .rw-file-options > .rw-field { margin-top: 8px; }
 #rpi-app .rw-pod-search { display: flex; flex-direction: column; gap: 4px; max-width: 22rem; margin-top: 10px; font-size: 12px; font-weight: 550; }
 @media (max-width: 960px) {
   #rpi-app .rpi-shell { grid-template-columns: minmax(0,1fr); align-content: start; }

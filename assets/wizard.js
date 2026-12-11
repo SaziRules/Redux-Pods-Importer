@@ -105,9 +105,12 @@
     );
   }
 
-  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, replace, next, sizeLimitLabel }) {
+  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, replace, next, sizeLimitLabel, advanced }) {
     const [over, setOver] = useState(false);
     const chooser = useRef(null);
+    const delimiterLabel = separators.find(([value]) => value === delimiter)?.[1] || delimiter;
+    const delimiterControl = h(Field, { name: 'CSV delimiter' },
+      h(Select, { name: 'CSV delimiter', value: delimiter, options: separators, onChange: setDelimiter, disabled: busy }));
     const sampleCsv = [
       ['post_name', 'post_title', 'post_excerpt'],
       ['sample-field-notes', 'Sample field notes', 'Observations from a morning walk.'],
@@ -178,8 +181,8 @@
         h(Button, { onClick: () => chooser.current.click(), disabled: busy, primary: true }, 'Browse files')
         ),
         h('div', { className: 'rw-upload-controls' },
-          h(Field, { name: 'CSV delimiter' },
-            h(Select, { name: 'CSV delimiter', value: delimiter, options: separators, onChange: setDelimiter, disabled: busy })),
+          advanced ? delimiterControl : h('details', { className: 'rw-file-options' },
+            h('summary', null, 'CSV options · ' + delimiterLabel), delimiterControl),
           h(Button, { primary: true, onClick: upload, disabled: !file || busy }, 'Upload and preview')
         )
       )
@@ -1168,6 +1171,7 @@
     switch (step) {
       case 0:
         content = h(Upload, {
+          advanced,
           source,
           busy: status,
           file,

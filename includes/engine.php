@@ -268,7 +268,7 @@ final class RPI_Engine {
     /** Compare database representations without rounding decimal strings or treating an unchecked box as missing. */
     private static function stored(array $field, $value): mixed {
         if ($field['type'] === 'pick') {
-            if ($value === false || $value === null || $value === '' || $value === 0) $value = [];
+            if ($value === false || $value === null || $value === '' || $value === 0 || $value === '0') $value = [];
             $ids = [];
             foreach ((array) $value as $id) {
                 if (!is_numeric($id) || (int) $id <= 0) throw new RuntimeException('Pods returned an unrecognized related ID.');
@@ -277,6 +277,7 @@ final class RPI_Engine {
             if (empty($field['multiple']) && count($ids) > 1) throw new RuntimeException('Multiple values in single relationship.');
             return $field['multiple'] ? $ids : ($ids[0] ?? 0);
         }
+        if ($field['type'] === 'boolean' && is_bool($value)) return (int) $value;
         if ($value === null || $value === false) $value = '';
         if (!is_scalar($value)) throw new RuntimeException('Unexpected stored value shape.');
         if ($value !== '' && $field['type'] === 'boolean') {

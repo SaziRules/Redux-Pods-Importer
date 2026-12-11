@@ -71,7 +71,7 @@ final class RPI_Schema {
             } elseif (!in_array($kind, self::SCALAR, true)) {
                 $reason = 'Unsupported field type.';
             }
-            if (self::restricted($f) || ($group && (!is_object($group) || self::restricted($group)))) {
+            if (self::restricted($f) || (!empty($f['group']) && !is_object($group)) || (is_object($group) && self::restricted($group))) {
                 $reason = 'Field or group has a visibility, permission or edit restriction.';
             }
             if ($f->is_repeatable() || !empty($f['read_only']) || !empty($f['readonly']) || !empty($f['hidden'])) {
@@ -105,6 +105,6 @@ final class RPI_Schema {
 
     private static function restricted($object): bool {
         return !pods_permission($object) || pods_has_permissions($object)
-            || $object->is_conditional_logic_enabled() || !empty($object['depends-on']) || !empty($object['excludes-on']);
+            || !empty($object['enable_conditional_logic']) || $object->is_conditional_logic_enabled() || !empty($object['depends-on']) || !empty($object['excludes-on']);
     }
 }

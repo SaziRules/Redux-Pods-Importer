@@ -97,7 +97,7 @@ function pods($type, $id = 0) {
 
 $fields = [];
 foreach ([
-    'code'=>['unique'=>1], 'headline'=>['required'=>1,'default_value'=>'Untitled'],
+    'enabled'=>['type'=>'boolean'], 'code'=>['unique'=>1], 'headline'=>['required'=>1,'default_value'=>'Untitled'],
     'seo_title'=>[], 'intro'=>['type'=>'wysiwyg'], 'credit'=>['type'=>'number'],
     'parent'=>['type'=>'pick','pick_post_status'=>['draft','publish']], 'published_parent'=>['type'=>'pick'],
     'related'=>['type'=>'pick','multiple'=>'multi','limit'=>2,'pick_post_status'=>['_pods_any']], 'conditional'=>['conditional'=>1], 'hidden_info'=>['restricted'=>1], 'post_content'=>[], 'content'=>[],
@@ -124,6 +124,8 @@ check(RPI_Engine::seo_meta_key('yoast:seo_title') === '_yoast_wpseo_title', 'Qua
 check(!isset(RPI_Engine::auto_map(['seo_canonical'], $schema)['seo_canonical']), 'Canonical always requires manual mapping');
 denied(fn()=>RPI_Engine::convert($schema['seo_canonical'],'relative/path','|'), 'Relative canonical rejected');
 $row = ['post_id'=>'5', 'post_title'=>'Algebra', 'headline'=>'First', 'intro'=>'<p>Text</p>', 'parent'=>'draft-parent', 'seo_canonical'=>'https://example.test/course'];
+$meta[5]['enabled'] = false;
+check(RPI_Engine::values('course', 5, ['core'=>[], 'data'=>['enabled'=>0], 'seo'=>[]])['enabled'] === 0, 'Logical false read from Pods is distinct from absent');
 $before = serialize([$posts, $meta]);
 $plan = plan_row($row, ['match_by'=>'post_id','mode'=>'update']);
 check(!$plan['errors'] && $plan['id'] === 5 && $plan['changes']['headline'] === ['before'=>'Old','after'=>'First'] && $plan['warnings'], 'ID-matched preview includes prior values and live warning');

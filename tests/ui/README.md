@@ -1,25 +1,34 @@
-# Workspace regression tests
+# Admin UI regression checks
 
-The two synthetic routes exercise the shipping UI with the same fixtures. They cover pretty and plain WordPress REST URLs, explicit destination selection, source preview, manual mapping, plan invalidation, field changes, publication consent, cursor handling and update recovery. The fixture does not boot WordPress or use a database.
+The fixture uses 133 configured custom fields on a single synthetic Pod. It loads the shipping JavaScript and CSS alongside a local WordPress installation’s React, React DOM, element and escape-html packages. The transport uses generated records and never contacts WordPress. Both plain and pretty REST URL modes run across the six admin sections. Browser runs additionally check the viewport and can capture the plugin content area shown to the tester.
 
-## React DOM suite
+The importer scenario checks a blocked relationship, manual correction, stale-plan rejection, published-record consent, a transport interruption after the first acknowledged batch, retry from the saved cursor, spreadsheet-safe report generation and recovery. The Explorer and mapping scenarios use a field in the final group. On mobile the suite checks that the mapping region scrolls horizontally while the page fits the viewport.
 
-Run from the plugin root. Keep test dependencies outside the distributed plugin.
+Set `RPI_WP_ROOT` to the absolute path to the WordPress public directory. For Redux Labs this is `$HOME/Local Sites/redux-labs/app/public`. Install test-only dependencies separately from the plugin.
 
 ```sh
+export RPI_WP_ROOT="$HOME/Local Sites/redux-labs/app/public"
 test_deps=$(mktemp -d)
-npm install --prefix "$test_deps" jsdom@31.0.1 react@19.3.1 react-dom@19.3.1
-NODE_PATH="$test_deps/node_modules" node tests/ui/run.cjs
+npm install --prefix "$test_deps" jsdom @playwright/test
+export NODE_PATH="$test_deps/node_modules"
+node tests/ui/run.cjs
 ```
 
-## Chromium suite
+## Fixture screenshots and layout
 
-Provide a disposable WordPress core directory containing its bundled React and ReactDOM UMD assets under `wp-includes/js/dist/vendor`. The test loads those files and the plugin's JavaScript and CSS into a browser page. It checks the same interactions at desktop and phone sizes and asserts the page fits the viewport. Network requests to WordPress are mocked.
+The Chromium suite captures the real plugin UI against generated, synthetic responses. It opens no existing browser profile.
 
 ```sh
-npm install --prefix "$test_deps" @playwright/test
 "$test_deps/node_modules/.bin/playwright" install chromium
-NODE_PATH="$test_deps/node_modules" RPI_WP_ROOT=/path/to/disposable/wordpress node tests/ui/run.cjs --browser
+RPI_SCREENSHOTS="$PWD/dist/screenshots" node tests/ui/run.cjs --browser
 ```
 
-Set `RPI_BROWSER_CHANNEL=chrome` to use an installed Google Chrome. A passing DOM suite alone leaves browser layout, keyboard and live WordPress acceptance open.
+Set `RPI_BROWSER_CHANNEL=chrome` to use installed Google Chrome. On macOS with the command line developer tools installed, `node tests/ui/run.cjs --webkit` runs the same fixture in a native Apple WebKit web view. `RPI_SCREENSHOTS` is optional for either browser. Capture filenames start with `fixture-` and include their viewport width.
+
+## Authenticated Redux Labs screenshots
+
+```sh
+RPI_BROWSER_CHANNEL=chrome RPI_SCREENSHOTS="$PWD/dist/local-preview" node tests/ui/local-preview.cjs
+```
+
+This opens a fresh browser for the operator to sign in to `redux-labs.local`. It checks the WordPress submenu and authenticated REST indicator, then captures all six live admin sections at desktop and mobile widths. It leaves import and configuration controls untouched and closes the session when finished. Screenshots can contain site information and belong outside the distributable plugin. Live upload-to-results browser tests on synthetic database records run through the separate disposable integration suite.

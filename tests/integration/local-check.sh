@@ -16,7 +16,7 @@ if [ -z "$site_path" ]; then
     done
 fi
 [ -f "$site_path/wp-load.php" ] || { echo 'Set RPI_WP_ROOT to the local public directory.' >&2; exit 1; }
-[ "$#" = 1 ] || { echo 'Supply one local Pod machine name.' >&2; exit 1; }
+{ [ "$#" = 1 ] || [ "$#" = 3 ]; } || { echo 'Supply one local Pod or three dependency-ordered Pod machine names.' >&2; exit 1; }
 admin_id=$(wp --path="$site_path" user list --role=administrator --number=1 --field=ID)
 case "$admin_id" in ''|*[!0-9]*) echo 'Could not select a local administrator.' >&2; exit 1 ;; esac
-wp --path="$site_path" --user="$admin_id" eval-file "$plugin_path/tests/integration/local-roundtrip.php" "$1"
+wp --path="$site_path" --user="$admin_id" eval-file "$plugin_path/tests/integration/local-roundtrip.php" "$@"

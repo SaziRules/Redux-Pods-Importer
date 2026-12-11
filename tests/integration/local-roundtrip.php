@@ -4,8 +4,8 @@ if (!defined('WP_CLI') || !WP_CLI || PHP_SAPI !== 'cli') exit;
 global $wpdb;
 $host = wp_parse_url(home_url(), PHP_URL_HOST);
 if (!is_string($host) || !str_ends_with($host, '.local') || wp_using_ext_object_cache() ||
-    !current_user_can('manage_options') || !class_exists('RPI_REST') || count($args) !== 1) {
-    WP_CLI::error('Use a signed-in local administrator, an active importer, a local object cache and one Pod name.');
+    !current_user_can('manage_options') || !class_exists('RPI_REST') || !in_array(count($args), [1,3], true)) {
+    WP_CLI::error('Use a signed-in local administrator, an active importer, a local object cache and one Pod or three dependency-ordered Pods.');
 }
 $type = $args[0];
 $tables = $wpdb->get_results('SHOW TABLE STATUS');
@@ -85,13 +85,19 @@ try {
         get_post_field('post_name', $id, 'raw') === $slug && get_post_field('post_content', $id, 'raw') === 'Synthetic protected body' &&
         get_post_meta($id, '_elementor_data', true) === '[{"id":"fixture"}]' && get_post_meta($id, 'rpi_fixture_unmapped', true) === 'keep',
         'The restored value or protected fixture data differs.');
+    if (count($args) === 3) {
+        $checkout = dirname((new ReflectionClass(RPI_Engine::class))->getFileName(), 2);
+        require $checkout . '/tests/integration/local-dependencies.php';
+        $bulk = rpi_local_dependencies($args, $slug);
+    }
 } catch (Throwable $problem) {
     $error = $problem->getMessage();
 } finally {
     remove_filter('query', $guard, PHP_INT_MAX);
     if ($wpdb->query('ROLLBACK') === false) WP_CLI::error('The database could not confirm transaction rollback.');
 }
-$left = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $wpdb->posts WHERE post_name = %s", $slug));
+$left = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $wpdb->posts WHERE post_name LIKE %s", $wpdb->esc_like($slug) . '%'));
 if ((string)$left !== '0') WP_CLI::error('The fixture cleanup check failed.');
 if ($error !== '') WP_CLI::error($error);
 WP_CLI::success('Synthetic draft: signed review with zero mutation queries, native Pods update/read-back, cursor replay, verified restore and preserved layout metadata. Transaction rolled back; fixture count 0.');
+if (isset($bulk)) WP_CLI::line('Dependency fixture: ' . wp_json_encode($bulk));

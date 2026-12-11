@@ -1,66 +1,284 @@
 <?php
 if (!defined('ABSPATH')) exit;
+
+require_once __DIR__ . '/journal.php';
+require_once __DIR__ . '/recovery.php';
+
 final class RPI_REST {
     public static function routes(): void {
-        $routes=[['/pods','GET','discover'],['/schema','GET','schema'],['/upload','POST','upload'],['/preflight','POST','preflight'],['/execute','POST','execute'],['/discard','POST','discard']];
-        foreach($routes as [$path,$method,$fn]) register_rest_route('redux-importer/v1',$path,[
-            'methods'=>$method,'permission_callback'=>function($r){return current_user_can('manage_options') && wp_verify_nonce($r->get_header('X-WP-Nonce'),'wp_rest');},
-            'callback'=>function($r)use($fn){try{return rest_ensure_response(self::$fn($r));}catch(Throwable $e){return new WP_Error('rpi_error',$e->getMessage(),['status'=>400]);}}
-        ]);
+        $routes = [
+            'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
+            'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
+            'history' => ['GET', 'history'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
+        ];
+        foreach ($routes as $path => [$method, $fn]) {
+            register_rest_route('redux-importer/v1', '/' . $path, [
+                'methods' => $method, 'permission_callback' => [self::class, 'authorize'],
+                'callback' => static function ($request) use ($fn) {
+                    try {
+                        return rest_ensure_response(self::$fn($request));
+                    } catch (RuntimeException $error) {
+                        $status = $error->getCode();
+                        if (!in_array($status, [400, 403, 404, 409, 410, 503], true)) $status = 400;
+                        return new WP_Error('rpi_request', $error->getMessage(), ['status' => $status]);
+                    } catch (Throwable $error) {
+                        return new WP_Error('rpi_internal', 'Unexpected importer failure. Review import history.', ['status' => 500]);
+                    }
+                },
+            ]);
+        }
     }
-    private static function key($token): string {
-        if(!is_string($token)||!preg_match('/^[a-f0-9]{40}$/D',$token)) throw new RuntimeException('Invalid session.');
-        return 'rpi_'.get_current_user_id().'_'.$token;
+
+    public static function authorize($request): bool {
+        return current_user_can('manage_options') && (bool)wp_verify_nonce((string)$request->get_header('X-WP-Nonce'), 'wp_rest');
     }
-    private static function token(): string {return bin2hex(random_bytes(20));}
+
     private static function load($token): array {
-        $data=get_transient(self::key($token)); if(!is_array($data)) throw new RuntimeException('Session expired. Upload or validate again.');return $data;
+        $data = get_transient(RPI_Journal::key($token));
+        if (!is_array($data)) throw new RuntimeException('Session expired. Upload and preflight again.', 410);
+        return $data;
     }
-    private static function store($token,array $data): void {
-        if(!set_transient(self::key($token),$data,HOUR_IN_SECONDS)) throw new RuntimeException('Could not save import session.');
+
+    private static function store(string $token, array $data): void {
+        if (!set_transient(RPI_Journal::key($token), $data, HOUR_IN_SECONDS)) {
+            throw new RuntimeException('Could not save import session.', 503);
+        }
     }
-    public static function discover($r): array {return RPI_Engine::discover();}
-    public static function schema($r): array {return array_values(RPI_Engine::schema((string)$r->get_param('pod')));}
-    public static function upload($r): array {
-        $files=$r->get_file_params(); $f=$files['file']??null;
-        if(!$f||$f['error']!==UPLOAD_ERR_OK||!is_uploaded_file($f['tmp_name'])||strtolower(pathinfo($f['name'],PATHINFO_EXTENSION))!=='csv') throw new RuntimeException('Choose a valid CSV file.');
-        $csv=RPI_Engine::parse_csv($f['tmp_name'],(string)($r->get_param('delimiter')??','));
-        $token=self::token(); self::store($token,['kind'=>'csv','csv'=>$csv]);
-        return ['token'=>$token,'name'=>sanitize_file_name($f['name']),'headers'=>$csv['headers'],'count'=>count($csv['rows']),'sample'=>array_slice($csv['rows'],0,2)];
+
+    private static function source($token): array {
+        $source = self::load($token);
+        if (($source['kind'] ?? null) !== 'csv') throw new RuntimeException('Expected a CSV session.');
+        return $source;
     }
-    public static function preflight($r): array {
-        $data=$r->get_json_params(); $source=self::load($data['source']??null);
-        if($source['kind']!=='csv') throw new RuntimeException('Expected a CSV session.');
-        $type=(string)($data['pod']??''); $schema=RPI_Engine::schema($type);
-        $mapping=$data['mapping']??[]; $opts=$data['options']??[];
-        if(!is_array($mapping)||!is_array($opts)) throw new RuntimeException('Invalid configuration.');
-        $plan=RPI_Engine::plan($type,$source['csv'],$mapping,$opts);
-        $public=[];$blocked=0;$live=0;$counts=['create'=>0,'update'=>0,'skip'=>0];
-        foreach($plan as $p){if($p['errors'])$blocked++; if($p['warnings'])$live++; if(isset($counts[$p['action']]))$counts[$p['action']]++;
-            $public[]=array_intersect_key($p,array_flip(['row','slug','id','action','status','errors','warnings']));}
-        $token=self::token(); self::store($token,['kind'=>'plan','pod'=>$type,'plan'=>$plan,'cursor'=>0,'blocked'=>$blocked,'live'=>$live,'results'=>[],'running'=>false]);
-        return ['token'=>$token,'rows'=>$public,'counts'=>$counts,'blocked'=>$blocked,'live'=>$live];
+
+    public static function discover($request): array {
+        return RPI_Engine::discover();
     }
-    public static function execute($r): array {
-        $data=$r->get_json_params();$token=$data['token']??null;$key=self::key($token);
-        if(($data['confirm']??false)!==true) throw new RuntimeException('Explicit import confirmation required.');
-        // Site-wide atomic lock avoids concurrent importer writes; never auto-steal a stale lock.
-        $lock='rpi_execution_lock'; if(!add_option($lock,time(),'','no')) throw new RuntimeException('Another import is running or a previous request stopped. Inspect the site before clearing a stale lock.');
+
+    public static function schema($request): array {
+        $schema = RPI_Engine::schema((string)$request->get_param('pod'));
+        $token = $request->get_param('source');
+        if ($token === null) return array_values($schema);
+        $headers = self::source($token)['csv']['headers'];
+        return [
+            'schema' => array_values($schema), 'mapping' => RPI_Engine::auto_map($headers, $schema),
+            'mapping_details' => RPI_Engine::mapping_details($headers, $schema),
+        ];
+    }
+
+    public static function upload($request): array {
+        $file = $request->get_file_params()['file'] ?? [];
+        if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) ||
+            !is_uploaded_file($file['tmp_name']) || !is_string($file['name'] ?? null) ||
+            strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)) !== 'csv') {
+            throw new RuntimeException('Choose a valid CSV file.');
+        }
+        $csv = RPI_Engine::parse_csv($file['tmp_name'], (string)($request->get_param('delimiter') ?? ','));
+        $token = bin2hex(random_bytes(20));
+        self::store($token, ['kind' => 'csv', 'csv' => $csv]);
+        return [
+            'token' => $token, 'name' => sanitize_file_name($file['name']), 'headers' => $csv['headers'],
+            'count' => count($csv['rows']), 'sample' => array_slice($csv['rows'], 0, 2),
+        ];
+    }
+
+    public static function preflight($request): array {
+        $data = $request->get_json_params();
+        $source = self::source($data['source'] ?? null);
+        $type = $data['pod'] ?? null;
+        $mapping = $data['mapping'] ?? [];
+        $options = $data['options'] ?? [];
+        if (!is_string($type) || !is_array($mapping) || !is_array($options) ||
+            (isset($options['preserve_blank']) && !is_bool($options['preserve_blank']))) {
+            throw new RuntimeException('Invalid preflight configuration.');
+        }
+        $plan = RPI_Engine::plan($type, $source['csv'], $mapping, $options);
+        $public = [];
+        $blocked = 0;
+        $live = 0;
+        $counts = ['create' => 0, 'update' => 0, 'skip' => 0];
+        foreach ($plan as $item) {
+            if ($item['errors']) $blocked++;
+            if ($item['action'] === 'update' && in_array($item['status'] ?? '', RPI_Engine::LIVE_STATUSES, true)) $live++;
+            if (isset($counts[$item['action']])) $counts[$item['action']]++;
+            $public[] = array_intersect_key($item, array_flip(['row', 'slug', 'id', 'action', 'status', 'errors', 'warnings', 'changes']));
+        }
+        $token = bin2hex(random_bytes(20));
+        return RPI_Journal::locked(static function () use ($data, $type, $plan, $blocked, $live, $public, $counts, $token) {
+            $source = self::source($data['source']);
+            $prior = $source['active_plan'] ?? null;
+            self::store($token, ['kind' => 'plan', 'source' => $data['source'], 'pod' => $type, 'plan' => $plan, 'blocked' => $blocked, 'live' => $live]);
+            $source['active_plan'] = $token;
+            self::store($data['source'], $source);
+            if ($prior) self::discard_plan($prior);
+            return ['token' => $token, 'rows' => $public, 'counts' => $counts, 'blocked' => $blocked, 'live' => $live];
+        });
+    }
+
+    private static function progress(array $job): array {
+        return [
+            'done' => $job['status'] === 'completed', 'stopped' => in_array($job['status'], ['stopped', 'interrupted'], true),
+            'cursor' => $job['cursor'], 'total' => $job['total'], 'results' => $job['results'], 'pending' => $job['pending'],
+        ];
+    }
+
+    public static function execute($request): array {
+        $data = $request->get_json_params();
+        $token = $data['token'] ?? null;
+        RPI_Journal::key($token);
+        if (($data['confirm'] ?? false) !== true) throw new RuntimeException('Explicit import confirmation required.');
+        $expected = $data['cursor'] ?? null;
+        if (!is_int($expected) || $expected < 0) throw new RuntimeException('Expected a nonnegative integer cursor.');
+        $allow_live = ($data['allow_live'] ?? false) === true;
+
+        return RPI_Journal::locked(static function () use ($token, $expected, $allow_live) {
+            $job = RPI_Journal::find($token);
+            $cursor = $job['cursor'] ?? 0;
+            if ($expected > $cursor) throw new RuntimeException('Cursor is ahead of the saved import progress.', 409);
+            if ($job && ($expected < $cursor || $job['status'] !== 'running')) return self::progress($job);
+            try {
+                $plan = self::load($token);
+                if (($plan['kind'] ?? '') !== 'plan' || $plan['blocked'] || empty($plan['source'])) {
+                    throw new RuntimeException('A fresh, unblocked preflight is required.', 409);
+                }
+                $source = self::source($plan['source']);
+                if (($source['active_plan'] ?? null) !== $token) throw new RuntimeException('Configuration was replaced. Review the latest preflight.', 409);
+            } catch (RuntimeException $error) {
+                if ($job) {
+                    $job['status'] = 'stopped';
+                    RPI_Journal::save($job);
+                }
+                throw $error;
+            }
+            if ($plan['live'] && !$allow_live) throw new RuntimeException('Explicitly approve updates to live records.', 403);
+            if (!$job) $job = RPI_Journal::start($token, $plan);
+            return self::apply_row($job, $plan['plan'][$cursor], $allow_live);
+        });
+    }
+
+    private static function apply_row(array $job, array $item, bool $allow_live): array {
+        $result = [
+            'row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'status' => 'skipped',
+            'message' => '', 'can_rollback' => false, 'rolled_back' => false,
+        ];
+        $job['pending'] = ['row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'operation' => 'import'];
+        $job['status'] = 'interrupted';
+        RPI_Journal::save($job);
         try {
-            $job=self::load($token); if($job['kind']!=='plan'||$job['blocked']||$job['running']) throw new RuntimeException('Plan blocked or interrupted; run a new preflight.');
-            if($job['live']&&($data['allow_live']??false)!==true) throw new RuntimeException('Approve updates to existing live records explicitly.');
-            $cursor=$job['cursor'];$total=count($job['plan']);
-            if($cursor>=$total)return ['done'=>true,'cursor'=>$cursor,'total'=>$total,'results'=>$job['results']];
-            $item=$job['plan'][$cursor];$job['running']=true;self::store($token,$job);
-            $res=['row'=>$item['row'],'slug'=>$item['slug'],'id'=>$item['id'],'status'=>'skipped','message'=>''];
-            try {if($item['action']!=='skip'){$res['id']=RPI_Engine::write($job['pod'],$item,($data['allow_live']??false)===true);$res['status']=$item['action']==='create'?'created':'updated';}}
-            catch(Throwable $e){$res['status']='error';$res['message']=$e->getMessage();}
-            $job['results'][]=$res;$job['cursor']++;$job['running']=false;
-            if($res['status']==='error')$job['blocked']=1;
-            self::store($token,$job);
-            return ['done'=>$job['cursor']>=$total,'stopped'=>$job['blocked']>0,'cursor'=>$job['cursor'],'total'=>$total,'results'=>$job['results']];
-        }finally{delete_option($lock);}
+            if ($item['action'] !== 'skip') {
+                // Record the before image durably before entering any content-writing API.
+                $snapshot = RPI_Recovery::capture($job['pod'], $item);
+                RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
+                $result['id'] = RPI_Engine::write($job['pod'], $item, $allow_live);
+                $snapshot['record_id'] = $result['id'];
+                $snapshot['after'] = RPI_Engine::values($job['pod'], $result['id'], $item);
+                foreach ($snapshot['after'] as $key => $value) {
+                    if ($value !== $item['changes'][$key]['after']) throw new RuntimeException('Record changed during verification. Inspect its saved snapshot.');
+                }
+                RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
+                $result['can_rollback'] = RPI_Recovery::supported($snapshot, RPI_Engine::schema($job['pod']));
+                $result['status'] = $item['action'] === 'create' ? 'created' : 'updated';
+            }
+        } catch (Throwable $error) {
+            $result['status'] = 'error';
+            $result['message'] = $error instanceof RuntimeException ? $error->getMessage() : 'Unexpected row failure. Review the record and saved snapshot.';
+        }
+        $job['results'][] = $result;
+        $job['cursor']++;
+        $job['pending'] = null;
+        $job['status'] = $result['status'] === 'error' ? 'stopped' : ($job['cursor'] === $job['total'] ? 'completed' : 'running');
+        RPI_Journal::save($job);
+        return self::progress($job);
     }
-    public static function discard($r): array { $data=$r->get_json_params();delete_transient(self::key($data['token']??null));return ['discarded'=>true]; }
+
+    private static function discard_plan(string $token): void {
+        $job = RPI_Journal::find($token);
+        if ($job && $job['status'] === 'running') {
+            $job['status'] = 'stopped';
+            RPI_Journal::save($job);
+        }
+        delete_transient(RPI_Journal::key($token));
+    }
+
+    public static function discard($request): array {
+        $token = $request->get_json_params()['token'] ?? null;
+        $key = RPI_Journal::key($token);
+        return RPI_Journal::locked(static function () use ($token, $key) {
+            $session = get_transient($key);
+            if (is_array($session) && !empty($session['active_plan'])) self::discard_plan($session['active_plan']);
+            self::discard_plan($token);
+            return ['discarded' => true];
+        });
+    }
+
+    public static function history($request): array {
+        $token = $request->get_param('token');
+        if ($token === null) return RPI_Journal::listing();
+        $job = RPI_Journal::require_job($token);
+        $row = $request->get_param('row');
+        if ($row !== null) {
+            if ((!is_string($row) && !is_int($row)) || !ctype_digit((string)$row)) throw new RuntimeException('Invalid row number.');
+            $snap = RPI_Journal::snapshot($token, (int)$row);
+            $pt = get_post_type_object($job['pod']);
+            $id = $snap['record_id'];
+            if (!$pt || !current_user_can($pt->cap->edit_posts) || ($id && !current_user_can('edit_post', $id))) {
+                throw new RuntimeException('Permission to inspect this record is required.', 403);
+            }
+            $schema = RPI_Engine::schema($job['pod']);
+            foreach (array_keys($snap['intended']) as $key) {
+                if (!isset($schema[$key]) || !($schema[$key]['supported'] ?? true)) {
+                    throw new RuntimeException('Permission to inspect each saved field is required.', 403);
+                }
+            }
+            $job['snapshot'] = $snap;
+        }
+        return $job;
+    }
+
+    public static function rollback($request): array {
+        $data = $request->get_json_params();
+        if (($data['confirm'] ?? false) !== true || !is_int($data['row'] ?? null)) {
+            throw new RuntimeException('Confirm the rollback and specify a CSV record number.');
+        }
+        return RPI_Journal::locked(static function () use ($data) {
+            $job = RPI_Journal::require_job($data['token'] ?? null);
+            if (!in_array($job['status'], ['completed', 'stopped'], true)) throw new RuntimeException('Complete or stop the import before restoring a row.', 409);
+            $index = array_search($data['row'], array_column($job['results'], 'row'), true);
+            if ($index === false) throw new RuntimeException('Completed row unavailable.', 404);
+            $result = &$job['results'][$index];
+            if ($result['rolled_back']) return $job;
+            if (!$result['can_rollback']) throw new RuntimeException('This row requires manual recovery.', 409);
+            $snapshot = RPI_Journal::snapshot($job['token'], $data['row']);
+            $restore = RPI_Recovery::prepare($job['pod'], $snapshot, ($data['allow_live'] ?? false) === true);
+            $prior_status = $job['status'];
+            $job['status'] = 'interrupted';
+            $job['pending'] = ['row' => $data['row'], 'id' => $result['id'], 'slug' => $result['slug'], 'operation' => 'rollback'];
+            RPI_Journal::save($job);
+            try {
+                RPI_Recovery::restore($job['pod'], $snapshot, $restore);
+            } catch (Throwable $error) {
+                throw new RuntimeException('Rollback stopped. Inspect the partial result against its saved snapshot.', 409);
+            }
+            $result['rolled_back'] = true;
+            $result['can_rollback'] = false;
+            $job['status'] = $prior_status;
+            $job['pending'] = null;
+            RPI_Journal::save($job);
+            return $job;
+        });
+    }
+
+    public static function forget($request): array {
+        $data = $request->get_json_params();
+        if (($data['confirm'] ?? false) !== true) throw new RuntimeException('Explicit confirmation required to forget history.');
+        return RPI_Journal::locked(static function () use ($data) {
+            $job = RPI_Journal::require_job($data['token'] ?? null);
+            if ($job['status'] === 'running') throw new RuntimeException('Stop the import before forgetting history.', 409);
+            // Revoking the plan first prevents an old execute request from recreating the job.
+            delete_transient(RPI_Journal::key($job['token']));
+            RPI_Journal::forget($job);
+            return ['forgotten' => true];
+        });
+    }
 }
-add_action('rest_api_init',[RPI_REST::class,'routes']);
+add_action('rest_api_init', [RPI_REST::class, 'routes']);

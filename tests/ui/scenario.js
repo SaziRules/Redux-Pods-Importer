@@ -278,6 +278,25 @@ window.testSection = async function testSection(section, calls, capture, measure
   radio('update').click();
   assert(radio('update').checked && !radio('upsert').checked, 'Update-only strategy could not be selected');
   await observe('configure-choices');
+  if (measureLayout && innerWidth > 960) {
+    const rail = root.querySelector('.rpi-rail');
+    // The offscreen macOS WebView reports fixed elements in document coordinates.
+    // Compare to a viewport anchor so the same assertion applies in Chromium.
+    const marker = document.createElement('span');
+    marker.style.cssText = 'position:fixed; top:0; left:0; pointer-events:none;';
+    document.body.append(marker);
+    const offset = () => rail.getBoundingClientRect().top - marker.getBoundingClientRect().top;
+    const before = offset();
+    const shell = root.querySelector('.rpi-shell');
+    const distance = Math.min(180, Math.floor((shell.offsetHeight - rail.offsetHeight) / 2));
+    assert(distance > 0, 'Configuration fixture needs a scrollable workspace');
+    window.scrollBy(0, distance);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert(getComputedStyle(rail).position === 'fixed' && Math.abs(offset() - before) <= 1,
+      'Desktop navigation must remain anchored to the viewport while scrolling');
+    marker.remove();
+    window.scrollTo(0, 0);
+  }
   await choose('Search Pods', 'lab_course');
   assert(!radio('lab_campus'), 'Pod search retained an unrelated destination');
   const course = radio('lab_course');

@@ -15,6 +15,7 @@
   --rpi-border: #dce3ef;
   --rpi-rule: #bdcadb;
   --rpi-primary: #164bdb;
+  --rpi-nav-width: clamp(196px, 18.3vw, 244px);
   --rpi-hover: #1239ad;
   --rpi-success: #256249;
   --rpi-warning: #795115;
@@ -49,8 +50,20 @@
   body.rpi-workspace-active #wpcontent { padding-inline-start: 0; }
   body.rpi-workspace-active #wpbody-content > #rpi-app.wrap { margin-inline: 0; }
 }
-#rpi-app .rpi-shell { display: grid; grid-template-columns: clamp(196px, 18.3vw, 244px) minmax(0,1fr); min-height: calc(100vh - 32px); }
+#rpi-app .rpi-shell { display: grid; grid-template-columns: var(--rpi-nav-width) minmax(0,1fr); min-height: calc(100vh - 32px); }
 #rpi-app .rpi-rail { min-width: 0; padding: 25px 16px; border-inline-end: 1px solid var(--rpi-border); background: white; }
+@media (min-width: 961px) {
+  body.admin-bar #rpi-app { --rpi-toolbar-offset: var(--wp-admin--admin-bar--height, 32px); }
+  #rpi-app .rpi-rail {
+    position: fixed;
+    top: var(--rpi-toolbar-offset, 0px);
+    inset-inline-start: 0;
+    width: var(--rpi-nav-width);
+    height: calc(100vh - var(--rpi-toolbar-offset, 0px));
+    overflow-y: auto;
+  }
+  #rpi-app .rpi-main { grid-column: 2; }
+}
 #rpi-app .rpi-rail-head { display: flex; align-items: center; justify-content: space-between; }
 #rpi-app .rpi-brand { display: inline-flex; align-items: center; gap: 9px; color: var(--rpi-text); text-decoration: none; }
 #rpi-app .rpi-brand strong, #rpi-app .rpi-brand small { display: block; }

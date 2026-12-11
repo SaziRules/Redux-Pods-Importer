@@ -16,7 +16,12 @@ async function check() {
       await page.goto('http://127.0.0.1/wp-admin/admin.php?page=redux-pods-importer');
       const importUrl = await page.evaluate(() => window.RPI_CONFIG.urls.import);
       assert.equal(new URL(importUrl).origin, 'http://127.0.0.1');
-      await page.goto(importUrl);
+      if (width < 400) await page.getByRole('button', { name: 'Workspace menu' }).click();
+      const entry = page
+        .getByRole('navigation', { name: 'Importer navigation' })
+        .getByRole('link', { name: /Import \/ Update/ });
+      assert.equal(await entry.getAttribute('href'), importUrl);
+      await entry.click();
       const workspace = page.locator('#rpi-app');
       const proposed = 'Browser review ' + width;
       await workspace.locator('input[type=file]').setInputFiles({
@@ -26,9 +31,21 @@ async function check() {
       });
       await workspace.getByRole('button', { name: 'Upload and preview' }).click();
       await workspace.getByRole('button', { name: 'Continue to configuration' }).click();
-      await workspace.getByLabel('Destination Pod', { exact: true }).selectOption('lab_campus');
-      await workspace.getByLabel('Import strategy', { exact: true }).selectOption('update');
+      await workspace.locator('input[type="radio"][value="lab_campus"]').check();
+      await workspace.locator('input[type="radio"][value="update"]').check();
       await workspace.getByRole('button', { name: 'Continue to mapping' }).click();
+      const source = workspace.getByRole('button', { name: 'Select CSV column attribute_02', exact: true });
+      const target = workspace.getByRole('button', { name: 'Assign CSV column to attribute_02', exact: true });
+      await workspace.getByLabel('Search fields', { exact: true }).fill('attribute_02');
+      await source.focus();
+      await page.keyboard.press('Enter');
+      await target.focus();
+      await page.keyboard.press('Enter');
+      await workspace.getByRole('button', { name: 'Compact table', exact: true }).click();
+      assert.equal(
+        await workspace.getByLabel('CSV column for attribute_02', { exact: true }).inputValue(),
+        'attribute_02'
+      );
       await workspace.getByRole('button', { name: 'Run validation' }).click();
       await workspace.getByRole('button', { name: 'Continue to import' }).waitFor();
       await workspace.getByRole('button', { name: 'Continue to import' }).click();

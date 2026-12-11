@@ -71,7 +71,7 @@ function html(section, root, bridge) {
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:\">" +
     styles +
     (section === 'import' ? wizardStyle : '') +
-    '</head><body class="wp-admin wp-core-ui admin-color-modern"><div style="padding:0 16px"><div id="rpi-app"></div></div>' +
+    '</head><body class="wp-admin wp-core-ui admin-color-modern"><div id="wpbody-content"><div class="wrap" id="rpi-app"></div></div>' +
     sources.join('') +
     script(
       'window.fixtureLogo="data:image/png;base64,' +
@@ -154,6 +154,7 @@ async function browser() {
         await page.exposeFunction('takeFixtureShot', async (name) => {
           if (shots) await page.screenshot({ path: path.join(shots, 'fixture-' + width + '-' + name + '.png') });
         });
+        await page.exposeFunction('activateFocusedButton', () => page.keyboard.press('Enter'));
         await page.goto(origin);
         await page.evaluate(
           (section) => window.testSection(section, window.fixtureCalls, window.takeFixtureShot, true),
@@ -188,6 +189,7 @@ function webkit() {
         const name = width + '-' + section;
         const bridge = `window.qaError='';
           window.addEventListener('error',e=>{window.qaError=e.message;});
+          window.activateFocusedButton=()=>new Promise(resolve=>{window.qaKey=resolve;});
           window.testSection(${JSON.stringify(section)},window.fixtureCalls,name=>new Promise(resolve=>{window.qaShot=name;window.qaContinue=resolve;}),true)
             .then(()=>{window.qaDone=true;},e=>{window.qaError=e.message;});`;
         const file = path.join(tmp, name + '.html');

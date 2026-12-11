@@ -1,8 +1,8 @@
 # Admin UI regression checks
 
-The fixture uses 133 configured custom fields on a single synthetic Pod. It loads the shipping JavaScript and CSS alongside a local WordPress installation’s React, React DOM, element and escape-html packages. The transport uses generated records and never contacts WordPress. Both plain and pretty REST URL modes run across the six admin sections. Browser runs additionally check the viewport and can capture the plugin content area shown to the tester.
+The fixture uses ten synthetic Pods and 133 configured custom fields on the course Pod. It loads the shipping JavaScript and CSS alongside a local WordPress installation’s admin styles, React, React DOM, element and escape-html packages. Generated REST responses exercise both plain and pretty URLs across the six admin sections.
 
-The importer scenario checks a blocked relationship, manual correction, stale-plan rejection, published-record consent, a transport interruption after the first acknowledged batch, retry from the saved cursor, spreadsheet-safe report generation and recovery. The Explorer and mapping scenarios use a field in the final group. On mobile the suite checks that the mapping region scrolls horizontally while the page fits the viewport.
+The importer scenario checks the sample CSV and delimiter, strategy and Pod radios, source search, drag-and-drop, keyboard mapping and exclusion across both mapping views. WebKit and Chromium send native Return keys to actual controls and dispatch drag events with a browser DataTransfer. JSDOM uses a memory-backed drag payload and button clicks. The tests also cover a blocked relationship, stale-plan rejection, published-record consent, per-row progress, transport interruption, cursor retry, filtered results, CSV report escaping and recovery.
 
 Set `RPI_WP_ROOT` to the absolute path to the WordPress public directory. For Redux Labs this is `$HOME/Local Sites/redux-labs/app/public`. Install test-only dependencies separately from the plugin.
 
@@ -16,13 +16,13 @@ node tests/ui/run.cjs
 
 ## Fixture screenshots and layout
 
-Browser runs use 1280px, 820px and 375px viewports. The fixture embeds each stylesheet’s local images and fonts so dashboard artwork, Geist and WordPress icons can render with network access disabled. Captures show the plugin content area with generated REST responses.
+Browser runs use 1280px, 820px and 375px viewports. The fixture mounts the plugin in WordPress’s admin content wrapper and embeds local styles, images and fonts for offline rendering. Captures include the plugin navigation, current wizard step and generated records.
 
 Set `RPI_TEST_SECTION=import` or another screen key to repeat an individual screen.
 
 ```sh
 "$test_deps/node_modules/.bin/playwright" install chromium
-RPI_SCREENSHOTS="$PWD/dist/studio-screenshots" node tests/ui/run.cjs --browser
+RPI_SCREENSHOTS="$PWD/dist/import-update-screenshots" node tests/ui/run.cjs --browser
 ```
 
 Set `RPI_BROWSER_CHANNEL=chrome` to use installed Google Chrome. On macOS with the command line developer tools installed, `node tests/ui/run.cjs --webkit` runs the same fixture in a native Apple WebKit web view. `RPI_SCREENSHOTS` is optional for either browser. Capture filenames start with `fixture-` and include their viewport width.

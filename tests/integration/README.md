@@ -13,3 +13,14 @@ The fast command `php tests/integration/check-fixture.php` exercises the actual 
 The baseline development host ran the fast command and PHP syntax checks. The full suite stopped before container provisioning because Docker Compose was unavailable. No WordPress, Pods or Yoast compatibility claim follows from the fast command. [Pods 3.3.9.2 release](https://github.com/pods-framework/pods/releases/tag/3.3.9.2)
 
 Set `RPI_BROWSER=1` to add a real Chromium test after native read-back. The runner installs Playwright Core 1.55.0 in its scratch directory and uses the corresponding official browser image inside the disposable WordPress container’s network namespace. It generates login cookies for the synthetic lab administrator, uploads a one-row CSV through the shipping admin page, checks the diff, confirms with the keyboard, executes and downloads the report at desktop and mobile widths. This option also requires npm and the browser image. The GitHub acceptance workflow selects this mode for PRs and manual runs.
+
+
+## Read-only LocalWP baseline
+
+From the site's Local Site Shell, set `site_root` to the absolute WordPress public directory, `plugin_root` to the checkout and select a local administrator. Pass any number of authorized meta-backed Pod machine names. Explicit paths work when the plugins directory contains a symlink.
+
+```sh
+wp --path="$site_root" --user="$admin_id" eval-file "$plugin_root/tests/integration/local-site-inspect.php" "$pod_name"
+```
+
+The CLI probe checks its local host, opens a read-only database transaction and reports only aggregate counts. It compares discovered definitions, walks editable records, reads values through Pods, checks relationship targets and previews post-ID updates. It does not stage or execute an import. Read-only evidence cannot establish save hooks, rollback or preservation after a write. The disposable integration runner above owns those checks.

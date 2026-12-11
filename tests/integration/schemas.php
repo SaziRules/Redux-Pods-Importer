@@ -22,6 +22,7 @@ $constraint_pod = pods_api()->save_pod([
         'name' => 'rules', 'label' => 'Rules', 'fields' => [
             ['name' => 'source_code', 'label' => 'Source code', 'type' => 'text', 'unique' => 1],
             ['name' => 'brief', 'label' => 'Brief', 'type' => 'text', 'required' => 1],
+            ['name' => 'fee', 'label' => 'Fee', 'type' => 'currency', 'currency_decimals'=>2, 'currency_format'=>'9999.99'],
             ['name' => 'editorial_note', 'label' => 'Editorial note', 'type' => 'text', 'restrict_role' => 1, 'roles_allowed' => ['editor']],
         ],
     ]],

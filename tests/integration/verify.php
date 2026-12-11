@@ -27,6 +27,20 @@ $tab_file = "slug\ttitle\nrollback-course\tTemporary title\n";
 $tab_upload = rpi_response(rpi_http('upload', $owner, null, $tab_file, [], 'synthetic.TSV'), 'Upload TSV');
 rpi_expect($tab_upload['delimiter'] === "\t" && $tab_upload['sample'][0]['title'] === 'Temporary title', 'TSV readback failed.');
 rpi_response(rpi_http('discard', $owner, ['token'=>$tab_upload['token']]), 'Discard preview');
+if (class_exists('ZipArchive')) {
+    $path = wp_tempnam('rpi-archive-test');
+    try {
+        $zip = new ZipArchive();
+        rpi_expect($zip->open($path, ZipArchive::OVERWRITE) === true, 'Could not create test archive.');
+        $zip->addFromString('synthetic.tsv', $tab_file);
+        rpi_expect($zip->close(), 'Could not finish test archive.');
+        $packed = rpi_response(rpi_http('upload', $owner, null, file_get_contents($path), [], 'synthetic.zip'), 'Upload ZIP');
+        rpi_expect($packed['member'] === 'synthetic.tsv' && $packed['sample'] === $tab_upload['sample'], 'Archive preview differs from TSV.');
+        rpi_response(rpi_http('discard', $owner, ['token'=>$packed['token']]), 'Discard archive');
+    } finally {
+        wp_delete_file($path);
+    }
+}
 $originals = [];
 foreach (rpi_fixture_rows('lab_course', $schemas['lab_course']) as $row) {
     $id = wp_insert_post([

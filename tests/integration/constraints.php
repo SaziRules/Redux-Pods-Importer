@@ -29,7 +29,6 @@ $duplicates = rpi_response(rpi_http('preflight', $owner, [
 ]), 'Check overlapping matches');
 rpi_expect($duplicates['blocked'] === 1 && !isset($duplicates['token']), 'Two identities matched the same target.');
 
-
 foreach ([
     ['post_id', (string)$record, true],
     ['post_id', (string)$foreign, false],
@@ -51,3 +50,21 @@ rpi_expect($plan['blocked'] === 1 && str_contains(implode(' ', $plan['rows'][0][
 rpi_expect($status >= 400, 'Restricted field mapping accepted.');
 rpi_expect(rpi_content_digest() === $before, 'Constraint checks changed protected content.');
 echo "PASS scoped ID and configured unique-field matching, required and role-restricted fields\n";
+
+$source = rpi_response(rpi_http('upload', $owner, null, rpi_fixture_csv([
+    ['slug'=>'known-record','amount'=>'12.755'],
+])), 'Upload fractional cents');
+$config = ['source'=>$source['token'],'pod'=>'lab_constraint','mapping'=>['post_name'=>'slug','fee'=>'amount'],'options'=>['mode'=>'update']];
+$invalid = rpi_response(rpi_http('preflight', $owner, $config), 'Review fractional cents');
+rpi_expect($invalid['blocked'] === 1 && !isset($invalid['token']) && rpi_content_digest() === $before,
+    'Native currency review accepted loss of precision or changed content.');
+$source = rpi_response(rpi_http('upload', $owner, null, rpi_fixture_csv([
+    ['slug'=>'known-record','amount'=>'12.75'],
+])), 'Upload exact cents');
+$config['source'] = $source['token'];
+$plan = rpi_review_and_stage($owner, $config);
+$result = rpi_response(rpi_http('execute', $owner, ['token'=>$plan['token'],'cursor'=>0,'confirm'=>true]), 'Write exact cents');
+rpi_expect($result['done'] && $result['results'][0]['status'] === 'updated', 'Currency update failed.');
+clean_post_cache($record);
+rpi_expect((string) pods('lab_constraint', $record)->raw('fee') === '12.75', 'Native currency read-back differs.');
+echo "PASS native currency precision, signed update and Pods read-back\n";

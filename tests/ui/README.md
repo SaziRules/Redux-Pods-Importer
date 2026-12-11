@@ -34,3 +34,7 @@ RPI_BROWSER_CHANNEL=chrome RPI_SCREENSHOTS="$PWD/dist/local-preview" node tests/
 ```
 
 This opens a fresh browser for the operator to sign in to `redux-labs.local`. It checks the WordPress submenu and authenticated REST indicator, then captures all six live admin sections at desktop and mobile widths. It leaves import and configuration controls untouched and closes the session when finished. Screenshots can contain site information and belong outside the distributable plugin. Live upload-to-results browser tests on synthetic database records run through the separate disposable integration suite.
+
+## Authenticated LocalWP workflow check
+
+From the Redux Labs Site Shell, make the test-only `@playwright/test` package available via NODE_PATH and run `node tests/ui/local-workflows.cjs`. Sign in inside the new local Chrome window. The browser uses the installed application, submits a synthetic TSV for an update-only review expected to skip, checks rejection of an invalid REST nonce and discards the temporary upload. It reads the installed Free importer screens and prints recognized workflow controls. Network requests are limited to the local site. No cookies, screenshots or source rows are exported.

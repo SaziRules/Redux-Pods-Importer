@@ -1,11 +1,13 @@
 # Redux Pods Importer
 
-**0.3.0-alpha.3 · Import / Update workspace.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
+**0.3.0-alpha.4 · WordPress administration redesign.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
+
+The native WordPress sidebar stays available beside the Redux workspace. Upload, mapping, history and settings share a blue-to-red gradient and compact controls. [Desktop upload](docs/screenshots/upload-desktop.jpg) · [Mobile upload](docs/screenshots/upload-mobile.jpg) · [Field mapping](docs/screenshots/mapping-desktop.jpg)
 
 ## Install and try a file
 
 1. Activate Pods on your local WordPress site. Yoast SEO is optional. The initial Pods target is 3.3.9.2.
-2. For a fresh installation, upload `dist/redux-pods-importer-0.3.0-alpha.3.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the Redux emblems, the Geist variable font and its license.
+2. For a fresh installation, upload `dist/redux-pods-importer-0.3.0-alpha.4.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the Redux emblems, the Geist variable font and its license.
 3. Open **Redux Pods Importer → Import / Update**. Drop a local UTF-8 CSV or download the two-row **Sample CSV**. Easy mode groups delimiter settings under **CSV options**. Advanced mode shows the selector inline. Preview the parsed rows before choosing a destination.
 4. Choose **Create new only**, **Update existing only** or **Update or create**, then select the destination Pod. Confirm the matching field and blank-cell behavior. New posts are drafts. Existing records retain their IDs, slugs and publication statuses.
 5. In **Visual mapping**, drag a source column onto a destination, or select a column then activate the assignment control for the field. Search the source palette, change sample records or use **Compact table** to edit the same mappings with dropdowns. Run **Validation** to inspect row-level warnings and field differences.

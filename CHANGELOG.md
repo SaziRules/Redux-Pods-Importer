@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-alpha.4 · 2026-12-11
+
+- Restore the WordPress sidebar, native folding and mobile drawer on all importer screens. Give the Redux workspace a desktop product rail and a compact header on smaller screens.
+- Introduce the Redux blue-to-red gradient, original import artwork, and shared heading and surface styles across Dashboard, Import, Pods Explorer, Import History, Settings and System Status.
+- Refine mode selection, sample download, source upload and the visual mapper. Keep the gradient heading compact during mapping, validation and execution.
+
 ## 0.3.0-alpha.3 · 2026-12-11
 
 - Make Import / Update the first WordPress menu destination. Add a Redux navigation rail, compact mobile navigation and a return link to WordPress.

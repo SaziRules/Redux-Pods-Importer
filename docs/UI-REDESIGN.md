@@ -1,5 +1,13 @@
 # Administration redesign
 
+## Redux gradient workspace · 0.3.0-alpha.4
+
+The supplied ref.png drove the white product rail, full-width primary action, centered mode control, separate sample download and underlined source heading. Redux’s band runs from indigo through brand blue into red. The illustrated upload and dashboard headings give way to a smaller band during mapping, validation and execution. All six sections share spacing, type, active navigation, focus indicators and card surfaces.
+
+The product rail begins at the WordPress content boundary. Desktop keeps the native sidebar and its collapsed state. At 1100 px and below the product links yield to WordPress navigation, freeing width for destination fields and CSV samples. Phone users reach the full section list from the native WordPress drawer.
+
+These WebKit views use WordPress runtime assets and a synthetic menu and data set. The ZIP contains the original Redux emblems and a bundled 50 KiB spreadsheet illustration. [Desktop upload](screenshots/upload-desktop.jpg) · [Mobile upload](screenshots/upload-mobile.jpg) · [Visual mapping](screenshots/mapping-desktop.jpg)
+
 ## Import / Update workspace · 0.3.0-alpha.3
 
 The supplied Desktop reference shows WP Ultimate CSV Importer’s left navigation rail, Import / Update action, centered mode control, sample download and local upload panel. The installed version 9.3.4 also includes screenshots of the destination chooser, visual and dropdown mappers, and import results. Its two mapping methods and its create/update choice are documented by the publisher. [Official import walkthrough](https://www.smackcoders.com/documentation/wp-ultimate-csv-importer-pro/how-to-import-csv) · [WordPress.org screenshots](https://wordpress.org/plugins/wp-ultimate-csv-importer/#screenshots)

@@ -1,5 +1,9 @@
 # Release acceptance
 
+## 0.3.0-alpha.4 development candidate
+
+The packaged administration redesign passed the offline import regression suites and native WebKit fixtures for all six sections. WordPress controls its own sidebar, including folded and mobile layouts. The server-side importer, REST handlers, storage and recovery paths match alpha.3. Authenticated LocalWP verification and a backed-up staging import with native Pods read-back are still required for production sign-off. [Test evidence](TEST-RESULTS.md) · [Screenshots](UI-REDESIGN.md)
+
 ## 0.3.0-alpha.3 development candidate
 
 The 20-file WordPress ZIP contains the Import / Update landing page, local CSV sample, destination chooser, visual and compact mappers, and row-level results. Browser tests exercised the six sections at three widths, including mapping a large schema by keyboard. Production qualification still requires a fresh activation, an authenticated local import with native Pods read-back and the staging acceptance run. [Test results and archive checksum](TEST-RESULTS.md)

@@ -17,7 +17,7 @@ Read PRD.md, README.md, docs/ARCHITECTURE.md and docs/ACCEPTANCE.md before chang
 
 ## Frontend agent
 
-Use WP Ultimate CSV Importer as the primary workflow reference. The Redux navigation rail places Import / Update above existing tools and includes a way back to WordPress. Keep the full-color Redux emblem in the workspace, the supplied white icon in WordPress, local Geist typography and cobalt actions. Retain stable native screen URLs. Scope focused navigation to mounted importer screens.
+Use WP Ultimate CSV Importer as the primary workflow reference. The supplied ref.png defines the visual benchmark. Keep the branded product rail inside the WordPress content area. WordPress owns its native sidebar, toolbar, folding and mobile drawer. Keep the full-color Redux emblem in the workspace, the supplied white icon in WordPress, local Geist typography and cobalt actions. Retain stable native screen URLs. Scope every layout rule to the plugin root. Use the Redux blue-to-red gradient for the section hero and a compact version during mapping and execution.
 
 Keep source upload local. Offer visual source-to-field assignment and the compact table as two views of the same configuration. Support pointer, keyboard and touch. Preserve the read-only review, separate confirmation, live-record consent and actual server receipts in both views.
 

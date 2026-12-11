@@ -1,5 +1,16 @@
 # Test results
 
+## 0.3.0-alpha.4 · 11 December 2026
+
+| Check | Result |
+| --- | --- |
+| Layout and interaction | 18 native WebKit section/viewport scenarios across 1280, 820 and 375 CSS pixels. Checked sidebar visibility and separation, folded desktop and mobile drawer states, current-page indication, keyboard focus, page width and the shared gradient. |
+| Import regression | 12 DOM section/routing scenarios passed with installed WordPress scripts and synthetic REST responses. Covered a 133-field Pod, both mapping views, validation, confirmation, row execution receipts, retry and recovery. |
+| PHP and fixtures | Passed 18 parser/mapping, 30 engine, 49 recovery and 36 WordPress menu/preference assertions. The synthetic fixture covered 28 groups, 133 fields, 96 records and 160 parent references. Syntax checks passed for 25 PHP and seven JavaScript files. |
+| Packaging | Two byte-identical builds. The 21-file archive includes the approved emblems, font and local hero illustration. SHA-256 `f0e61a265f1c9283955f697b1e72e2d702fc5b8942e8db5c9e8d0ad4bc96f97b`. |
+
+The WebKit run rendered the shipping plugin against synthetic records and representative native menu markup styled by the installed WordPress distribution. Both the Redux Labs hostname and its configured local Nginx endpoint were unreachable from this session. Authenticated live checks, actual activation, database read-back and staging qualification remain open. [Reviewed screens](UI-REDESIGN.md)
+
 ## 0.3.0-alpha.3 · 11 December 2026
 
 | Check | Result |

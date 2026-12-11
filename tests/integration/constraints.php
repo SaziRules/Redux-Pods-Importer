@@ -1,0 +1,44 @@
+<?php
+if (PHP_SAPI !== 'cli') exit;
+require __DIR__ . '/bootstrap.php';
+require __DIR__ . '/rest-client.php';
+require __DIR__ . '/fixture.php';
+
+$owner = rpi_session((int)get_user_by('login', 'labadmin')->ID);
+function rpi_constraint_plan(array $owner, array $row, array $mapping, array $options): array {
+    $source = rpi_response(rpi_http('upload', $owner, null, rpi_fixture_csv([$row])), 'Upload constraint case');
+    return rpi_http('preflight', $owner, [
+        'source' => $source['token'], 'pod' => 'lab_constraint', 'mapping' => $mapping, 'options' => $options,
+    ]);
+}
+$fields = array_column(rpi_response(rpi_http('schema', $owner, null, null, ['pod' => 'lab_constraint']), 'Read constraint schema'), null, 'key');
+rpi_expect($fields['source_code']['unique'] && $fields['brief']['required'] && !$fields['editorial_note']['supported'], 'Constraint discovery failed.');
+$record = wp_insert_post(['post_type' => 'lab_constraint', 'post_title' => 'Known record', 'post_name' => 'known-record', 'post_status' => 'draft'], true);
+rpi_expect(!is_wp_error($record) && $record > 0, 'Failed to create scoped identity fixture.');
+$saved = pods('lab_constraint', $record)->save(['source_code' => 'COURSE-7', 'brief' => 'Retain']);
+rpi_expect(is_numeric($saved) && (int)$saved === $record, 'Failed to seed populated unique identity.');
+$foreign = (int)get_posts(['post_type' => 'post', 'post_status' => 'publish', 'fields' => 'ids', 'numberposts' => 1])[0];
+rpi_expect($foreign > 0, 'Missing unrelated WordPress sample record.');
+$before = rpi_content_digest();
+
+foreach ([
+    ['post_id', (string)$record, true],
+    ['post_id', (string)$foreign, false],
+    ['source_code', 'COURSE-7', true],
+] as [$identity, $value, $expected_update]) {
+    $plan = rpi_response(rpi_constraint_plan($owner, ['source' => $value, 'new_title' => 'Review title'],
+        [$identity => 'source', 'post_title' => 'new_title'], ['mode' => 'update', 'match_by' => $identity]), 'Plan identity match');
+    if ($expected_update) {
+        rpi_expect(!$plan['blocked'] && $plan['counts']['update'] === 1 && $plan['rows'][0]['id'] === $record, 'Failed to match selected identity.');
+    } else {
+        rpi_expect($plan['blocked'] === 1, 'A foreign post type could be targeted by ID.');
+    }
+}
+$plan = rpi_response(rpi_constraint_plan($owner, ['slug' => 'new-constraint', 'title' => 'Missing brief'],
+    ['post_name' => 'slug', 'post_title' => 'title'], ['mode' => 'create']), 'Preflight missing required value');
+rpi_expect($plan['blocked'] === 1 && str_contains(implode(' ', $plan['rows'][0]['errors']), 'brief'), 'Missing required field passed preflight.');
+[$status] = rpi_constraint_plan($owner, ['slug' => 'known-record', 'comment' => 'Changed'],
+    ['post_name' => 'slug', 'editorial_note' => 'comment'], ['mode' => 'update']);
+rpi_expect($status >= 400, 'Restricted field mapping accepted.');
+rpi_expect(rpi_content_digest() === $before, 'Constraint checks changed protected content.');
+echo "PASS scoped ID and configured unique-field matching, required and role-restricted fields\n";

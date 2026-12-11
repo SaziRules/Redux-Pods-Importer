@@ -11,8 +11,8 @@ function rpi_session(int $user_id): array {
     return ['cookie' => LOGGED_IN_COOKIE . '=' . rawurlencode($cookie), 'nonce' => wp_create_nonce('wp_rest')];
 }
 
-function rpi_http(string $path, array $auth, ?array $json = null, ?string $csv = null): array {
-    $url = 'http://127.0.0.1/?' . http_build_query(['rest_route' => '/redux-importer/v1/' . $path]);
+function rpi_http(string $path, array $auth, ?array $json = null, ?string $csv = null, array $query = []): array {
+    $url = 'http://127.0.0.1/?' . http_build_query(['rest_route' => '/redux-importer/v1/' . $path] + $query);
     $headers = [];
     if (isset($auth['nonce'])) $headers[] = 'X-WP-Nonce: ' . $auth['nonce'];
     $curl = curl_init($url);

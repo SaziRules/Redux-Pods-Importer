@@ -11,8 +11,7 @@ foreach ([
     if (is_wp_error($result)) throw new RuntimeException($result->get_error_message());
     $meta = get_plugin_data(WP_PLUGIN_DIR . '/' . $plugin, false, false);
     rpi_expect($meta['Name'] && ($version === null || $version === $meta['Version']), "Unexpected plugin version for $plugin");
-    $failure = activate_plugin($plugin);
-    if (is_wp_error($failure)) throw new RuntimeException($failure->get_error_message());
-    rpi_expect(is_plugin_active($plugin), "Activation failed for $plugin");
-    echo 'Activated ', $meta['Name'], ' ', $meta['Version'], "\n";
+    echo 'Installed ', $meta['Name'], ' ', $meta['Version'], "\n";
 }
+$failure = activate_plugin('redux-pods-importer/redux-pods-importer.php');
+if (is_wp_error($failure)) throw new RuntimeException($failure->get_error_message());

@@ -15,7 +15,7 @@ function rpi_fixture_schemas(): array {
                 $field = [
                     'name' => 'parent_' . substr($target, 4), 'label' => 'Parent ' . substr($target, 4),
                     'type' => 'pick', 'pick_object' => 'post_type', 'pick_val' => $target,
-                    'pick_format_type' => 'single', 'pick_format_single' => 'autocomplete', 'pick_post_status' => ['publish', 'draft'],
+                    'pick_format_type' => 'single', 'pick_format_single' => 'autocomplete', 'pick_post_status' => $target === 'lab_course' ? ['publish', 'draft'] : 'publish,draft',
                 ];
             }
             $schema['section_' . (1 + $i % $groups)][$field['name']] = $field;

@@ -155,7 +155,9 @@ function source_token() {
     return $token;
 }
 function start_plan($source) {
-    return api_call('preflight', ['source' => $source, 'pod' => 'specimen', 'mapping' => ['post_title' => 'title']]);
+    $config = ['source' => $source, 'pod' => 'specimen', 'mapping' => ['post_title' => 'title']];
+    $review = api_call('preflight', $config + ['preview_only' => true]);
+    return api_call('preflight', $config + ['review_hash' => $review['review_hash']]);
 }
 function step($token, $cursor, $live = true) {
     return api_call('execute', ['token' => $token, 'cursor' => $cursor, 'confirm' => true, 'allow_live' => $live]);
@@ -167,6 +169,11 @@ expect_state(!api_call('authorize', ['X-WP-Nonce' => 'valid']), 'Admin capabilit
 $GLOBALS['uid'] = 7;
 $source = source_token();
 $config = ['source' => $source, 'pod' => 'specimen', 'mapping' => ['post_title' => 'title']];
+$unsigned_writes = $GLOBALS['storage_calls'];
+$unsigned = api_call('preflight', $config);
+expect_state(isset($unsigned['review_hash']) && !isset($unsigned['token']) && $GLOBALS['storage_calls'] === $unsigned_writes,
+    'Unsigned preflight is read-only by default');
+expect_refusal(fn() => api_call('preflight', $config + ['preview_only' => false]), 409, 'Staging requires a reviewed signature');
 $review_request = $config + ['preview_only' => true];
 $storage = $GLOBALS['storage_calls'];
 $GLOBALS['cache_reads'] = [];
@@ -218,6 +225,11 @@ $storage = $GLOBALS['storage_calls'];
 $fresh = api_call('preflight', $review_request);
 expect_state($fresh['review_hash'] !== $review['review_hash'] && $storage === $GLOBALS['storage_calls'] &&
     get_transient(RPI_Journal::key($source))['active_plan'] === $confirmed['token'], 'New validation preserves the current executable session');
+$legacy_key = RPI_Journal::key($confirmed['token']);
+$legacy = get_transient($legacy_key);
+unset($legacy['review_hash']);
+set_transient($legacy_key, $legacy, HOUR_IN_SECONDS);
+expect_refusal(fn() => step($confirmed['token'], 0), 409, 'An old unsigned plan cannot advance after upgrade');
 $plan = start_plan($source);
 expect_state($GLOBALS['writes'] === 0 && $plan['live'] === 2 && isset($plan['rows'][0]['changes']), 'Preflight returns mapped changes and live count without content writes');
 $token = start_plan($source)['token'];

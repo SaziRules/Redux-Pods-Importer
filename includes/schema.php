@@ -58,8 +58,13 @@ final class RPI_Schema {
                 if ($f->get_related_object_type() !== 'post_type' || !post_type_exists($target)) {
                     $reason = 'Only post relationships are supported.';
                 }
-                $statuses = (array) ($f['pick_post_status'] ?? []);
+                $statuses = ($f['pick_post_status'] ?? null) ?: ($f['post_status'] ?? []);
                 if (!$statuses) $statuses = ['publish'];
+                if (is_string($statuses)) {
+                    if (str_starts_with($statuses, 'a:')) $statuses = pods_maybe_safely_unserialize($statuses);
+                    if (is_string($statuses)) $statuses = array_map('trim', explode(',', $statuses));
+                }
+                $statuses = array_filter((array) $statuses, 'is_string');
                 $allowed_statuses = RPI_Engine::EDITABLE_STATUSES;
                 $descriptor['target_statuses'] = in_array('_pods_any', $statuses, true)
                     ? $allowed_statuses : array_values(array_intersect($allowed_statuses, $statuses));

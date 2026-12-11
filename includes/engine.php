@@ -158,6 +158,7 @@ final class RPI_Engine {
         if (!is_string($match) || !isset($mapping[$match]) || (!in_array($match, ['post_name','post_id'], true) && empty($schema[$match]['unique']))) {
             throw new RuntimeException('Choose a supported identity and map it to a source column.');
         }
+        $matched_ids = [];
         $plan = $seen = $slugs = $titles = $unique_values = [];
         $pt = get_post_type_object($type);
         foreach ($csv['rows'] as $index => $row) {
@@ -180,6 +181,12 @@ final class RPI_Engine {
                 if ($slug !== '') $slugs[$slug] = true;
                 $id = self::unique_match($type, $match, $identity);
                 $item['id'] = $id;
+                if ($id) {
+                    if (isset($matched_ids[$id])) {
+                        throw new RuntimeException('This record also matches source row ' . $matched_ids[$id] . '.');
+                    }
+                    $matched_ids[$id] = $item['row'];
+                }
                 $p = $id ? get_post($id) : null;
                 if ($id && (!$p || !in_array($p->post_status, self::EDITABLE_STATUSES, true) || !current_user_can('edit_post', $id))) {
                     throw new RuntimeException('The matching record is unavailable for editing.');

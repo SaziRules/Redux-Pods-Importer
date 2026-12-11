@@ -42,10 +42,10 @@ $previous = get_post_field('post_title', $first_id, 'raw');
 $source = rpi_response(rpi_http('upload', $owner, null, rpi_fixture_csv([
     ['slug' => $first_slug, 'title' => 'Temporary title for restoration'],
 ])), 'Upload rollback fixture');
-$test_plan = rpi_response(rpi_http('preflight', $owner, [
+$test_plan = rpi_review_and_stage($owner, [
     'source' => $source['token'], 'pod' => 'lab_course', 'mapping' => ['post_name' => 'slug', 'post_title' => 'title'],
     'options' => ['mode' => 'update'],
-]), 'Preflight rollback fixture');
+]);
 rpi_expect(!$test_plan['blocked'], 'Rollback fixture preflight failed.');
 $execute = ['token' => $test_plan['token'], 'confirm' => true, 'allow_live' => true, 'cursor' => 0];
 $first = rpi_response(rpi_http('execute', $owner, $execute), 'Execute rollback fixture');
@@ -75,7 +75,12 @@ $bad_plan = rpi_response(rpi_http('preflight', $owner, [
     'options' => ['mode' => 'create'],
 ]), 'Preflight unknown parent');
 rpi_expect($bad_plan['blocked'] === 1 && !empty($bad_plan['rows'][0]['errors']), 'Missing parent was not blocked.');
-[$denied] = rpi_http('execute', $owner, ['token' => $bad_plan['token'], 'cursor' => 0, 'confirm' => true]);
+rpi_expect(!isset($bad_plan['token']), 'Blocked review exposed an executable token.');
+[$denied] = rpi_http('preflight', $owner, [
+    'source' => $source['token'], 'pod' => 'lab_offering',
+    'mapping' => ['post_name' => 'slug', 'post_title' => 'title', 'parent_course' => 'parent_course'],
+    'options' => ['mode' => 'create'], 'review_hash' => $bad_plan['review_hash'],
+]);
 rpi_expect($denied >= 400 && rpi_content_digest() === $before, 'Blocked plan changed content.');
 echo "PASS missing parent blocked at preflight\n";
 
@@ -103,7 +108,7 @@ foreach ($schemas as $type => $groups) {
     $before = rpi_content_digest();
     [$cross_owner_status] = rpi_http('preflight', $other_admin, $config);
     rpi_expect($cross_owner_status >= 400, 'Another administrator accessed a source.');
-    $plan = rpi_response(rpi_http('preflight', $owner, $config), 'Preflight');
+    $plan = rpi_review_and_stage($owner, $config);
     $expected_action = $type === 'lab_course' ? 'update' : 'create';
     rpi_expect(!$plan['blocked'] && $plan['counts'][$expected_action] === count($rows), 'Unexpected plan: ' . wp_json_encode($plan['rows'][0]));
     rpi_expect($before === rpi_content_digest(), 'Preflight changed posts, meta or relationship tables.');

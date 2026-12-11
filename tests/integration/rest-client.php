@@ -48,6 +48,12 @@ function rpi_response(array $result, string $label): array {
     return $payload;
 }
 
+function rpi_review_and_stage(array $owner, array $config): array {
+    $review = rpi_response(rpi_http('preflight', $owner, $config + ['preview_only' => true]), 'Preview');
+    rpi_expect(!$review['blocked'] && !isset($review['token']) && isset($review['review_hash']), 'Expected an unblocked read-only review.');
+    return rpi_response(rpi_http('preflight', $owner, $config + ['review_hash' => $review['review_hash']]), 'Approve review');
+}
+
 function rpi_content_digest(): string {
     global $wpdb;
     $tables = [$wpdb->posts => 'ID', $wpdb->postmeta => 'meta_id'];

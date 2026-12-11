@@ -94,7 +94,10 @@ final class RPI_REST {
         if (!is_array($data) || (array_key_exists('preview_only', $data) && !is_bool($data['preview_only']))) {
             throw new RuntimeException('Invalid preflight configuration.', 400);
         }
-        $preview = $data['preview_only'] ?? false;
+        $preview = $data['preview_only'] ?? !array_key_exists('review_hash', $data);
+        if (!$preview && !array_key_exists('review_hash', $data)) {
+            throw new RuntimeException('Validate the configuration before approving an import.', 409);
+        }
         if (array_key_exists('review_hash', $data) && ($preview || !is_string($data['review_hash'])
             || !preg_match('/^[a-f0-9]{64}$/D', $data['review_hash']))) {
             throw new RuntimeException('Invalid review. Run validation again.', 400);
@@ -153,23 +156,21 @@ final class RPI_REST {
         }
         $summary = ['rows' => $public, 'counts' => $counts, 'blocked' => $blocked, 'live' => $live];
         $prior = $source['active_plan'] ?? null;
-        if ($preview || isset($data['review_hash'])) {
-            // The server signs its own plan. Row-at-a-time hashing avoids copying the entire batch.
-            ksort($mapping);
-            ksort($options);
-            $digest = hash_init('sha256', HASH_HMAC, wp_salt('nonce'));
-            hash_update($digest, serialize([get_current_blog_id(), get_current_user_id(), $data['source'], $prior, $type, $mapping, $options]));
-            foreach ($plan as $item) hash_update($digest, serialize($item));
-            $hash = hash_final($digest);
-            if ($preview) return ['review_hash' => $hash] + $summary;
-            if (!hash_equals($hash, $data['review_hash'])) {
-                throw new RuntimeException('The source, configuration or records changed. Review a fresh validation before importing.', 409);
-            }
-            if ($blocked) throw new RuntimeException('Resolve the blocked records and validate again.', 409);
+        // The server signs its own plan. Row-at-a-time hashing avoids copying the entire batch.
+        ksort($mapping);
+        ksort($options);
+        $digest = hash_init('sha256', HASH_HMAC, wp_salt('nonce'));
+        hash_update($digest, serialize([get_current_blog_id(), get_current_user_id(), $data['source'], $prior, $type, $mapping, $options]));
+        foreach ($plan as $item) hash_update($digest, serialize($item));
+        $hash = hash_final($digest);
+        if ($preview) return ['review_hash' => $hash] + $summary;
+        if (!hash_equals($hash, $data['review_hash'])) {
+            throw new RuntimeException('The source, configuration or records changed. Review a fresh validation before importing.', 409);
         }
+        if ($blocked) throw new RuntimeException('Resolve the blocked records and validate again.', 409);
 
         $token = bin2hex(random_bytes(20));
-        self::store($token, ['kind' => 'plan', 'source' => $data['source'], 'pod' => $type, 'plan' => $plan, 'blocked' => $blocked, 'live' => $live]);
+        self::store($token, ['kind' => 'plan', 'review_hash' => $hash, 'source' => $data['source'], 'pod' => $type, 'plan' => $plan, 'blocked' => $blocked, 'live' => $live]);
         $source['active_plan'] = $token;
         self::store($data['source'], $source);
         if ($prior) self::discard_plan($prior);
@@ -201,6 +202,9 @@ final class RPI_REST {
                 $plan = self::load($token);
                 if (($plan['kind'] ?? '') !== 'plan' || $plan['blocked'] || empty($plan['source'])) {
                     throw new RuntimeException('A fresh, unblocked preflight is required.', 409);
+                }
+                if (empty($plan['review_hash'])) {
+                    throw new RuntimeException('This plan predates mandatory review. Check import history and validate remaining rows again.', 409);
                 }
                 $source = self::source($plan['source']);
                 if (($source['active_plan'] ?? null) !== $token) throw new RuntimeException('Configuration was replaced. Review the latest preflight.', 409);

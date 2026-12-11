@@ -100,6 +100,9 @@ foreach ([
     'enabled'=>['type'=>'boolean'], 'code'=>['unique'=>1], 'headline'=>['required'=>1,'default_value'=>'Untitled'],
     'seo_title'=>[], 'intro'=>['type'=>'wysiwyg'], 'credit'=>['type'=>'number'],
     'parent'=>['type'=>'pick','pick_post_status'=>['draft','publish']], 'published_parent'=>['type'=>'pick'],
+    'legacy_parent'=>['type'=>'pick','post_status'=>'draft'],
+    'csv_parent'=>['type'=>'pick','pick_post_status'=>'publish, draft'],
+    'invalid_parent'=>['type'=>'pick','pick_post_status'=>'unavailable'],
     'related'=>['type'=>'pick','multiple'=>'multi','limit'=>2,'pick_post_status'=>['_pods_any']], 'conditional'=>['conditional'=>1], 'hidden_info'=>['restricted'=>1], 'post_content'=>[], 'content'=>[],
 ] as $key => $options) {
     $fields[$key] = new FieldDouble($options + ['name'=>$key,'label'=>ucfirst($key),'type'=>'text']);
@@ -134,6 +137,16 @@ denied(fn()=>RPI_Engine::write('course',$plan,false), 'Live record requires expl
 $meta[5]['headline'] = 'Concurrent edit';
 denied(fn()=>RPI_Engine::write('course',$plan,true), 'Meta-only concurrent edit detected');
 $meta[5]['headline'] = 'Old';
+$duplicates = RPI_Engine::plan('course', ['headers'=>['id','title'], 'rows'=>[
+    ['id'=>'5','title'=>'First'], ['id'=>'+5','title'=>'Second'],
+]], ['post_id'=>'id','post_title'=>'title'], ['match_by'=>'post_id','mode'=>'update']);
+check(!$duplicates[0]['errors'] && str_contains(implode(' ', $duplicates[1]['errors']), 'row 2'),
+    'Different source IDs resolving to the same post are blocked before execution');
+$rels = RPI_Engine::schema('course');
+check($rels['csv_parent']['supported'] && in_array('draft', $rels['csv_parent']['target_statuses'], true),
+    'Comma-separated Pods target statuses allow configured draft parents');
+check($rels['legacy_parent']['target_statuses'] === ['draft'] && !$rels['invalid_parent']['supported'],
+    'Legacy Pods status restriction and unavailable statuses remain restrictive');
 $drop_write = true;
 denied(fn()=>RPI_Engine::write('course',$plan,true), 'A successful save ID with a missing value fails read-back');
 $drop_write = false;

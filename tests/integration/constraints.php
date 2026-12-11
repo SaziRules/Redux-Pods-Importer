@@ -20,6 +20,15 @@ rpi_expect(is_numeric($saved) && (int)$saved === $record, 'Failed to seed popula
 $foreign = (int)get_posts(['post_type' => 'post', 'post_status' => 'publish', 'fields' => 'ids', 'numberposts' => 1])[0];
 rpi_expect($foreign > 0, 'Missing unrelated WordPress sample record.');
 $before = rpi_content_digest();
+$duplicate_source = rpi_response(rpi_http('upload', $owner, null, rpi_fixture_csv([
+    ['source'=>(string)$record, 'title'=>'First'], ['source'=>'+' . $record, 'title'=>'Second'],
+])), 'Upload overlapping matches');
+$duplicates = rpi_response(rpi_http('preflight', $owner, [
+    'source'=>$duplicate_source['token'], 'pod'=>'lab_constraint', 'mapping'=>['post_id'=>'source','post_title'=>'title'],
+    'options'=>['mode'=>'update','match_by'=>'post_id'], 'preview_only'=>true,
+]), 'Check overlapping matches');
+rpi_expect($duplicates['blocked'] === 1 && !isset($duplicates['token']), 'Two identities matched the same target.');
+
 
 foreach ([
     ['post_id', (string)$record, true],

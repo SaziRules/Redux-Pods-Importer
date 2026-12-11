@@ -7,37 +7,71 @@ const assets = process.env.RPI_UI_ASSETS || path.resolve(__dirname, '../../asset
 const wizardAssets = process.env.RPI_WIZARD_ASSETS || assets;
 const wp = process.env.RPI_WP_ROOT;
 const shots = process.env.RPI_SCREENSHOTS;
-const sections = ['dashboard', 'import', 'explorer', 'history', 'settings', 'status'];
+const allSections = ['dashboard', 'import', 'explorer', 'history', 'settings', 'status'];
+const sectionFilter = process.env.RPI_TEST_SECTION;
+if (sectionFilter && !allSections.includes(sectionFilter)) throw Error('Unknown admin screen: ' + sectionFilter);
+const sections = sectionFilter ? [sectionFilter] : allSections;
 const origin = 'https://fixture.invalid';
 const roots = [origin + '/site/wp-json/redux-importer/v1/', origin + '/site/?rest_route=%2Fredux-importer%2Fv1%2F'];
+const screens = [
+  { width: 1280, root: roots[0] },
+  { width: 820, root: roots[0] },
+  { width: 375, root: roots[1] }
+];
 const read = (file) => fs.readFileSync(file, 'utf8');
 const script = (contents) => '<script>' + contents.replace(/<\/script/gi, '<\\/script') + '</script>';
-const css = (file) => '<style>' + read(file) + '</style>';
 if (!wp) throw Error('Set RPI_WP_ROOT to an installed WordPress public directory.');
+
+const assetTypes = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.eot': 'application/vnd.ms-fontobject'
+};
+
+function inlineStylesheet(file) {
+  // Inline file-relative plugin and WordPress media. Existing data URLs are already self-contained.
+  const localUrl = /url\(\s*(['"]?)([.\w/-]+\.[\w]+)(?:[?#][^\s)'"]*)?\1\s*\)/gi;
+  const css = read(file).replace(localUrl, (url, quote, relative) => {
+    const mime = assetTypes[path.extname(relative).toLowerCase()];
+    if (!mime || relative.startsWith('/')) return url;
+    const data = fs.readFileSync(path.resolve(path.dirname(file), relative));
+    return 'url("data:' + mime + ';base64,' + data.toString('base64') + '")';
+  });
+  return '<style>' + css + '</style>';
+}
+
+const adminScheme = path.join(wp, 'wp-includes/css/dist/base-styles/admin-schemes.min.css');
+const styles = [
+  ...(fs.existsSync(adminScheme) ? [adminScheme] : []),
+  path.join(wp, 'wp-includes/css/dashicons.min.css'),
+  path.join(wp, 'wp-includes/css/buttons.min.css'),
+  path.join(wp, 'wp-admin/css/common.min.css'),
+  path.join(wp, 'wp-admin/css/forms.min.css'),
+  path.join(assets, 'app.css')
+]
+  .map(inlineStylesheet)
+  .join('');
+const wizardStyle = inlineStylesheet(path.join(wizardAssets, 'wizard.css'));
+const version = read(path.resolve(assets, '../redux-pods-importer.php')).match(/^\s*\* Version:\s*(\S+)\s*$/m)[1];
 
 function html(section, root, bridge) {
   const dist = path.join(wp, 'wp-includes/js/dist');
-  const styles = [
-    path.join(wp, 'wp-includes/css/dashicons.min.css'),
-    path.join(wp, 'wp-includes/css/buttons.min.css'),
-    path.join(wp, 'wp-admin/css/common.min.css'),
-    path.join(wp, 'wp-admin/css/forms.min.css'),
-    path.join(assets, 'app.css'),
-    path.join(wizardAssets, 'wizard.css')
-  ]
-    .map(css)
-    .join('');
   const sources = ['vendor/react.min.js', 'vendor/react-dom.min.js', 'escape-html.min.js', 'element.min.js'].map(
     (file) => script(read(path.join(dist, file)))
   );
   const logo = fs.readFileSync(path.join(assets, 'icon-128.png')).toString('base64');
-  const version = read(path.resolve(assets, '../redux-pods-importer.php')).match(/^\s*\* Version:\s*(\S+)\s*$/m)[1];
   // Captures include the plugin content area; the test does not fabricate a WordPress admin menu.
   return (
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:\">" +
     styles +
-    '</head><body class="wp-admin wp-core-ui"><div style="padding:0 16px"><div id="rpi-app"></div></div>' +
+    (section === 'import' ? wizardStyle : '') +
+    '</head><body class="wp-admin wp-core-ui admin-color-modern"><div style="padding:0 16px"><div id="rpi-app"></div></div>' +
     sources.join('') +
     script(
       'window.fixtureLogo="data:image/png;base64,' +
@@ -55,7 +89,7 @@ function html(section, root, bridge) {
         JSON.stringify(section) +
         ',true);'
     ) +
-    script(read(path.join(wizardAssets, 'wizard.js'))) +
+    (section === 'import' ? script(read(path.join(wizardAssets, 'wizard.js'))) : '') +
     script(read(path.join(assets, 'app.js'))) +
     (bridge ? script(bridge) : '') +
     '</body></html>'
@@ -88,21 +122,28 @@ async function dom() {
   }
 }
 
-function setupScreenshots() {
+function setupScreenshots(engine) {
   if (!shots) return;
   fs.mkdirSync(shots, { recursive: true });
   fs.writeFileSync(
     path.join(shots, 'README.txt'),
-    'Browser captures of the shipped plugin UI using installed WordPress runtime assets and synthetic REST responses. These are test fixtures. No live client data or live import is depicted.\n'
+    'Redux Pods Importer ' +
+      version +
+      ' · ' +
+      engine +
+      '\n' +
+      'Plugin content area at 1280, 820 and 375 pixels. The surrounding WordPress admin menu is outside these captures.\n' +
+      'The browser ran the shipped interface with installed WordPress runtime assets and synthetic REST responses. ' +
+      'The mapping fixture contains 133 custom fields. Validation, progress, results and recovery use generated records.\n'
   );
 }
 
 async function browser() {
+  setupScreenshots('Chromium');
   const { chromium } = require('@playwright/test');
   const browser = await chromium.launch({ channel: process.env.RPI_BROWSER_CHANNEL });
   try {
-    for (const [i, root] of roots.entries()) {
-      const width = i ? 375 : 1280;
+    for (const { width, root } of screens) {
       for (const section of sections) {
         const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
         await page.route('**/*', (route) =>
@@ -128,6 +169,7 @@ async function browser() {
 }
 
 function webkit() {
+  setupScreenshots('Apple WebKit');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rpi-webkit-'));
   try {
     execFileSync('clang', [
@@ -141,8 +183,7 @@ function webkit() {
       path.join(tmp, 'render')
     ]);
     const pages = [];
-    for (const [i, root] of roots.entries()) {
-      const width = i ? 375 : 1280;
+    for (const { width, root } of screens) {
       for (const section of sections) {
         const name = width + '-' + section;
         const bridge = `window.qaError='';
@@ -161,7 +202,6 @@ function webkit() {
   }
 }
 
-setupScreenshots();
 Promise.resolve()
   .then(() =>
     process.argv.includes('--browser') ? browser() : process.argv.includes('--webkit') ? webkit() : dom()

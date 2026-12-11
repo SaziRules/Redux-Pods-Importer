@@ -16,11 +16,13 @@ node tests/ui/run.cjs
 
 ## Fixture screenshots and layout
 
-The Chromium suite captures the real plugin UI against generated, synthetic responses. It opens no existing browser profile.
+Browser runs use 1280px, 820px and 375px viewports. The fixture embeds each stylesheet’s local images and fonts so dashboard artwork, Geist and WordPress icons can render with network access disabled. Captures show the plugin content area with generated REST responses.
+
+Set `RPI_TEST_SECTION=import` or another screen key to repeat an individual screen.
 
 ```sh
 "$test_deps/node_modules/.bin/playwright" install chromium
-RPI_SCREENSHOTS="$PWD/dist/screenshots" node tests/ui/run.cjs --browser
+RPI_SCREENSHOTS="$PWD/dist/studio-screenshots" node tests/ui/run.cjs --browser
 ```
 
 Set `RPI_BROWSER_CHANNEL=chrome` to use installed Google Chrome. On macOS with the command line developer tools installed, `node tests/ui/run.cjs --webkit` runs the same fixture in a native Apple WebKit web view. `RPI_SCREENSHOTS` is optional for either browser. Capture filenames start with `fixture-` and include their viewport width.

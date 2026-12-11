@@ -1,0 +1,32 @@
+# Import history and recovery
+
+Each administrator has a private history on each site. WordPress stores the journal in non-autoloaded site options. Raw CSV and executable preflight plans expire after one hour. History holds up to 20 started imports per owner until explicitly forgotten. A full history blocks the next import before it writes. Each history entry can include sensitive mapped values. Restrict access to site database backups accordingly.
+
+## When the browser disconnects
+
+Open Import History and select the import. A completed row has its CSV row number, post ID, slug and outcome. Resume a running job from its saved cursor while its source and plan are available. Submitting an older cursor returns the latest saved progress. A future cursor is rejected. A replacement preflight on the same source revokes its earlier plan, and clearing a session stops remaining work while preserving history.
+
+The importer records each row's intent and before image before invoking any content writer. An interrupted journal identifies the row and operation whose outcome is uncertain. Inspect the saved snapshot, actual WordPress fields and native Pods values. Re-run preflight on remaining rows only after establishing which values were persisted. An import that fails while creating a draft may leave a draft identifiable by its requested slug or by the post ID in the error message. Retain that record for review.
+
+## Restore one verified update
+
+Complete or stop the import. Select an updated row marked eligible for rollback and confirm the operation. Published, private and scheduled posts require separate live-record approval. Restoration covers mapped core title and excerpt, previously populated non-unique scalar Pods text, paragraph, WYSIWYG, website, email and phone fields, and previously populated supported Yoast fields. Every mapped field must qualify. The importer checks the schema fingerprint, current edit permission, post ID/type/slug/status and all mapped after-values before restoring; it reads the restored values back afterward. If another editor has changed a mapped value, the row requires review.
+
+New drafts, failed rows, relationships, ambiguous empty-or-absent metadata and other unsupported operations require manual recovery. Retrieve the before and intended values from history, compare with the actual record, then use a fresh reviewed import, native editor or staging backup as appropriate. Restore cannot reverse site-specific hook side effects or an external service. Coordinating editors and taking a verified backup remain necessary for staging tests. An interrupted rollback keeps its snapshot for inspection and disables automatic retries.
+
+## REST operations
+
+All endpoints use the existing admin capability, session owner and WordPress REST nonce. History tokens are 40 hexadecimal characters. CSV row numbers are integers, including the header as row 1.
+
+| Operation | Request | Result |
+| --- | --- | --- |
+| POST execute | token, cursor (zero based), confirm=true, allow_live boolean | done, stopped, cursor, total, results, pending |
+| GET history | no parameters | jobs, newest first |
+| GET history | token, optional row | job details and optional scoped snapshot |
+| POST rollback | token, row, confirm=true, allow_live boolean | updated job details |
+| POST discard | source or plan token | discard source/plan and stop active job |
+| POST forget | terminal job token, confirm=true | erase saved journal and snapshots, revoke execution plan |
+
+Mutating journal operations use a site-scoped MySQL/MariaDB advisory lock. If another importer holds it, retry the same cursor after the active request completes. A lost database session releases this lock. An unfinished journal stays interrupted. This design requires a single primary database session, and compatible support for GET_LOCK and RELEASE_LOCK. Database read/write splitting, SQLite, proxies that multiplex connections and persistent application connections need separate qualification. The lock coordinates importer requests only. [MySQL locking functions](https://dev.mysql.com/doc/refman/8.0/en/locking-functions.html)
+
+The local PHP state-machine checks exercise consent, ownership, retries, stale plans, partial writes, read-back and recovery through in-memory adapters. They can be run with `php tests/recovery.php`. WordPress, Pods and cross-process database behavior require the integration suite.

@@ -1,0 +1,182 @@
+<?php
+// Offline state-machine tests. WordPress storage, capabilities, wpdb and the content adapter are doubles.
+if (PHP_SAPI !== 'cli') exit;
+define('ABSPATH', __DIR__);
+define('DB_NAME', 'synthetic');
+define('HOUR_IN_SECONDS', 3600);
+$GLOBALS['uid'] = 7;
+$GLOBALS['writes'] = 0;
+$GLOBALS['options'] = $GLOBALS['transients'] = [];
+$GLOBALS['records'] = [101 => ['post_title' => 'Original', 'post_content' => 'Retained'], 102 => ['post_title' => 'Two']];
+function get_current_user_id() { return $GLOBALS['uid']; }
+function get_option($key, $default = false) { return $GLOBALS['options'][$key] ?? $default; }
+function update_option($key, $value, $autoload) {
+    if ($autoload !== false) throw new LogicException('Journal options must have autoload disabled.');
+    $changed = get_option($key) !== $value;
+    $GLOBALS['options'][$key] = $value;
+    return $changed;
+}
+function delete_option($key) { unset($GLOBALS['options'][$key]); return true; }
+function get_transient($key) { return $GLOBALS['transients'][$key] ?? false; }
+function set_transient($key, $value, $ttl) { $GLOBALS['transients'][$key] = $value; return $ttl === 3600; }
+function delete_transient($key) {
+    if (!empty($GLOBALS['fail_revoke'])) return false;
+    unset($GLOBALS['transients'][$key]);
+    return true;
+}
+function add_action($hook, $callback) {}
+function current_user_can($cap, ...$args) { return get_current_user_id() === 7 || get_current_user_id() === 9; }
+function wp_verify_nonce($nonce, $action) { return $nonce === 'valid' && $action === 'wp_rest'; }
+function get_post_type_object($type) { return (object)['cap' => (object)['edit_posts' => 'edit_posts']]; }
+function get_post($id) { return (object)['post_type' => 'specimen', 'post_name' => 'item-' . $id, 'post_status' => 'publish']; }
+function is_wp_error($value) { return false; }
+function wp_slash($data) { return $data; }
+function wp_update_post($fields, $errors) {
+    $id = $fields['ID'];
+    unset($fields['ID']);
+    $GLOBALS['records'][$id] = $fields + $GLOBALS['records'][$id];
+    return $id;
+}
+
+class JournalTestDB {
+    public $prefix = 'lab_';
+    public $busy = false;
+    function prepare($query, $value) { return $query; }
+    function get_var($query) {
+        if (str_contains($query, 'GET_LOCK')) {
+            if ($this->busy) return '0';
+            $this->busy = true;
+        } else {
+            $this->busy = false;
+        }
+        return '1';
+    }
+}
+$GLOBALS['wpdb'] = new JournalTestDB();
+
+class JournalRequest {
+    private $params;
+    function __construct(array $params) { $this->params = $params; }
+    function get_param($key) { return $this->params[$key] ?? null; }
+    function get_header($key) { return $this->params[$key] ?? null; }
+    function get_json_params() { return $this->params; }
+}
+
+class RPI_Engine {
+    const LIVE_STATUSES = ['publish', 'private', 'future'];
+    const SEO = [];
+    public static function schema($type) { return ['post_title' => ['type' => 'text', 'group' => 'Core']]; }
+    public static function values($type, $id, $item) { return array_intersect_key($GLOBALS['records'][$id], $item['core']); }
+    public static function plan($type, $csv, $mapping, $options) {
+        $plan = [];
+        foreach ($csv['rows'] as $index => $record) {
+            $id = $record['id'];
+            $plan[] = [
+                'row' => $index + 2, 'slug' => 'item-' . $id, 'id' => $id, 'action' => 'update', 'status' => 'publish',
+                'core' => ['post_title' => $record['title']], 'data' => [], 'seo' => [], 'errors' => [], 'warnings' => [],
+                'changes' => ['post_title' => ['before' => $GLOBALS['records'][$id]['post_title'], 'after' => $record['title']]],
+                'schema_hash' => hash('sha256', serialize(self::schema($type))),
+            ];
+        }
+        return $plan;
+    }
+    public static function write($type, $item, $allow_live) {
+        if (!$allow_live) throw new LogicException('Missing live approval');
+        $GLOBALS['writes']++;
+        $GLOBALS['records'][$item['id']] = $item['core'] + $GLOBALS['records'][$item['id']];
+        if (!empty($GLOBALS['fail_write'])) throw new RuntimeException('Synthetic interruption after field save');
+        return $item['id'];
+    }
+}
+require __DIR__ . '/../includes/rest.php';
+
+function expect_state($ok, $label) {
+    if (!$ok) throw new LogicException('FAIL ' . $label);
+    echo "PASS $label\n";
+}
+function expect_refusal(callable $callback, $code, $label) {
+    try { $callback(); } catch (RuntimeException $e) { expect_state($e->getCode() === $code, $label); return; }
+    throw new LogicException('Missing refusal: ' . $label);
+}
+function api_call($operation, $params = []) { return RPI_REST::$operation(new JournalRequest($params)); }
+function source_token() {
+    $token = bin2hex(random_bytes(20));
+    $csv = ['headers' => ['id', 'title'], 'rows' => [['id' => 101, 'title' => 'Imported'], ['id' => 102, 'title' => 'Second']]];
+    set_transient(RPI_Journal::key($token), ['kind' => 'csv', 'csv' => $csv], HOUR_IN_SECONDS);
+    return $token;
+}
+function start_plan($source) {
+    return api_call('preflight', ['source' => $source, 'pod' => 'specimen', 'mapping' => ['post_title' => 'title']]);
+}
+function step($token, $cursor, $live = true) {
+    return api_call('execute', ['token' => $token, 'cursor' => $cursor, 'confirm' => true, 'allow_live' => $live]);
+}
+
+expect_state(!api_call('authorize') && api_call('authorize', ['X-WP-Nonce' => 'valid']), 'Admin routes require a valid nonce');
+$GLOBALS['uid'] = 8;
+expect_state(!api_call('authorize', ['X-WP-Nonce' => 'valid']), 'Admin capability required');
+$GLOBALS['uid'] = 7;
+$source = source_token();
+$plan = start_plan($source);
+expect_state($GLOBALS['writes'] === 0 && $plan['live'] === 2 && isset($plan['rows'][0]['changes']), 'Preflight returns mapped changes and live count without content writes');
+$token = start_plan($source)['token'];
+expect_refusal(fn() => step($plan['token'], 0), 410, 'Replaced plan loses execution authority');
+expect_refusal(fn() => step($token, 0, false), 403, 'Literal live approval required');
+expect_refusal(fn() => step($token, 1), 409, 'Future cursor rejected');
+$GLOBALS['wpdb']->busy = true;
+expect_refusal(fn() => step($token, 0), 409, 'Contended lock leaves journal untouched');
+$GLOBALS['wpdb']->busy = false;
+$first = step($token, 0);
+expect_state($first['cursor'] === 1 && $first['results'][0]['can_rollback'], 'Row checkpoint advances and marks reversible update');
+expect_state(step($token, 0) === $first && $GLOBALS['writes'] === 1, 'Lost response retry returns progress without writing another row');
+$last = step($token, 1);
+expect_state($last['done'] && count($last['results']) === 2 && $GLOBALS['writes'] === 2, 'Final row completes import');
+expect_state(step($token, 1) === $last && $GLOBALS['writes'] === 2, 'Finished job replay is idempotent');
+api_call('discard', ['token' => $source]);
+expect_state(api_call('history')['jobs'][0]['status'] === 'completed', 'Discarding raw source preserves persistent history');
+$snap = api_call('history', ['token' => $token, 'row' => '2'])['snapshot'];
+expect_state($snap['before'] === ['post_title' => 'Original'] && $snap['after'] === ['post_title' => 'Imported'], 'Snapshot contains only mapped values before and after');
+$GLOBALS['uid'] = 9;
+expect_state(api_call('history')['jobs'] === [], 'Owner history isolated');
+expect_refusal(fn() => api_call('history', ['token' => $token]), 404, 'Second administrator cannot read another journal');
+$GLOBALS['uid'] = 7;
+$rollback = ['token' => $token, 'row' => 2, 'confirm' => true];
+expect_refusal(fn() => api_call('rollback', $rollback), 403, 'Live rollback needs separate approval');
+$rollback['allow_live'] = true;
+$GLOBALS['records'][101]['post_title'] = 'Later edit';
+expect_refusal(fn() => api_call('rollback', $rollback), 409, 'Subsequent mapped edit blocks restoration');
+$GLOBALS['records'][101]['post_title'] = 'Imported';
+$restored = api_call('rollback', $rollback);
+expect_state($restored['results'][0]['rolled_back'] && $GLOBALS['records'][101] === ['post_title' => 'Original', 'post_content' => 'Retained'], 'Rollback restores title, reads it back, and preserves unmapped content');
+expect_state(api_call('rollback', $rollback) === $restored, 'Rollback retry is idempotent');
+api_call('forget', ['token' => $token, 'confirm' => true]);
+expect_refusal(fn() => step($token, 0), 410, 'Forgotten job cannot replay');
+expect_refusal(fn() => RPI_Journal::snapshot($token, 2), 404, 'Forgetting history removes snapshots');
+$source = source_token();
+$token = start_plan($source)['token'];
+$GLOBALS['fail_write'] = true;
+$error = step($token, 0);
+expect_state($error['stopped'] && $error['results'][0]['status'] === 'error' && !$error['results'][0]['can_rollback'], 'Partial write stops job without claiming rollback is safe');
+$snap = api_call('history', ['token' => $token, 'row' => 2])['snapshot'];
+expect_state($snap['before']['post_title'] === 'Original' && $snap['after'] === null, 'Before image remains for manual partial-row recovery');
+expect_state(step($token, 1) === $error && $GLOBALS['writes'] === 3, 'Stopped import will not process next row');
+unset($GLOBALS['fail_write']);
+$token = start_plan($source)['token'];
+step($token, 0);
+// Simulate a process ending after the durable row intent but before the outcome.
+$job = RPI_Journal::find($token);
+$job['status'] = 'interrupted';
+$job['pending'] = ['row' => 3, 'id' => 102, 'slug' => 'item-102', 'operation' => 'import'];
+RPI_Journal::save($job);
+$interrupted = step($token, 1);
+expect_state($interrupted['stopped'] && $interrupted['pending']['row'] === 3 && $GLOBALS['writes'] === 4, 'Uncertain row intent is visible and never replayed automatically');
+
+$GLOBALS['fail_revoke'] = true;
+expect_refusal(fn() => api_call('forget', ['token' => $token, 'confirm' => true]), 503, 'Incomplete plan revocation keeps recovery journal');
+expect_state(RPI_Journal::find($token)['pending']['row'] === 3, 'Journal remains accessible after revocation failure');
+unset($GLOBALS['fail_revoke']);
+$orphan = bin2hex(random_bytes(20));
+$GLOBALS['options']['rpi_jobs_7'][] = $orphan;
+$new_token = start_plan(source_token())['token'];
+step($new_token, 0);
+expect_state(!in_array($orphan, get_option('rpi_jobs_7'), true), 'Abandoned index reservations release history capacity');

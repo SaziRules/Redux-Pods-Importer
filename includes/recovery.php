@@ -1,0 +1,89 @@
+<?php
+if (!defined('ABSPATH')) exit;
+
+/** Restores the logical values of mapped fields on existing records, under the importer lock. */
+final class RPI_Recovery {
+    public static function capture(string $type, array $item): array {
+        $fields = ['core' => $item['core'], 'data' => $item['data'], 'seo' => $item['seo']];
+        if ($item['id'] && !current_user_can('edit_post', $item['id'])) throw new RuntimeException('Edit permission required.', 403);
+        $before = $item['id'] ? RPI_Engine::values($type, $item['id'], $item) : [];
+        foreach ($before as $key => $value) {
+            if ($value !== $item['changes'][$key]['before']) throw new RuntimeException('Record changed before checkpoint. Run preflight again.', 409);
+        }
+        return [
+            'id' => $item['id'], 'record_id' => $item['id'], 'slug' => $item['slug'], 'status' => $item['status'] ?? null,
+            'schema_hash' => $item['schema_hash'] ?? null, 'before' => $before,
+            'intended' => $fields['core'] + $fields['data'] + $fields['seo'], 'after' => null,
+            'fields' => array_map('array_keys', $fields),
+        ];
+    }
+
+    public static function supported(array $snap, array $schema): bool {
+        if (!$snap['id'] || !$snap['intended'] || $snap['after'] === null) return false;
+        foreach ($snap['fields'] as $group => $keys) {
+            foreach ($keys as $key) {
+                $field = $schema[$key] ?? null;
+                if (!$field || ($field['supported'] ?? true) === false || !array_key_exists($key, $snap['before'])) return false;
+                if ($group === 'core') {
+                    if (!in_array($key, ['post_title', 'post_excerpt'], true)) return false;
+                } else {
+                    // Empty and previously absent metadata cannot be distinguished by the value API.
+                    if (!is_string($snap['before'][$key]) || $snap['before'][$key] === '') return false;
+                    if ($group === 'data' && (!empty($field['unique']) ||
+                        !in_array($field['type'], ['text', 'paragraph', 'wysiwyg', 'website', 'email', 'phone'], true))) return false;
+                    if ($group === 'seo' && !isset(RPI_Engine::SEO[$key])) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static function identity(string $type, array $snap): void {
+        $post = get_post($snap['id']);
+        if (!$post || $post->post_type !== $type || $post->post_name !== $snap['slug'] || $post->post_status !== $snap['status']) {
+            throw new RuntimeException('Post identity or status has changed. Review the snapshot manually.', 409);
+        }
+    }
+
+    /** All validation happens before the recovery write-intent checkpoint. */
+    public static function prepare(string $type, array $snap, bool $allow_live): array {
+        $schema = RPI_Engine::schema($type);
+        if (hash('sha256', serialize($schema)) !== $snap['schema_hash'] || !self::supported($snap, $schema)) {
+            throw new RuntimeException('Schema changed or the row needs manual recovery.', 409);
+        }
+        self::identity($type, $snap);
+        if (!current_user_can('edit_post', $snap['id'])) throw new RuntimeException('Edit permission required.', 403);
+        if (in_array($snap['status'], RPI_Engine::LIVE_STATUSES, true) && !$allow_live) {
+            throw new RuntimeException('Confirm rollback of this live record.', 403);
+        }
+        $restore = [];
+        foreach ($snap['fields'] as $group => $keys) {
+            $restore[$group] = array_intersect_key($snap['before'], array_flip($keys));
+        }
+        if (RPI_Engine::values($type, $snap['id'], $restore) !== $snap['after']) {
+            throw new RuntimeException('Mapped values changed since import. Review the snapshot manually.', 409);
+        }
+        return $restore;
+    }
+
+    public static function restore(string $type, array $snap, array $restore): void {
+        $id = $snap['id'];
+        if ($restore['data']) {
+            $saved = pods($type, $id)->save($restore['data']);
+            if (is_wp_error($saved) || !is_numeric($saved) || (int)$saved !== $id) {
+                throw new RuntimeException('Pods could not restore all mapped fields.');
+            }
+        }
+        if ($restore['core']) {
+            $saved = wp_update_post(wp_slash(['ID' => $id] + $restore['core']), true);
+            if (is_wp_error($saved) || (int)$saved !== $id) throw new RuntimeException('WordPress could not restore the core fields.');
+        }
+        foreach ($restore['seo'] as $key => $value) {
+            update_post_meta($id, RPI_Engine::SEO[$key][1], wp_slash($value));
+        }
+        self::identity($type, $snap);
+        if (RPI_Engine::values($type, $id, $restore) !== $snap['before']) {
+            throw new RuntimeException('Restored values differ from the saved snapshot.');
+        }
+    }
+}

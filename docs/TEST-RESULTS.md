@@ -1,5 +1,16 @@
 # Test results
 
+## 0.3.0-alpha.3 · 11 December 2026
+
+| Check | Result |
+| --- | --- |
+| Upload and mapping | 12 DOM cases covered both REST URL formats across six sections. The import scenarios exercised a downloadable example, the Easy and Advanced delimiter controls, a ten-Pod destination chooser and a schema with 133 custom fields. Visual and compact mapping shared assignments. |
+| Browser | 18 native Apple WebKit cases covered 1280, 820 and 375 CSS pixels. Tested file preview, drag and keyboard assignment, navigation and focus, published-record approval, interrupted execution, retry, per-row receipts and report downloads. 51 screenshots use synthetic records and responses. |
+| PHP | PHP 8.2.29 passed 18 parser/mapping, 30 engine and 49 validation/recovery checks. The installed WordPress menu code passed 36 registration and preference assertions. The offline fixture validated 28 groups, 133 fields, 96 records and 160 parent references. |
+| Distribution | 25 PHP files and seven JavaScript files passed syntax checks. Two independent builds produced identical 20-file plugin ZIPs. SHA-256 `81dd6dac6b5d43232c0e254b88490c2589d5051783b26be5e951d539531fd111`. |
+
+The browser used the Redux Labs installation’s WordPress assets with fixture REST responses. The separate Chrome run stopped at browser launch (SIGABRT). The local HTTP endpoint could not be reached from this session. Authenticated activation, writes and relationship read-back through the native Pods API still require a local integration run. [Reproduce the browser checks](../tests/ui/README.md)
+
 ## 0.3.0-alpha.2 · 11 December 2026
 
 | Check | Result |

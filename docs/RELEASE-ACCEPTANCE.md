@@ -1,5 +1,9 @@
 # Release acceptance
 
+## 0.3.0-alpha.3 development candidate
+
+The 20-file WordPress ZIP contains the Import / Update landing page, local CSV sample, destination chooser, visual and compact mappers, and row-level results. Browser tests exercised the six sections at three widths, including mapping a large schema by keyboard. Production qualification still requires a fresh activation, an authenticated local import with native Pods read-back and the staging acceptance run. [Test results and archive checksum](TEST-RESULTS.md)
+
 ## 0.3.0-alpha.2 development candidate
 
 The updated workspace ships in a reproducible 21-file WordPress ZIP. All six screens passed Apple WebKit interaction tests at desktop, tablet and mobile widths. The screens were exercised with synthetic REST responses and installed WordPress runtime assets. The importer engine, REST handlers, journal and recovery source match the preceding candidate. Qualification still requires authenticated checks, activation and native Pods read-back on an authorized site. [Current test results](TEST-RESULTS.md)

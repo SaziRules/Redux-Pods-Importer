@@ -17,7 +17,9 @@ Read PRD.md, README.md, docs/ARCHITECTURE.md and docs/ACCEPTANCE.md before chang
 
 ## Frontend agent
 
-Keep the native WordPress menu and use the Redux workspace design for the plugin screens. Use a warm paper canvas, locally served Geist, fine rules and compact tables. Reserve the folded-metal artwork and italic display type for the dashboard import action. Preserve the full-color emblem in the header and the supplied white sidebar icon. Scope styles to the plugin. Use plain-language field help, visible focus, accessible progress and text alongside status colors. Easy and Advanced mode must share the same integrity and authorization checks.
+Use WP Ultimate CSV Importer as the primary workflow reference. The Redux navigation rail places Import / Update above existing tools and includes a way back to WordPress. Keep the full-color Redux emblem in the workspace, the supplied white icon in WordPress, local Geist typography and cobalt actions. Retain stable native screen URLs. Scope focused navigation to mounted importer screens.
+
+Keep source upload local. Offer visual source-to-field assignment and the compact table as two views of the same configuration. Support pointer, keyboard and touch. Preserve the read-only review, separate confirmation, live-record consent and actual server receipts in both views.
 
 Prioritize mapping workflows with more than 100 custom fields. Exercise synthetic data in development, then verify the six steps and screenshots on an authorized local site. Keep fixture results out of the runtime. Read docs/UI-REDESIGN.md for design decisions.
 

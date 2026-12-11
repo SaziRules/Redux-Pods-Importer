@@ -1,10 +1,18 @@
 # Administration redesign
 
-## Findings
+## Import / Update workspace · 0.3.0-alpha.3
+
+The supplied Desktop reference shows WP Ultimate CSV Importer’s left navigation rail, Import / Update action, centered mode control, sample download and local upload panel. The installed version 9.3.4 also includes screenshots of the destination chooser, visual and dropdown mappers, and import results. Its two mapping methods and its create/update choice are documented by the publisher. [Official import walkthrough](https://www.smackcoders.com/documentation/wp-ultimate-csv-importer-pro/how-to-import-csv) · [WordPress.org screenshots](https://wordpress.org/plugins/wp-ultimate-csv-importer/#screenshots)
+
+Redux uses those interaction patterns with the existing Pods schema and import engine. The upload page offers a local device source, a working sample download and file requirements. Configuration uses the actual destinations returned for the signed-in user. The visual mapper places destination groups beside CSV headers and sample values. Every mapping can also be assigned by selecting a source and activating a destination, or by switching to the compact table. Progress, row activity and filtered results reflect the execution journal.
+
+The desktop rail includes the full-color Redux emblem and a return to WordPress. The white menu icon and all previous page URLs are retained. On narrow screens a keyboard-operable workspace menu exposes the same destinations.
+
+## Historical findings
 
 The original 0.1 alpha used one WordPress menu page, a second application sidebar, a dark control surface and four steps. Its first Pods response preselects a destination. Upload and configuration share a screen. Mapping omits source samples beside each select and hides actual Pods group names. The 0.2 candidate added diffs and history, but still made users navigate in a second shell and generated a stored plan when reviewing data.
 
-## Design decisions
+## Prior design decisions · 0.3.0-alpha.1
 
 - Use the WordPress menu for stable, directly addressable screens. The dashboard's module links open working tools. The page title identifies the active section.
 - Present Easy/Advanced as a saved user preference. Keep consent and error handling equally explicit in both modes. Make technical defaults available in grouped settings.
@@ -22,6 +30,6 @@ The workspace uses a local Geist variable font, a system serif for the dashboard
 
 The import screens use a numbered step rail. After upload, the source and destination identify the work in progress. The mapping table shows group totals, mapping coverage and sticky field names while it scrolls. Status descriptions remain legible without color. In Pods Explorer, the selected destination’s name and storage sit beside its searchable field definitions.
 
-## Browser evidence
+## Browser evidence · 0.3.0-alpha.2
 
 The macOS WebKit runner exercised all six screens at 1280px, 820px and 375px with the WordPress runtime from Redux Labs. It captured 42 images of the plugin content area. The fixture includes 133 custom fields on one Pod, two data rows and an interrupted batch. The captures show the real plugin controls with generated REST responses. They do not include the surrounding signed-in admin sidebar. The separate installed-core test verifies the native submenu registration and its white icon. The authenticated LocalWP runner captures both together when site access is available. [Test commands](../tests/ui/README.md)

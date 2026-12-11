@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-alpha.3 · 2026-12-11
+
+- Make Import / Update the first WordPress menu destination. Add a Redux navigation rail, compact mobile navigation and a return link to WordPress.
+- Reorganize local CSV upload around a file preview, delimiter-aware sample download and contextual requirements. Show record strategies and discovered Pods as selectable cards.
+- Add visual mapping with searchable CSV headers, per-row samples, drag-and-drop and keyboard/touch assignment. Compact table mode shares the same selections.
+- Display separate created, updated, skipped and error counts from execution receipts. Recent row activity and filterable results complement the complete downloadable report.
+
 ## 0.3.0-alpha.2 · 2026-12-11
 
 - Recompose the dashboard around the import action, live schema counts and recent jobs. Bundle original folded-metal artwork and a licensed local Geist font.

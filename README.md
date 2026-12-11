@@ -1,14 +1,14 @@
 # Redux Pods Importer
 
-**0.3.0-alpha.2 · Redux workspace.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
+**0.3.0-alpha.3 · Import / Update workspace.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
 
 ## Install and try a file
 
 1. Activate Pods on your local WordPress site. Yoast SEO is optional. The initial Pods target is 3.3.9.2.
-2. For a fresh installation, upload `dist/redux-pods-importer-0.3.0-alpha.2.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the studio artwork, the Geist variable font and its license.
-3. Open **Redux Pods Importer → Dashboard**. The summary counts available Pods, supported custom fields and your saved imports. **Pods Explorer** shows field definitions and relationship targets. **Settings** saves Easy/Advanced mode and import defaults for your account on this site.
-4. Open **Import**. Upload a UTF-8 CSV, inspect the preview, then select a Pod, strategy and matching field. New posts are drafts. Existing records keep their IDs, slugs and publication status. Review the blank-cell setting before proceeding.
-5. Use **Field mapping** to search, filter and page through grouped destinations. The filename, selected Pod and mapping coverage stay available during review. Review the sample and reason for each suggested source. Exclude any destination you want to preserve. **Validation** lists proposed field changes, warnings and blocked rows. Return to mapping to correct a problem and run validation again.
+2. For a fresh installation, upload `dist/redux-pods-importer-0.3.0-alpha.3.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the Redux emblems, the Geist variable font and its license.
+3. Open **Redux Pods Importer → Import / Update**. Drop a local UTF-8 CSV or download the two-row **Sample CSV**. Easy mode groups delimiter settings under **CSV options**. Advanced mode shows the selector inline. Preview the parsed rows before choosing a destination.
+4. Choose **Create new only**, **Update existing only** or **Update or create**, then select the destination Pod. Confirm the matching field and blank-cell behavior. New posts are drafts. Existing records retain their IDs, slugs and publication statuses.
+5. In **Visual mapping**, drag a source column onto a destination, or select a column then activate the assignment control for the field. Search the source palette, change sample records or use **Compact table** to edit the same mappings with dropdowns. Run **Validation** to inspect row-level warnings and field differences.
 6. Confirm the reviewed plan in **Import**. Published, private and scheduled updates require a second approval. If a reviewed input has changed, validate again. Progress advances as WordPress acknowledges each row. **Results** offers record links and a downloadable report. **Import History** retains results and recovery controls. [Recovery and retention](docs/RECOVERY.md)
 
 ## Data contract

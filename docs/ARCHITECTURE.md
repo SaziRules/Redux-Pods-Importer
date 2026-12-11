@@ -1,6 +1,8 @@
 # Architecture
 
-The plugin registers six capability-gated WordPress admin pages in `includes/admin.php`. WordPress owns screen URLs, submenu selection and history navigation. Each registered screen loads the shared React entry point. Only Import loads `assets/wizard.js` and its styles. CSS is scoped to the importer root. The package uses WordPress React, native Dashicons for wizard disclosure, a locally bundled Geist font, the supplied Redux emblems and a single 1600px JPEG dashboard study. The CSS loads the artwork only for the dashboard feature.
+The plugin registers six capability-gated WordPress admin pages in `includes/admin.php`. The first native submenu opens Import / Update. The existing dashboard and import URLs remain directly addressable. Every screen loads the shared Redux navigation rail. When React mounts inside the WordPress admin content, the rail replaces the desktop admin menu on that screen and links back to WordPress. Mobile uses an expandable workspace menu. Only Import loads the wizard entry point and its stylesheet. All brand assets and fonts are local.
+
+Configuration selects a real strategy and discovered destination. The visual palette and compact table edit the same destination-to-header mapping. Assignments made with a pointer, keyboard or touch follow the same state update and review invalidation path. The sample CSV is generated in the browser using the active delimiter. Import totals and recent activity derive from returned execution receipts.
 
 The dashboard counts supported custom fields from the permitted schemas and saved imports from the owner's journal. Preferences are site-specific WordPress user options. Changing the interface mode affects configuration visibility. Consent, validation and write boundaries apply in both modes.
 

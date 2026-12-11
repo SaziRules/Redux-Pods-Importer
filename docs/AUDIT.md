@@ -35,6 +35,8 @@ Inspected the alpha.4 runtime, routes, journal, wizard, CI harness and the insta
 | A decimal that passes syntax checks can be rounded or reinterpreted by native Pods formatting. | Verified against the installed Pods 3.3.9.2 codecs; preflight rejects lossy inputs. Rechecking format and precision protects approval from a locale/schema change. |
 | An operator could lose extensive manual assignments on a repeated job. | The mapper now downloads and checks reusable typed assignments, including exclusions. It does not export input records or carry approval. |
 | Upload was coupled to CSV filenames. | TSV, delimited TXT and a bounded single-table ZIP use the same parser, source token, mapping, review and report. Archive extraction to disk is unnecessary. |
-| The first clone probe treated an empty destination as a failed match. | Valid empty destinations now report zero. The clone is at the parent-first import stage. Relationship verification needs created child fixtures. |
+| The first clone probe treated an empty destination as a failed match. | Valid empty destinations now report zero. The clone is at the parent-first import stage. A subsequent transactional test created the child fixtures and verified all 160 links. |
+
+An authenticated Chrome run also reached the installed Free importer's upload screen and confirmed the visible local/remote source choices and premium labels. The Redux wizard accepted genuine PHP multipart upload and reviewed a synthetic row against the clone.
 
 The operator ran the read-only probe inside the actual Redux Labs Site Shell. WordPress 7.2 and Pods 3.3.9.2 exposed 47, 41 and 45 supported fields. All six existing services matched by ID. The two child types contained zero records in the editable statuses queried. Those observations establish the starting state, independently of the 96-row synthetic fixture. See [test results](TEST-RESULTS.md).

@@ -7,7 +7,7 @@
 - Reject decimal and currency values that the installed Pods encoder would round or reinterpret. Include precision and effective format in the reviewed schema.
 - Import local tab-separated files, delimited text and bounded, single-table ZIP archives through the existing six-step wizard.
 - Download and reload typed mapping templates. Templates preserve exclusions and manual overrides, validate the current destination and headers, and contain no source rows or approval.
-- Add the platform feature matrix, prioritized native acceptance gates and a read-only Site Shell probe.
+- Add the platform feature matrix, read-only clone inspection and transaction-scoped native Site Shell tests. Verify 6 synthetic updates, 90 creations, 4,292 field values and 160 parent links on Redux Labs.
 
 ## 0.3.0-alpha.4 · 2026-12-11
 

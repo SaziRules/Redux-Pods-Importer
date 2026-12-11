@@ -2,9 +2,9 @@
 
 ## 0.4.0-alpha.1 development candidate
 
-The local clone confirmed discovery of all 133 configured fields and 28 groups, native scalar reads for six existing records and six unblocked identity matches. Local source handling, native numeric codecs, mandatory review and mapping templates passed their regression suites. Use the ZIP for development evaluation. [Evidence and archive checksum](TEST-RESULTS.md)
+The local clone confirmed discovery of all 133 configured fields and 28 groups, native scalar reads for six existing records and six unblocked identity matches. The live Chrome wizard uploaded a TSV, reviewed one skipped row and confirmed rejection of an invalid REST nonce. Local source handling, native numeric codecs, mandatory review and mapping templates passed their regression suites. Use the ZIP for development evaluation. [Evidence and archive checksum](TEST-RESULTS.md)
 
-Still open: fresh ZIP activation, a real signed write and conflict-checked restore on disposable records, persisted parent/child relationships, verified protected values after writes and a backed-up staging acceptance run. The actual clone contains the six existing services; its service-area and localized-service destinations currently have zero editable records. The platform roadmap records the remaining functional scope. [Platform register](FEATURE-PARITY.md)
+Still open: fresh ZIP activation, committed fresh-process read-back, cross-process interruption/recovery and a backed-up staging acceptance run. The dependency-ordered native fixture passed on the actual clone with 6 updates, 90 creates, 4,292 native values and 160 parent links, followed by transaction cleanup. In the local transactional check, one synthetic existing draft passed a signed native update, replay, restoration and protected-value verification. The actual clone contains the six existing services; its service-area and localized-service destinations currently have zero editable records. The platform roadmap records the remaining functional scope. [Platform register](FEATURE-PARITY.md)
 
 ## 0.3.0-alpha.4 development candidate
 

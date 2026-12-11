@@ -367,7 +367,305 @@
     };
   }
 
+  // Keep the view choice while this source is open, including trips back from validation.
+  const mappingViews = new WeakMap();
+  const csvColumnTransfer = 'application/x-redux-pods-column';
+
+  function MappingStatus({ state }) {
+    const type = state.error ? 'error' : state.ambiguous ? 'ambiguous' : state.value ? 'mapped' : 'unmapped';
+    return h(
+      Fragment,
+      null,
+      h('strong', { className: 'rw-state', 'data-state': type }, state.status),
+      state.reason && h('small', { className: 'rw-mapping-reason' }, state.reason)
+    );
+  }
+
+  function MappingGroup({ name, size, open, toggle }) {
+    return h(
+      'button',
+      { type: 'button', 'aria-expanded': open, onClick: toggle },
+      h('span', { className: 'dashicons dashicons-arrow-' + (open ? 'down' : 'right') + '-alt2', 'aria-hidden': true }),
+      name,
+      h('small', { className: 'rw-group-count' }, size + (size === 1 ? ' field' : ' fields'))
+    );
+  }
+
+  function SampleRecord({ source, sample, setSample }) {
+    if (source.sample.length < 2) return null;
+    return h(
+      Field,
+      { name: 'Sample record' },
+      h(Select, {
+        name: 'Sample record',
+        value: String(sample),
+        onChange: (value) => setSample(Number(value)),
+        options: source.sample.map((_, i) => [String(i), 'CSV row ' + (i + 2)])
+      })
+    );
+  }
+
+  function VisualMappings({ source, sample, setSample, groups, groupSizes, closed, toggle, mapping, setField, busy }) {
+    const [sourceSearch, setSourceSearch] = useState('');
+    const [selected, setSelected] = useState('');
+    const [hovered, setHovered] = useState('');
+    const [feedback, setFeedback] = useState('');
+    const drag = useRef('');
+    const searchInput = useRef(null);
+    const destinationHeading = useRef(null);
+    const usage = new Map();
+    for (const header of Object.values(mapping)) if (header) usage.set(header, (usage.get(header) || 0) + 1);
+    const needle = sourceSearch.trim().toLowerCase();
+    const headers = source.headers
+      .map((name, index) => ({ name, index }))
+      .filter((header) => header.name.toLowerCase().includes(needle));
+    const row = source.sample[sample] || {};
+
+    function clearSelection() {
+      setSelected('');
+      setFeedback('Source selection cleared.');
+      searchInput.current?.focus();
+    }
+
+    function selectHeader(header) {
+      if (selected === header) {
+        clearSelection();
+        return;
+      }
+      setSelected(header);
+      setFeedback(header + ' selected. Choose a destination field.');
+      destinationHeading.current?.focus();
+    }
+
+    function assign(field, header, returnToSource = false) {
+      if (busy || field.supported === false || !source.headers.includes(header)) return;
+      setField(field.key, header);
+      setSelected('');
+      setFeedback(header + ' mapped to ' + field.label + '.');
+      if (returnToSource) searchInput.current?.focus();
+    }
+
+    function drop(event, field) {
+      event.preventDefault();
+      const value = event.dataTransfer.getData(csvColumnTransfer);
+      if (drag.current && value === drag.current) assign(field, value);
+      drag.current = '';
+      setHovered('');
+    }
+
+    function destination({ f, state, required }) {
+      const disabled = busy || f.supported === false;
+      const description = 'rw-destination-' + f.key;
+      return h(
+        'li',
+        { key: f.key, className: 'rw-destination' },
+        h(
+          'div',
+          { className: 'rw-dest-label' },
+          h('strong', null, f.label),
+          required && h('small', { className: 'rw-dest-required' }, 'Required'),
+          h('code', null, f.key + ' · ' + f.type),
+          f.target && h('small', null, (f.multiple ? 'Multiple' : 'Single') + ' · ' + f.target)
+        ),
+        h(
+          'div',
+          { className: 'rw-bind' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'rw-drop-column',
+              disabled,
+              'data-bound': !!state.value,
+              'data-over': hovered === f.key,
+              'aria-label': 'Assign CSV column to ' + f.key,
+              'aria-describedby': description,
+              onClick: (event) => {
+                if (selected) assign(f, selected, event.detail === 0);
+                else {
+                  setFeedback('Select a CSV column to map to ' + f.label + '.');
+                  searchInput.current?.focus();
+                }
+              },
+              onDragOver: (event) => {
+                event.preventDefault();
+                if (!disabled && drag.current) {
+                  event.dataTransfer.dropEffect = 'copy';
+                  setHovered(f.key);
+                }
+              },
+              onDragLeave: () => setHovered(''),
+              onDrop: (event) => drop(event, f)
+            },
+            h('span', {
+              className: 'dashicons ' + (state.value ? 'dashicons-admin-links' : 'dashicons-plus-alt2'),
+              'aria-hidden': true
+            }),
+            state.value ? h('code', null, state.value) : disabled ? 'Unavailable' : 'Assign column'
+          ),
+          !disabled &&
+            (state.value || state.ambiguous) &&
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'rw-unbind',
+                'aria-label': 'Exclude ' + f.key,
+                title: 'Exclude ' + f.label,
+                onClick: () => {
+                  destinationHeading.current?.focus();
+                  setField(f.key, '');
+                  setFeedback(f.label + ' excluded.');
+                }
+              },
+              h('span', { className: 'dashicons dashicons-no-alt', 'aria-hidden': true })
+            )
+        ),
+        h(
+          'div',
+          { id: description, className: 'rw-binding-status' },
+          state.value && h('span', { className: 'rpi-sr' }, 'Current source ' + state.value + '. '),
+          h(MappingStatus, { state })
+        )
+      );
+    }
+
+    return h(
+      'div',
+      {
+        className: 'rw-visual-map',
+        onKeyDown: (event) => {
+          if (event.key === 'Escape' && selected) {
+            clearSelection();
+          }
+        }
+      },
+      h(
+        'div',
+        { className: 'rw-map-panes' },
+        h(
+          'aside',
+          { className: 'rw-palette', 'aria-label': 'CSV columns' },
+          h(
+            'div',
+            { className: 'rw-side-title' },
+            h('h3', null, 'CSV columns'),
+            h('span', null, usage.size + ' of ' + source.headers.length + ' used')
+          ),
+          h(
+            'div',
+            { className: 'rw-palette-tools' },
+            h(
+              Field,
+              { name: 'Search CSV columns' },
+              h('input', {
+                type: 'search',
+                ref: searchInput,
+                value: sourceSearch,
+                'aria-label': 'Search CSV columns',
+                placeholder: 'Find a header',
+                onChange: (event) => setSourceSearch(event.target.value)
+              })
+            ),
+            h(SampleRecord, { source, sample, setSample })
+          ),
+          h(
+            'ul',
+            { className: 'rw-column-list', 'aria-label': 'Source columns' },
+            headers.map(({ name: header, index }) => {
+              const value = display(row[header]);
+              const count = usage.get(header) || 0;
+              return h(
+                'li',
+                { key: header },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    draggable: !busy,
+                    disabled: busy,
+                    'aria-label': 'Select CSV column ' + header,
+                    'aria-pressed': selected === header,
+                    'aria-describedby': 'rw-column-info-' + index,
+                    onClick: () => selectHeader(header),
+                    onDragStart: (event) => {
+                      if (busy) return;
+                      drag.current = header;
+                      event.dataTransfer.setData(csvColumnTransfer, header);
+                      event.dataTransfer.effectAllowed = 'copy';
+                    },
+                    onDragEnd: () => {
+                      drag.current = '';
+                      setHovered('');
+                    }
+                  },
+                  h('span', { className: 'rw-grip dashicons dashicons-move', 'aria-hidden': true }),
+                  h(
+                    'span',
+                    { className: 'rw-column-copy' },
+                    h('code', null, header),
+                    h('span', { className: 'rw-column-sample', title: value }, value)
+                  ),
+                  h('small', { className: 'rw-use-count' }, count ? 'Used ×' + count : 'Unused')
+                ),
+                h('span', { className: 'rpi-sr', id: 'rw-column-info-' + index }, value + '. ' + count + ' assigned fields.')
+              );
+            }),
+            !headers.length && h('li', { className: 'rw-map-empty' }, 'No CSV columns match this search.')
+          ),
+          selected &&
+            h(
+              'div',
+              { className: 'rw-picked' },
+              h('span', null, 'Selected ', h('code', null, selected)),
+              h('button', { type: 'button', onClick: clearSelection }, 'Clear selection')
+            )
+        ),
+        h(
+          'div',
+          { className: 'rw-destinations' },
+          h('div', { className: 'rw-side-title' }, h('h3', { ref: destinationHeading, tabIndex: -1 }, 'Destination fields')),
+          h(
+            'p',
+            { className: 'rw-map-instruction' },
+            selected
+              ? h(Fragment, null, 'Choose a destination for ', h('code', null, selected), '.')
+              : 'Drag a CSV column onto a field, or select a column and then choose its field.'
+          ),
+          h(
+            'div',
+            { className: 'rw-destination-list', 'aria-label': 'Destination field groups', role: 'region', tabIndex: 0 },
+            [...groups.entries()].map(([id, items]) =>
+              h(
+                'div',
+                { key: id, className: 'rw-destination-group' },
+                h(
+                  'div',
+                  { className: 'rw-group' },
+                  h(MappingGroup, {
+                    name: items[0].group,
+                    size: groupSizes.get(id),
+                    open: !closed[id],
+                    toggle: () => toggle(id)
+                  })
+                ),
+                !closed[id] && h('ul', null, items.map(destination))
+              )
+            ),
+            !groups.size && h('p', { className: 'rw-map-empty' }, 'No fields match these filters.')
+          )
+        )
+      ),
+      h('p', { role: 'status', 'aria-live': 'polite', 'aria-atomic': true, className: 'rw-assignment-feedback' }, feedback)
+    );
+  }
+
   function Mapping({ schema, source, mapping, setField, reset, match, issues, busy, validate, back }) {
+    const [view, setView] = useState(() => mappingViews.get(source) || 'visual');
+    const changeView = (value) => {
+      mappingViews.set(source, value);
+      setView(value);
+    };
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('all');
     const [page, setPage] = useState(0);
@@ -405,6 +703,7 @@
       if (!groups.has(item.groupId)) groups.set(item.groupId, []);
       groups.get(item.groupId).push(item);
     }
+    const toggleGroup = (id) => setClosed((previous) => ({ ...previous, [id]: !previous[id] }));
     const hasIdentity = Object.hasOwn(mapping, match) && !!mapping[match];
     const supported = schema.schema.filter((f) => f.supported !== false).length;
     const mapped = Object.values(mapping).filter(Boolean).length;
@@ -425,6 +724,28 @@
           { className: 'rw-map-coverage' },
           h('span', null, mapped + ' of ' + supported + ' supported fields mapped'),
           h('meter', { min: 0, max: Math.max(supported, 1), value: mapped, 'aria-label': 'Supported fields mapped' })
+        )
+      ),
+      h(
+        'div',
+        { className: 'rw-view-switch', role: 'group', 'aria-label': 'Mapping view' },
+        [
+          ['visual', 'Visual mapping'],
+          ['table', 'Compact table']
+        ].map(([key, name]) =>
+          h(
+            'button',
+            {
+              key,
+              type: 'button',
+              'aria-pressed': view === key,
+              onClick: (event) => {
+                event.currentTarget.focus();
+                changeView(key);
+              }
+            },
+            name
+          )
         )
       ),
       h(
@@ -465,123 +786,100 @@
             ]
           })
         ),
-        source.sample.length > 1 &&
-          h(
-            Field,
-            { name: 'Sample record' },
-            h(Select, {
-              name: 'Sample record',
-              value: String(sample),
-              onChange: (v) => setSample(Number(v)),
-              options: source.sample.map((_, i) => [String(i), 'CSV row ' + (i + 2)])
-            })
-          ),
+        view === 'table' && h(SampleRecord, { source, sample, setSample }),
         h(Button, { onClick: reset, disabled: busy }, 'Reset suggestions')
       ),
-      h('p', { className: 'rw-scroll-help' }, 'Scroll across the table to see samples and mapping status.'),
-      h(
-        Table,
-        {
-          name: 'Field mappings',
-          headers: ['Destination field', 'Field type', 'CSV source column', 'Sample value', 'Mapping status'],
-          className: 'rw-mappings'
-        },
-        [...groups.entries()].map(([groupId, items]) =>
-          h(
-            'tbody',
-            { key: groupId },
+      view === 'visual'
+        ? h(VisualMappings, {
+            source,
+            sample,
+            setSample,
+            groups,
+            groupSizes,
+            closed,
+            toggle: toggleGroup,
+            mapping,
+            setField,
+            busy
+          })
+        : h(
+            Fragment,
+            null,
+            h('p', { className: 'rw-scroll-help' }, 'Scroll across the table to see samples and mapping status.'),
             h(
-              'tr',
-              { className: 'rw-group' },
-              h(
-                'th',
-                { colSpan: 5, scope: 'rowgroup' },
+              Table,
+              {
+                name: 'Field mappings',
+                headers: ['Destination field', 'Field type', 'CSV source column', 'Sample value', 'Mapping status'],
+                className: 'rw-mappings'
+              },
+              [...groups.entries()].map(([groupId, items]) =>
                 h(
-                  'button',
-                  {
-                    type: 'button',
-                    'aria-expanded': !closed[groupId],
-                    onClick: () => setClosed({ ...closed, [groupId]: !closed[groupId] })
-                  },
-                  h('span', {
-                    className: 'dashicons dashicons-arrow-' + (closed[groupId] ? 'right' : 'down') + '-alt2',
-                    'aria-hidden': true
-                  }),
-                  items[0].group,
+                  'tbody',
+                  { key: groupId },
                   h(
-                    'small',
-                    { className: 'rw-group-count' },
-                    groupSizes.get(groupId) + (groupSizes.get(groupId) === 1 ? ' field' : ' fields')
-                  )
-                )
-              )
-            ),
-            !closed[groupId] &&
-              items.map(({ f, state, required }) =>
-                h(
-                  'tr',
-                  { key: f.key },
-                  h(
-                    'th',
-                    { scope: 'row' },
-                    f.label,
-                    required && h('small', { className: 'rw-required' }, 'Required'),
-                    h('code', null, f.key)
-                  ),
-                  h(
-                    'td',
-                    null,
-                    h('code', { className: 'rw-type' }, f.type),
-                    f.target && h('small', null, (f.multiple ? 'Multiple' : 'Single') + ' · ' + f.target)
-                  ),
-                  h(
-                    'td',
-                    null,
-                    h(Select, {
-                      name: 'CSV column for ' + f.key,
-                      value: state.value,
-                      disabled: busy || f.supported === false,
-                      options: [['', 'Exclude field'], ...source.headers.map((name) => [name, name])],
-                      onChange: (v) => setField(f.key, v)
-                    })
-                  ),
-                  h(
-                    'td',
-                    null,
+                    'tr',
+                    { className: 'rw-group' },
                     h(
-                      'span',
-                      {
-                        className: 'rw-sample',
-                        title: state.value ? display(source.sample[sample]?.[state.value]) : undefined
-                      },
-                      state.value ? display(source.sample[sample]?.[state.value]) : '—'
+                      'th',
+                      { colSpan: 5, scope: 'rowgroup' },
+                      h(MappingGroup, {
+                        name: items[0].group,
+                        size: groupSizes.get(groupId),
+                        open: !closed[groupId],
+                        toggle: () => toggleGroup(groupId)
+                      })
                     )
                   ),
-                  h(
-                    'td',
-                    null,
-                    h(
-                      'strong',
-                      {
-                        className: 'rw-state',
-                        'data-state': state.error
-                          ? 'error'
-                          : state.ambiguous
-                            ? 'ambiguous'
-                            : state.value
-                              ? 'mapped'
-                              : 'unmapped'
-                      },
-                      state.status
-                    ),
-                    state.reason && h('small', null, state.reason)
-                  )
+                  !closed[groupId] &&
+                    items.map(({ f, state, required }) =>
+                      h(
+                        'tr',
+                        { key: f.key },
+                        h(
+                          'th',
+                          { scope: 'row' },
+                          f.label,
+                          required && h('small', { className: 'rw-required' }, 'Required'),
+                          h('code', null, f.key)
+                        ),
+                        h(
+                          'td',
+                          null,
+                          h('code', { className: 'rw-type' }, f.type),
+                          f.target && h('small', null, (f.multiple ? 'Multiple' : 'Single') + ' · ' + f.target)
+                        ),
+                        h(
+                          'td',
+                          null,
+                          h(Select, {
+                            name: 'CSV column for ' + f.key,
+                            value: state.value,
+                            disabled: busy || f.supported === false,
+                            options: [['', 'Exclude field'], ...source.headers.map((name) => [name, name])],
+                            onChange: (v) => setField(f.key, v)
+                          })
+                        ),
+                        h(
+                          'td',
+                          null,
+                          h(
+                            'span',
+                            {
+                              className: 'rw-sample',
+                              title: state.value ? display(source.sample[sample]?.[state.value]) : undefined
+                            },
+                            state.value ? display(source.sample[sample]?.[state.value]) : '—'
+                          )
+                        ),
+                        h('td', null, h(MappingStatus, { state }))
+                      )
+                    )
                 )
-              )
-          )
-        ),
-        !entries.length && h('tbody', null, h('tr', null, h('td', { colSpan: 5 }, 'No fields match these filters.')))
-      ),
+              ),
+              !entries.length && h('tbody', null, h('tr', null, h('td', { colSpan: 5 }, 'No fields match these filters.')))
+            )
+          ),
       h(Pagination, { total: entries.length, page: current, change: setPage }),
       !hasIdentity && h(Note, { warning: true }, 'Choose a source column for ' + match + ' to validate these rows.'),
       h(

@@ -58,9 +58,10 @@ do_action('admin_menu');
 $slug = 'redux-pods-importer';
 $root = reset($menu);
 verify_ui($root[2] === $slug && str_ends_with($root[6], '/assets/plugin-icon.png'), 'Native menu icon');
-$sections = ['dashboard'=>'Dashboard', 'import'=>'Import', 'explorer'=>'Pods Explorer',
+$sections = ['import'=>'Import / Update', 'dashboard'=>'Dashboard', 'explorer'=>'Pods Explorer',
     'history'=>'Import History', 'settings'=>'Settings', 'status'=>'System Status'];
 verify_ui(array_column($submenu[$slug], 0) === array_values($sections), 'Menu order and labels');
+verify_ui($submenu[$slug][0][2] === $slug . '-import', 'WordPress top-level link opens Import / Update');
 foreach (array_values($submenu[$slug]) as $i => $child) {
     $section = array_keys($sections)[$i];
     $hook = get_plugin_page_hookname($child[2], $slug);
@@ -72,7 +73,8 @@ foreach (array_values($submenu[$slug]) as $i => $child) {
     $_GET['target'] = 'Lab_Course';
     do_action('admin_enqueue_scripts', $hook);
     verify_ui($config['section'] === $section && $config['initialPod'] === 'lab_course', "Configuration for $section");
-    verify_ui(array_keys($config['urls']) === array_keys($sections) &&
+    verify_ui(count($config['urls']) === count($sections) && !array_diff_key($sections, $config['urls']) &&
+        $config['wpAdmin'] === admin_url('index.php') &&
         str_ends_with($config['logo'], '/assets/icon-128.png') &&
         $config['system']['maxUploadBytes'] === 1048576, 'Navigation, full-colour branding and site upload bound');
     verify_ui(isset($assets['script']['rpi-ui']) && isset($assets['script']['rpi-wizard']) === ($section === 'import') &&

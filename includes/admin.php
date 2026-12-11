@@ -4,7 +4,7 @@ if (!defined('ABSPATH')) exit;
 final class RPI_Admin {
     private const ROOT = 'redux-pods-importer';
     private const SECTIONS = [
-        'dashboard' => 'Dashboard', 'import' => 'Import', 'explorer' => 'Pods Explorer',
+        'dashboard' => 'Dashboard', 'import' => 'Import / Update', 'explorer' => 'Pods Explorer',
         'history' => 'Import History', 'settings' => 'Settings', 'status' => 'System Status',
     ];
     private const DEFAULTS = [
@@ -24,7 +24,7 @@ final class RPI_Admin {
         self::$screens[$hook] = 'dashboard';
         foreach (self::SECTIONS as $section => $label) {
             $hook = add_submenu_page(self::ROOT, $label . ' ‹ Redux Pods Importer', $label, 'manage_options',
-                self::slug($section), $callback);
+                self::slug($section), $callback, $section === 'import' ? 0 : null);
             if ($hook) self::$screens[$hook] = $section;
         }
     }
@@ -92,6 +92,7 @@ final class RPI_Admin {
             'root' => rest_url('redux-importer/v1/'), 'nonce' => wp_create_nonce('wp_rest'),
             'logo' => RPI_PLUGIN_URL . 'assets/icon-128.png', 'version' => RPI_VERSION,
             'section' => $section, 'urls' => $urls, 'adminEdit' => admin_url('post.php'),
+            'wpAdmin' => admin_url('index.php'),
             'initialPod' => is_string($target) ? sanitize_key(wp_unslash($target)) : '',
             'preferences' => self::preferences(),
             'system' => [

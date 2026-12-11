@@ -7,7 +7,7 @@
   --rw-page: var(--rpi-bg, #f6f5f1);
   --rw-paper: var(--rpi-surface, #fff);
   --rw-mono: var(--rpi-mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
-  --rw-serif: var(--rpi-serif, Georgia, "Times New Roman", serif);
+
   min-width: 0;
   margin-top: 22px;
   color: var(--rw-ink);
@@ -80,7 +80,7 @@
 #rpi-app .rpi-wizard .rw-panel h2 {
   margin: 0 0 9px;
   color: var(--rw-ink);
-  font: 400 clamp(25px, 2.25vw, 34px)/1.1 var(--rw-serif);
+  font: 620 clamp(20px, 1.8vw, 26px)/1.2 var(--rpi-sans);
   letter-spacing: -.035em;
 }
 #rpi-app .rpi-wizard .rw-panel h3 { margin: 0 0 12px; color: var(--rw-ink); font-size: 15px; font-weight: 650; }
@@ -113,7 +113,7 @@
   color: var(--rw-blue);
   font-size: 38px;
 }
-#rpi-app .rpi-wizard .rw-drop-title { font: 400 clamp(20px, 1.8vw, 26px)/1.17 var(--rw-serif); letter-spacing: -.025em; }
+#rpi-app .rpi-wizard .rw-drop-title { font: 590 clamp(18px, 1.5vw, 22px)/1.25 var(--rpi-sans); letter-spacing: -.025em; }
 #rpi-app .rpi-wizard .rw-drop small { color: var(--rw-quiet); font: 11px/1.45 var(--rw-mono); }
 #rpi-app .rpi-wizard .rw-drop .rpi-btn { margin-top: 4px; }
 #rpi-app .rpi-wizard .rw-dragging { border: 2px solid var(--rw-blue); background: #edf2ff; }

@@ -5,9 +5,9 @@
   const { createElement: h, Fragment, useState, useEffect, useMemo, useRef } = wp.element;
   const stages = ['Upload', 'Configure', 'Field mapping', 'Validation', 'Import', 'Results'];
   const strategies = [
-    ['upsert', 'Update or create'],
-    ['update', 'Update existing only'],
-    ['create', 'Create new only']
+    ['create', 'Create new only', 'Add unmatched rows as drafts.'],
+    ['update', 'Update existing only', 'Change matching records and skip new rows.'],
+    ['upsert', 'Update or create', 'Update matches and create drafts for new rows.']
   ];
   const separators = [
     [',', 'Comma'],
@@ -216,6 +216,32 @@
     );
   }
 
+  function ChoiceCard({name, value, checked, onChange, title, detail}) {
+    return h('label', {className:'rw-choice', 'data-selected':checked},
+      h('input', {type:'radio', name, value, checked, onChange:() => onChange(value)}),
+      h('span', null, h('strong', null, title), h('small', null, detail)));
+  }
+
+  function PodChooser({pods, value, onChange, busy}) {
+    const [query, setQuery] = useState('');
+    const [limit, setLimit] = useState(8);
+    const term = query.trim().toLowerCase();
+    const matches = pods.filter(item => (item.label + ' ' + item.name).toLowerCase().includes(term));
+    const visible = matches.slice(0, limit);
+    const selected = pods.find(item => item.name === value);
+    if (!term && selected && !visible.includes(selected)) visible.push(selected);
+    return h('fieldset', {className:'rw-choice-set', disabled:busy},
+      h('legend', null, 'Destination Pod'),
+      h('p', {className:'rw-choice-help'}, 'Choose the content type that owns these records.'),
+      pods.length > 8 && h('label', {className:'rw-pod-search'}, 'Search Pods',
+        h('input', {type:'search', value:query, onChange:e=>{setQuery(e.target.value);setLimit(8);}})),
+      h('div', {className:'rw-choice-grid rw-pod-choices'}, visible.map(item =>
+        h(ChoiceCard, {key:item.name, name:'rpi-destination', value:item.name, checked:value===item.name,
+          onChange, title:item.label, detail:item.name}))),
+      !!pods.length && !matches.length && h('p', {role:'status'}, 'No Pods match your search.'),
+      visible.length < matches.length && h(Button, {onClick:()=>setLimit(limit + 8)}, 'Show more Pods'));
+  }
+
   function Configure({
     pods,
     pod,
@@ -240,34 +266,18 @@
     const identities = fields.filter(
       (f) => f.supported !== false && (f.key === 'post_name' || f.key === 'post_id' || f.unique)
     );
-    const selected = pods.find((item) => item.name === pod);
     return h(
       Fragment,
       null,
       h('h2', null, 'Configure import'),
+      h('fieldset', {className:'rw-choice-set', disabled:busy},
+        h('legend', null, 'Import strategy'),
+        h('div', {className:'rw-choice-grid'}, strategies.map(([value, title, detail]) =>
+          h(ChoiceCard, {key:value, name:'rpi-strategy', value, checked:mode===value, onChange:setMode, title, detail})))),
+      h(PodChooser, {pods, value:pod, onChange:choosePod, busy}),
       h(
         'div',
         { className: 'rw-grid' },
-        h(
-          Field,
-          {
-            name: 'Destination Pod',
-            help: selected
-              ? selected.name + ' · ' + (selected.storage || 'meta') + ' storage'
-              : 'Select the custom post type that owns these records.'
-          },
-          h(Select, {
-            name: 'Destination Pod',
-            value: pod,
-            onChange: choosePod,
-            options: [['', 'Choose a Pod'], ...pods.map((p) => [p.name, p.label + ' (' + p.name + ')'])]
-          })
-        ),
-        h(
-          Field,
-          { name: 'Import strategy', help: 'Rows outside the selected strategy are skipped.' },
-          h(Select, { name: 'Import strategy', value: mode, options: strategies, onChange: setMode })
-        ),
         h(
           Field,
           { name: 'Match records by', help: 'Matching is limited to the destination post type.' },
@@ -834,6 +844,7 @@
     advanced = false,
     preferences = {},
     initialPod = '',
+    modeControl,
     api,
     downloadReport,
     historyUrl,
@@ -1241,6 +1252,7 @@
     return h(
       'div',
       { className: 'rpi-wizard' },
+      step === 0 && !source && h('div', {className:'rw-mode-switch'}, modeControl),
       h(
         'ol',
         { 'aria-label': 'Import steps', className: 'rw-steps' },

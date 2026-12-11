@@ -98,7 +98,7 @@ function pods($type, $id = 0) {
 $fields = [];
 foreach ([
     'code'=>['unique'=>1], 'headline'=>['required'=>1,'default_value'=>'Untitled'],
-    'intro'=>['type'=>'wysiwyg'], 'credit'=>['type'=>'number'],
+    'seo_title'=>[], 'intro'=>['type'=>'wysiwyg'], 'credit'=>['type'=>'number'],
     'parent'=>['type'=>'pick','pick_post_status'=>['draft','publish']], 'published_parent'=>['type'=>'pick'],
     'related'=>['type'=>'pick','multiple'=>'multi','limit'=>2,'pick_post_status'=>['_pods_any']], 'conditional'=>['conditional'=>1], 'hidden_info'=>['restricted'=>1], 'post_content'=>[], 'content'=>[],
 ] as $key => $options) {
@@ -116,8 +116,11 @@ function plan_row(array $row, array $options = []): array {
 }
 
 $schema = RPI_Engine::schema('course');
-check(!isset($schema['post_content'], $schema['content']) && !$schema['conditional']['supported'] && !$schema['hidden_info']['supported'], 'Native object aliases and restricted fields excluded from writes');
+check(!isset($schema['post_content']) && !isset($schema['content']) && !$schema['conditional']['supported'] && !$schema['hidden_info']['supported'], 'Native object aliases and restricted fields excluded from writes');
 check($schema['headline']['group_label'] === 'Course details' && $schema['headline']['default'] === 'Untitled' && $schema['code']['unique'], 'Group, supported literal default and unique descriptor');
+check($schema['seo_title']['group'] === 'Pods' && $schema['yoast:seo_title']['group'] === 'SEO'
+    && !RPI_Engine::auto_map(['seo_title'], $schema), 'Colliding Pods and Yoast names need an explicit destination');
+check(RPI_Engine::seo_meta_key('yoast:seo_title') === '_yoast_wpseo_title', 'Qualified Yoast destination resolves to allowlisted metadata');
 check(!isset(RPI_Engine::auto_map(['seo_canonical'], $schema)['seo_canonical']), 'Canonical always requires manual mapping');
 denied(fn()=>RPI_Engine::convert($schema['seo_canonical'],'relative/path','|'), 'Relative canonical rejected');
 $row = ['post_id'=>'5', 'post_title'=>'Algebra', 'headline'=>'First', 'intro'=>'<p>Text</p>', 'parent'=>'draft-parent', 'seo_canonical'=>'https://example.test/course'];

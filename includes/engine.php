@@ -40,6 +40,12 @@ final class RPI_Engine {
         return $map;
     }
 
+    public static function seo_meta_key(string $destination): string {
+        $key = str_starts_with($destination, 'yoast:') ? substr($destination, 6) : $destination;
+        if (!isset(self::SEO[$key])) throw new RuntimeException('Unknown SEO destination.');
+        return self::SEO[$key][1];
+    }
+
     private static function lookup(string $type, array $query): array {
         // Include custom and hidden statuses in duplicate detection. Only the explicit editable statuses may be written.
         return array_map('intval', get_posts($query + [
@@ -297,7 +303,7 @@ final class RPI_Engine {
             $field = $schema[$key];
             switch ($field['group']) {
                 case 'Core': $value = get_post_field($key, $id, 'raw'); break;
-                case 'SEO': $value = get_post_meta($id, self::SEO[$key][1], true); break;
+                case 'SEO': $value = get_post_meta($id, self::seo_meta_key($key), true); break;
                 case 'Pods':
                     $value = $field['type'] === 'pick'
                         ? $pod->field(['name'=>$key, 'output'=>'ids', 'raw'=>true])
@@ -361,7 +367,7 @@ final class RPI_Engine {
                 $saved = wp_update_post(wp_slash(['ID'=>$id] + $item['core']), true);
                 if (is_wp_error($saved) || !$saved) throw new RuntimeException('Core update failed.');
             }
-            foreach ($item['seo'] as $key => $value) update_post_meta($id, self::SEO[$key][1], wp_slash($value));
+            foreach ($item['seo'] as $key => $value) update_post_meta($id, self::seo_meta_key($key), wp_slash($value));
             $post = get_post($id);
             if (!$post || $post->post_type !== $type || $post->post_name !== $slug || $post->post_status !== $item['status']) {
                 throw new RuntimeException('Post identity or status changed.');

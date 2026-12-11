@@ -48,13 +48,32 @@ window.testSection = async function testSection(section, calls, capture, measure
     if (measureLayout) {
       assert(document.documentElement.scrollWidth <= innerWidth + 1, 'Horizontal viewport overflow at ' + name);
       window.scrollTo(0, 0);
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      // An offscreen WebKit view can pause short UI transitions. Capture their actual final values.
+      for (const animation of document.getAnimations?.() || []) {
+        if (animation.effect?.getTiming().iterations !== Infinity) animation.finish();
+      }
     }
     await capture(name);
   };
   const nav = (name) => root.querySelector('a[href="' + RPI_CONFIG.urls[name] + '"]');
 
   await wait(() => root.querySelector('h1, h2'), 'screen mount');
+  assert(root.querySelectorAll('h1').length === 1, 'Screen needs a single page heading');
+  if (measureLayout && innerWidth < 400) {
+    const headerItems = [...root.querySelectorAll('header a, header [aria-current=page], header .rpi-version')]
+      .map((el) => el.getBoundingClientRect())
+      .filter((rect) => rect.width && rect.height);
+    for (let i = 0; i < headerItems.length; i++) {
+      const a = headerItems[i];
+      for (const b of headerItems.slice(i + 1)) {
+        assert(
+          a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1,
+          'Mobile header items overlap'
+        );
+      }
+    }
+  }
   if (section === 'dashboard') {
     await wait(
       () => calls.some((c) => c.route === 'schema') && calls.some((c) => c.route === 'history'),
@@ -62,10 +81,69 @@ window.testSection = async function testSection(section, calls, capture, measure
     );
     await wait(() => nav('import') && nav('explorer'), 'module links');
     assert(nav('history'), 'Missing history link');
+    const metrics = [
+      [/pods/i, '2'],
+      [/fields/i, '132'],
+      [/imports/i, '1']
+    ];
     await wait(
-      () => [...root.querySelectorAll('dd')].map((el) => el.textContent).join(',') === '2,132,1',
-      'computed summary'
+      () =>
+        metrics.every(([label, count]) =>
+          [...root.querySelectorAll('dt')].some(
+            (dt) => label.test(dt.textContent) && dt.nextElementSibling?.textContent.trim() === count
+          )
+        ),
+      'labelled summary from discovered schemas and import history'
     );
+    if (measureLayout) {
+      const start = [...root.querySelectorAll('main a')].find(
+        (link) => link.href === RPI_CONFIG.urls.import && /start import/i.test(link.textContent)
+      );
+      assert(start, 'Missing dashboard import action');
+      start.focus();
+      assert(
+        document.activeElement === start && start.getBoundingClientRect().width > 0,
+        'Start import link must be visible and focusable'
+      );
+      start.blur();
+      const feature = start.closest('section');
+      const surfaceRect = feature.getBoundingClientRect();
+      const actionRect = start.getBoundingClientRect();
+      assert(
+        actionRect.right <= surfaceRect.right + 1 && actionRect.left >= surfaceRect.left - 1,
+        'Import action is clipped within the dashboard feature'
+      );
+      if (innerWidth < 400) {
+        const summary = root.querySelector('dl').closest('section').getBoundingClientRect();
+        assert(summary.top >= surfaceRect.bottom - 1, 'Dashboard summary squeezes the import feature on mobile');
+      }
+      const heading = getComputedStyle(root.querySelector('h1'));
+      const family = heading.fontFamily.split(',')[0].trim();
+      assert(/geist/i.test(family), 'Dashboard heading did not use the bundled Geist typeface');
+      const faces = await document.fonts.load(heading.fontWeight + ' 20px ' + family);
+      assert(
+        faces.some((face) => face.status === 'loaded'),
+        'Bundled heading font failed to load'
+      );
+      if (innerWidth >= 1000) {
+        // The artwork may live on a surface or one of its pseudo-elements.
+        let source;
+        for (const surface of [feature, ...feature.querySelectorAll('*')]) {
+          if (!surface.getBoundingClientRect().width) continue;
+          for (const pseudo of [null, '::before', '::after']) {
+            const background = getComputedStyle(surface, pseudo).backgroundImage;
+            source = background.match(/url\(["']?(data:image\/jpeg;base64,[A-Za-z0-9+/=]+)["']?\)/)?.[1];
+            if (source) break;
+          }
+          if (source) break;
+        }
+        assert(source, 'Dashboard artwork is missing at desktop width');
+        const art = new Image();
+        art.src = source;
+        await art.decode();
+        assert(art.naturalWidth > 0, 'Dashboard artwork could not be decoded');
+      }
+    }
     await observe('dashboard');
     await check('Easy');
     await wait(() => calls.some((c) => c.route === 'preferences' && c.json.advanced === false), 'save Easy mode');
@@ -167,6 +245,15 @@ window.testSection = async function testSection(section, calls, capture, measure
   await wait(() => byLabel('CSV column for heading'), 'mapping table');
   assert(root.textContent.includes('Recognized alias.'), 'Missing server mapping rationale');
   if (measureLayout) {
+    const currentStep = root.querySelector('[aria-current="step"]');
+    assert(
+      currentStep?.textContent.toLowerCase().includes('mapping'),
+      'Navigation must identify the active mapping step'
+    );
+    assert(
+      document.activeElement !== document.body && root.contains(document.activeElement),
+      'Step change dropped keyboard focus outside the workflow'
+    );
     const region = root.querySelector('[role=region][aria-label="Field mappings"]');
     assert(region.tabIndex === 0, 'Scrollable mapping table needs keyboard access');
     region.focus();
@@ -176,9 +263,14 @@ window.testSection = async function testSection(section, calls, capture, measure
       assert(region.scrollLeft > 0, 'Wide mobile mapping table cannot be scrolled');
       region.scrollLeft = 0;
     }
+    region.blur();
     assert(getComputedStyle(region.querySelector('thead th')).position === 'sticky', 'Missing sticky headers');
   }
   await observe('mapping');
+  await click('Next');
+  assert(!byLabel('CSV column for heading'), 'Next field page retained rows from the first page');
+  await click('Previous');
+  await wait(() => byLabel('CSV column for heading'), 'previous mapping page');
   const filter = byLabel('Filter fields');
   assert(filter, 'Missing mapping filter');
   const filterValues = Array.from(filter.options, (o) => o.value);

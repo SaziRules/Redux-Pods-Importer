@@ -86,7 +86,7 @@
         label('Search fields', h('input', {type: 'search', value: search, onChange: e => setSearch(e.target.value)})),
         label('Filter fields', select('Filter fields', filter, setFilter, [
           ['all', 'All fields'], ['pending', 'Unmapped'], ['unsupported', 'Unsupported'],
-          ['Core', 'WordPress'], ['Pods', 'Pods'], ['SEO', 'Yoast SEO']
+          ['Core', 'WordPress'], ['Identity', 'Record identity'], ['Pods', 'Pods'], ['SEO', 'Yoast SEO']
         ]))),
       !matches.length ? note('No fields match these filters.') :
         table('Field mappings', ['Destination', 'Type', 'CSV column', 'Match'], matches.map(field => {
@@ -153,6 +153,104 @@
               field.target && (field.multiple ? 'Multiple · ' : 'Single · ') + field.target,
               field.default != null && field.default !== '' && 'Default · ' + format(field.default)].filter(Boolean).join(' / ')))),
         canChoose && actions(button('Import to ' + selected, () => usePod(selected), busy))));
+  }
+
+  function History({busy, run, currentPlan, onChanged}) {
+    const [jobs, setJobs] = useState(null);
+    const [detail, setDetail] = useState(null);
+    const [selectedRow, setSelectedRow] = useState(null);
+    const [allowLive, setAllowLive] = useState(false);
+    const [confirmed, setConfirmed] = useState(false);
+
+    function resetSelection() {
+      setSelectedRow(null);
+      setConfirmed(false);
+      setAllowLive(false);
+    }
+    async function refresh(token) {
+      const list = await api('history');
+      const job = token ? await api('history', {query: {token}}) : null;
+      setJobs(list.jobs);
+      setDetail(job);
+      resetSelection();
+    }
+    useEffect(() => { run('Loading import history…', () => refresh()); }, []);
+    function inspect(token) {
+      run('Reading import…', () => refresh(token));
+    }
+    function inspectRow(number) {
+      run('Reading recovery snapshot…', async () => {
+        resetSelection();
+        const job = await api('history', {query: {token: detail.token, row: number}});
+        setSelectedRow({...job, selected_row: number});
+      });
+    }
+    function rollback(number) {
+      run('Restoring row…', async () => {
+        await api('rollback', {body: {token: detail.token, row: number, confirm: true, allow_live: allowLive}});
+        await refresh(detail.token);
+      });
+    }
+    function resume() {
+      run('Resuming import…', async () => {
+        let cursor = detail.cursor;
+        while (true) {
+          const state = await api('execute', {body: {token: detail.token, cursor, confirm: true, allow_live: allowLive}});
+          onChanged(detail.token, state);
+          setDetail(current => ({...current, cursor: state.cursor, results: state.results}));
+          if (state.done || state.stopped) break;
+          if (!Number.isInteger(state.cursor) || state.cursor <= cursor) throw new Error('WordPress did not advance the import. Refresh its history before retrying.');
+          cursor = state.cursor;
+        }
+        await refresh(detail.token);
+      });
+    }
+    function forget() {
+      run('Removing history…', async () => {
+        await api('forget', {body: {token: detail.token, confirm: true}});
+        await refresh();
+      });
+    }
+    const terminal = ['completed', 'stopped'].includes(detail?.status);
+    const mayResume = detail?.status === 'running' && detail.cursor < detail.total && !detail.pending;
+    const snapshot = selectedRow?.snapshot;
+    const number = selectedRow?.selected_row;
+    const record = detail?.results?.find(item => item.row === number);
+    const needsLive = !!detail?.live;
+    const approveLive = needsLive && checkbox('Allow changes to published, private or scheduled records.', allowLive, setAllowLive, busy);
+    return h(Fragment, null,
+      h('div', {className: 'rpi-line'}, h('h2', null, detail ? 'Import details' : 'Recent imports'),
+        button('Refresh history', () => inspect(detail?.token), busy, true)),
+      !jobs?.length && !busy && note(jobs ? 'Your import history is empty.' : 'History could not be loaded.'),
+      !detail && jobs?.length > 0 && table('Import history', ['Destination', 'Started', 'Progress', 'Status', 'Review'], jobs.map(job =>
+        row(job.token, code(job.pod), new Date(job.started * 1000).toLocaleString(), job.cursor + ' / ' + job.total,
+          job.status, button('Inspect import', () => inspect(job.token), busy, true)))),
+      detail && h(Fragment, null, h('p', null, detail.pod + ' · ' + detail.status + ' · ' + detail.cursor + ' / ' + detail.total + ' records'),
+        (detail.pending || detail.status === 'interrupted') && note('A row may have been partially written. Check its record and snapshot before taking further action.'),
+        detail.pending && h('p', null, 'Pending row ', detail.pending.row, ' ', code(detail.pending.slug)),
+        detail.pending?.row && button('Inspect pending row', () => inspectRow(detail.pending.row), busy, true),
+        detail.results?.length > 0 && table('History records', ['Row', 'Record', 'Result', 'Review'], detail.results.map(item =>
+          row(item.row, item.row, code(item.slug), h(Fragment, null, item.rolled_back ? 'Restored' : item.status, h('small', null, item.message)),
+            item.status === 'skipped' ? '—' : button('Inspect row ' + item.row, () => inspectRow(item.row), busy, true)))),
+        selectedRow && h('section', {className: 'rpi-section'}, h('h3', null, 'Recovery for row ' + number),
+          snapshot ? table('Recovery snapshot', ['Field', 'Before import', 'Intended', 'After import'],
+            [...new Set([...Object.keys(snapshot.before || {}), ...Object.keys(snapshot.intended || {}), ...Object.keys(snapshot.after || {})])].map(key =>
+              row(key, code(key), format(snapshot.before?.[key]), format(snapshot.intended?.[key]), format(snapshot.after?.[key]))))
+            : note('There is no saved field snapshot for this row.'),
+          terminal && record?.can_rollback && !record.rolled_back && h(Fragment, null,
+            checkbox('Restore this row to its recorded values.', confirmed, setConfirmed, busy), approveLive,
+            button('Restore row', () => rollback(number), busy || !confirmed || (needsLive && !allowLive)))),
+        mayResume && !selectedRow && h(Fragment, null, checkbox('Continue this approved import from its saved position.', confirmed, setConfirmed, busy),
+          approveLive, button('Continue import', resume, busy || !confirmed || (needsLive && !allowLive))),
+        (terminal || detail.status === 'interrupted') && !selectedRow && currentPlan !== detail.token && h('details', {className: 'rpi-details'},
+          h('summary', null, 'Remove recovery information'), checkbox('Permanently remove the history and recovery snapshots for this import.', confirmed, setConfirmed, busy),
+          button('Remove import history', forget, busy || !confirmed)),
+        mayResume && !selectedRow && h('details', {className: 'rpi-details'}, h('summary', null, 'Stop remaining rows'),
+          button('Stop import and keep history', () => run('Stopping import…', async () => {
+            await api('discard', {body: {token: detail.token}}); await refresh(detail.token);
+          }), busy, true)),
+        actions(detail.results?.length > 0 && button('Download report', () => downloadReport(detail.results), busy, true),
+          button('Back to history', () => inspect(null), busy, true))));
   }
 
   function App() {
@@ -287,7 +385,7 @@
     const names = pods.map(item => [item.name, item.label + ' · ' + item.name]);
     const sourcePanel = h(Fragment, null,
       h('h2', null, 'Select a source'), h('p', null, 'Choose a UTF-8 CSV and the Pod it should update. New records are created as drafts.'),
-      h('label', {className: 'rpi-drop'}, h('span', null, 'Source CSV'),
+      h('label', {className: 'rpi-drop'}, h('span', null, 'Source CSV'), h('small', null, '4 MiB · 1,000 rows · 200 columns · 50,000 cells per file'),
         h('input', {type: 'file', accept: '.csv,text/csv', disabled: !!busy, onChange: e => setFile(e.target.files[0] || null)})),
       h('div', {className: 'rpi-formgrid'},
         label('Destination Pod', select('Destination Pod', pod, setPod, [['', 'Choose a Pod'], ...names], !!busy)),
@@ -324,7 +422,7 @@
       h('aside', {className: 'rpi-sidebar'}, h('div', {className: 'rpi-brand'},
         h('img', {src: config.logo, width: 40, height: 40, alt: ''}),
         h('div', null, h('strong', null, 'Redux Pods Importer'), h('small', null, 'Redux Labs'))),
-        h('nav', {'aria-label': 'Importer navigation'}, ['Import workspace', 'Pods explorer'].map(name =>
+        h('nav', {'aria-label': 'Importer navigation'}, ['Import workspace', 'Pods explorer', 'Import history'].map(name =>
           h('button', {key: name, type: 'button', className: 'rpi-nav', 'aria-current': view === name ? 'page' : undefined,
             disabled: !!busy, onClick: () => { setError(''); setView(name); }}, name))),
         h('div', {className: 'rpi-sidefoot'}, button(light ? 'Dark theme' : 'Light theme', toggleTheme, false, true))),
@@ -335,6 +433,8 @@
         view === 'Import workspace' && h('ol', {className: 'rpi-steps', 'aria-label': 'Import steps'},
           steps.map((text, index) => h('li', {key: text, 'aria-current': index === step ? 'step' : undefined}, text))),
         h('section', {className: 'rpi-panel', ref: panel, tabIndex: -1, 'aria-busy': !!busy, 'aria-label': view === 'Import workspace' ? steps[step] : view},
+          view === 'Import history' ? h(History, {busy: !!busy, run, currentPlan: plan?.token,
+            onChanged: (token, state) => { if (token === plan?.token) { setResults(state); setStep(3); } }}) :
           view === 'Pods explorer' ? h(Explorer, {pods, busy: !!busy, browse, selected: explored?.pod,
             fields: explored?.fields || [], canChoose: !source, usePod: name => { setPod(name); setView('Import workspace'); }}) :
             [sourcePanel, mappingPanel, plan && h(Preflight, {key: plan.token, plan, busy: !!busy, onEdit: backToMapping, onExecute: execute}), resultPanel][step])));

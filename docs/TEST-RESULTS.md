@@ -9,7 +9,7 @@
 | Schema fixtures | The CSV round trip found 28 groups, 133 fields, 96 records and 160 parent slugs across three synthetic schemas. |
 | React DOM | The shipping scripts passed 12 section/routing cases with the WordPress runtime from Redux Labs. Both plain and pretty REST roots were exercised. |
 | Apple WebKit | All six screens passed at 1280px and 375px using 133 custom fields in a single synthetic destination. Checked mapping filters and scroll, focus, invalid relationships, stale reviews, interrupted progress, retry, report, saved settings and recovery controls. 28 PNGs capture the plugin content area with fixture responses. |
-| Packaging | Two builds produced byte-identical 18-file archives. Source comparison and ZIP integrity checks passed. SHA-256 `5dc9dff346b10e80abcf8379dddeadfd8a15b36a48014812298b3184fbdaaa0b`. |
+| Packaging | Two builds produced byte-identical 18-file archives. Source comparison and ZIP integrity checks passed. SHA-256 `df709ce6a359939e4a3711effe8455d2a43c57f33d56e41ff75d85b32edfda4e`. |
 
 **LocalWP qualification is open.** The installed source reported WordPress 7.2, Pods 3.3.9.2 and Yoast 29.0. HTTP access to the Redux Labs site was denied by this workspace. Chrome exited before page load. The WebKit runs used synthetic REST responses. Authenticated admin rendering, plugin activation, actual Pods writes and a staging-site run still require recorded results. Screen-reader use and Windows/Android browser layout remain unverified.
 

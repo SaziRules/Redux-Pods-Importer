@@ -52,7 +52,9 @@ final class RPI_Journal {
     }
 
     public static function start(string $token, array $plan): array {
-        $index = get_option(self::index_key(), []);
+        // Recover an index-only reservation if a prior request died before saving its first log,
+        // or after erasing its final log. Such entries have never had a recoverable write pending.
+        $index = array_values(array_filter(get_option(self::index_key(), []), [self::class, 'find']));
         if (!in_array($token, $index, true)) {
             if (count($index) >= self::MAX_JOBS) {
                 throw new RuntimeException('History contains 20 imports. Forget a reviewed entry before starting another.', 409);

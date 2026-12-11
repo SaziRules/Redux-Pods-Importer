@@ -84,6 +84,12 @@ final class RPI_REST {
 
     public static function preflight($request): array {
         $data = $request->get_json_params();
+        return RPI_Journal::locked(static function () use ($data) {
+            return self::build_plan($data);
+        });
+    }
+
+    private static function build_plan($data): array {
         $source = self::source($data['source'] ?? null);
         $type = $data['pod'] ?? null;
         $mapping = $data['mapping'] ?? [];
@@ -104,15 +110,12 @@ final class RPI_REST {
             $public[] = array_intersect_key($item, array_flip(['row', 'slug', 'id', 'action', 'status', 'errors', 'warnings', 'changes']));
         }
         $token = bin2hex(random_bytes(20));
-        return RPI_Journal::locked(static function () use ($data, $type, $plan, $blocked, $live, $public, $counts, $token) {
-            $source = self::source($data['source']);
-            $prior = $source['active_plan'] ?? null;
-            self::store($token, ['kind' => 'plan', 'source' => $data['source'], 'pod' => $type, 'plan' => $plan, 'blocked' => $blocked, 'live' => $live]);
-            $source['active_plan'] = $token;
-            self::store($data['source'], $source);
-            if ($prior) self::discard_plan($prior);
-            return ['token' => $token, 'rows' => $public, 'counts' => $counts, 'blocked' => $blocked, 'live' => $live];
-        });
+        $prior = $source['active_plan'] ?? null;
+        self::store($token, ['kind' => 'plan', 'source' => $data['source'], 'pod' => $type, 'plan' => $plan, 'blocked' => $blocked, 'live' => $live]);
+        $source['active_plan'] = $token;
+        self::store($data['source'], $source);
+        if ($prior) self::discard_plan($prior);
+        return ['token' => $token, 'rows' => $public, 'counts' => $counts, 'blocked' => $blocked, 'live' => $live];
     }
 
     private static function progress(array $job): array {
@@ -197,7 +200,14 @@ final class RPI_REST {
             $job['status'] = 'stopped';
             RPI_Journal::save($job);
         }
-        delete_transient(RPI_Journal::key($token));
+        self::revoke_session($token);
+    }
+
+    private static function revoke_session(string $token): void {
+        $key = RPI_Journal::key($token);
+        if (!delete_transient($key) && get_transient($key) !== false) {
+            throw new RuntimeException('Could not revoke the executable session. The journal has been kept.', 503);
+        }
     }
 
     public static function discard($request): array {
@@ -275,7 +285,7 @@ final class RPI_REST {
             $job = RPI_Journal::require_job($data['token'] ?? null);
             if ($job['status'] === 'running') throw new RuntimeException('Stop the import before forgetting history.', 409);
             // Revoking the plan first prevents an old execute request from recreating the job.
-            delete_transient(RPI_Journal::key($job['token']));
+            self::revoke_session($job['token']);
             RPI_Journal::forget($job);
             return ['forgotten' => true];
         });

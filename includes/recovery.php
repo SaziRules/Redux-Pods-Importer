@@ -29,7 +29,8 @@ final class RPI_Recovery {
                 } else {
                     // Empty and previously absent metadata cannot be distinguished by the value API.
                     if (!is_string($snap['before'][$key]) || $snap['before'][$key] === '') return false;
-                    if ($group === 'data' && !in_array($field['type'], ['text', 'paragraph', 'wysiwyg', 'website', 'email', 'phone'], true)) return false;
+                    if ($group === 'data' && (!empty($field['unique']) ||
+                        !in_array($field['type'], ['text', 'paragraph', 'wysiwyg', 'website', 'email', 'phone'], true))) return false;
                     if ($group === 'seo' && !isset(RPI_Engine::SEO[$key])) return false;
                 }
             }

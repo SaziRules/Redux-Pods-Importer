@@ -19,7 +19,11 @@ function update_option($key, $value, $autoload) {
 function delete_option($key) { unset($GLOBALS['options'][$key]); return true; }
 function get_transient($key) { return $GLOBALS['transients'][$key] ?? false; }
 function set_transient($key, $value, $ttl) { $GLOBALS['transients'][$key] = $value; return $ttl === 3600; }
-function delete_transient($key) { unset($GLOBALS['transients'][$key]); return true; }
+function delete_transient($key) {
+    if (!empty($GLOBALS['fail_revoke'])) return false;
+    unset($GLOBALS['transients'][$key]);
+    return true;
+}
 function add_action($hook, $callback) {}
 function current_user_can($cap, ...$args) { return get_current_user_id() === 7 || get_current_user_id() === 9; }
 function wp_verify_nonce($nonce, $action) { return $nonce === 'valid' && $action === 'wp_rest'; }
@@ -166,3 +170,13 @@ $job['pending'] = ['row' => 3, 'id' => 102, 'slug' => 'item-102', 'operation' =>
 RPI_Journal::save($job);
 $interrupted = step($token, 1);
 expect_state($interrupted['stopped'] && $interrupted['pending']['row'] === 3 && $GLOBALS['writes'] === 4, 'Uncertain row intent is visible and never replayed automatically');
+
+$GLOBALS['fail_revoke'] = true;
+expect_refusal(fn() => api_call('forget', ['token' => $token, 'confirm' => true]), 503, 'Incomplete plan revocation keeps recovery journal');
+expect_state(RPI_Journal::find($token)['pending']['row'] === 3, 'Journal remains accessible after revocation failure');
+unset($GLOBALS['fail_revoke']);
+$orphan = bin2hex(random_bytes(20));
+$GLOBALS['options']['rpi_jobs_7'][] = $orphan;
+$new_token = start_plan(source_token())['token'];
+step($new_token, 0);
+expect_state(!in_array($orphan, get_option('rpi_jobs_7'), true), 'Abandoned index reservations release history capacity');

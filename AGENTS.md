@@ -31,3 +31,5 @@ Independent security/data integrity review: REST nonce/capabilities, ID ownershi
 Use develop for integration and a feature branch per workstream. Read docs/AUDIT.md, docs/ROADMAP.md and docs/RECOVERY.md before changing the import or restore contract. ID and supported unique-field matching are now available. Preserve an existing slug for every matching strategy.
 
 Generate the distribution through scripts/package.py. Use tests/integration/run.sh with its freshly provisioned database for the native acceptance gate. Set RPI_BROWSER=1 for the WordPress admin browser test. Report separately which checks ran against in-memory doubles, real WordPress and staging. Keep historical alpha evidence in docs/TEST-RESULTS.txt and record current evidence in docs/TEST-RESULTS.md.
+
+Use docs/FEATURE-PARITY.md to distinguish workflows that ship from platform milestones. Keep a local format or portable mapping on the same signed preflight path. Register a new module only when its action and recovery or read-back behavior can be tested. Record native codec tests separately from database writes and browser fixtures separately from authenticated site tests.

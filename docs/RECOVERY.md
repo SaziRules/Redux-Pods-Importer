@@ -30,3 +30,7 @@ All endpoints use the existing admin capability, session owner and WordPress RES
 Mutating journal operations use a site-scoped MySQL/MariaDB advisory lock. If another importer holds it, retry the same cursor after the active request completes. A lost database session releases this lock. An unfinished journal stays interrupted. This design requires a single primary database session, and compatible support for GET_LOCK and RELEASE_LOCK. Database read/write splitting, SQLite, proxies that multiplex connections and persistent application connections need separate qualification. The lock coordinates importer requests only. [MySQL locking functions](https://dev.mysql.com/doc/refman/8.0/en/locking-functions.html)
 
 The local PHP state-machine checks exercise consent, ownership, retries, stale plans, partial writes, read-back and recovery through in-memory adapters. They can be run with `php tests/recovery.php`. WordPress, Pods and cross-process database behavior require the integration suite.
+
+## Upgrading to 0.4.0-alpha.1
+
+Previously staged plans without a review signature cannot advance. Inspect the saved history and any pending intent first. If earlier rows already ran, resolve their status from receipts and native values, then upload only the remaining rows and validate again. Loading an exported mapping restores assignments; an operator still reviews current values and separately approves any live updates.

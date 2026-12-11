@@ -1,23 +1,23 @@
 # Redux Pods Importer
 
-**0.3.0-alpha.4 · WordPress administration redesign.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
+**0.4.0-alpha.1 · Pods import reliability and portable mappings.** A self-contained WordPress admin plugin from Redux Marketing for importing tabular content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
 
 The native WordPress sidebar stays available beside the Redux workspace. Upload, mapping, history and settings share a blue-to-red gradient and compact controls. [Desktop upload](docs/screenshots/upload-desktop.jpg) · [Mobile upload](docs/screenshots/upload-mobile.jpg) · [Field mapping](docs/screenshots/mapping-desktop.jpg)
 
 ## Install and try a file
 
 1. Activate Pods on your local WordPress site. Yoast SEO is optional. The initial Pods target is 3.3.9.2.
-2. For a fresh installation, upload `dist/redux-pods-importer-0.3.0-alpha.4.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the Redux emblems, the Geist variable font and its license.
-3. Open **Redux Pods Importer → Import / Update**. Drop a local UTF-8 CSV or download the two-row **Sample CSV**. Easy mode groups delimiter settings under **CSV options**. Advanced mode shows the selector inline. Preview the parsed rows before choosing a destination.
+2. For a fresh installation, upload `dist/redux-pods-importer-0.4.0-alpha.1.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the Redux emblems, the Geist variable font and its license.
+3. Open **Redux Pods Importer → Import / Update**. Drop a local UTF-8 CSV, TSV or delimited TXT, upload a ZIP with one such file when supported, or download the two-row **Sample CSV**. Easy mode groups delimiter settings under **CSV options**. Advanced mode shows the selector inline. Preview the parsed rows before choosing a destination.
 4. Choose **Create new only**, **Update existing only** or **Update or create**, then select the destination Pod. Confirm the matching field and blank-cell behavior. New posts are drafts. Existing records retain their IDs, slugs and publication statuses.
-5. In **Visual mapping**, drag a source column onto a destination, or select a column then activate the assignment control for the field. Search the source palette, change sample records or use **Compact table** to edit the same mappings with dropdowns. Run **Validation** to inspect row-level warnings and field differences.
+5. In **Visual mapping**, drag a source column onto a destination, or select a column then activate the assignment control for the field. Search the source palette, change sample records or use **Compact table** to edit the same mappings with dropdowns. Open **Mapping templates** to save or reload column assignments. A template is tied to the destination Pod and checks field types and source headers. It contains no record samples or approval. Run **Validation** to inspect row-level warnings and field differences.
 6. Confirm the reviewed plan in **Import**. Published, private and scheduled updates require a second approval. If a reviewed input has changed, validate again. Progress advances as WordPress acknowledges each row. **Results** offers record links and a downloadable report. **Import History** retains results and recovery controls. [Recovery and retention](docs/RECOVERY.md)
 
 ## Data contract
 
-- **CSV.** UTF-8 with optional BOM, comma/semicolon/tab delimiters, quoted multiline values and doubled quotes. Limits per file are 4 MiB, 1,000 rows, 200 columns and 50,000 data cells. Split larger files and import parents before children.
+- **CSV.** UTF-8 with optional BOM, comma/semicolon/tab delimiters, quoted multiline values and doubled quotes. TSV always uses tab. ZIP requires PHP ZipArchive and one unencrypted table at the archive root. Limits per file and uncompressed table are 4 MiB, 1,000 rows, 200 columns and 50,000 data cells. Split larger files and import parents before children.
 - **Mapping.** Exact machine names, normalized names, field labels and recognized aliases. Ambiguities remain available for manual selection. Core writing is limited to title and excerpt, plus slug on new drafts. Existing post bodies, publication statuses, featured images, Elementor data and unrelated fields are outside the write destinations.
-- **Pods.** Supports ordinary text, paragraph, WYSIWYG, decimal, currency, email, website, phone, boolean and post relationships. Rich text passes through WordPress’s safe HTML filter. Field/group restrictions, conditional logic, repeats, bidirectional and custom-query relationships are excluded. Static required defaults are available for new drafts. Other required configurations can block the row.
+- **Pods.** Supports ordinary text, paragraph, WYSIWYG, decimal, currency, email, website, phone, boolean and post relationships. Numeric fields accept decimal strings that the native Pods field encoder preserves under the current field precision and locale. Rich text passes through WordPress’s safe HTML filter. Field/group restrictions, conditional logic, repeats, bidirectional and custom-query relationships are excluded. Static required defaults are available for new drafts. Other required configurations can block the row.
 - **Identity.** Slug, scoped post ID, or a configured unique nonrepeatable text, email or phone field. Existing ID and permalink changes are blocked. Relationships resolve by numeric post ID, exact slug, then exact title. The field’s target, selection limit, allowed statuses and current user's read permission are checked. Enable draft selection on the relationship field when using draft parents.
 - **Yoast.** Seven allowlisted destinations cover title, meta description, keyphrase, canonical URL, Open Graph title and description, and breadcrumb title. Canonical requires a manual mapping and an absolute HTTP(S) URL without credentials. A canonical value is metadata and does not modify routing. Client-specific indexing and rendered output require verification.
 - **Privacy.** Source and plan transients have a one-hour lifetime. Persistent history stores mapped before/intended/after values in private per-user options. Use **Remove import history** to remove those snapshots. No telemetry or external content processing is shipped.
@@ -30,9 +30,9 @@ The importer coordinates its own writes with a connection-scoped MySQL/MariaDB l
 
 | Purpose | Entry point |
 | --- | --- |
-| Audit and implementation priorities | [Engine audit](docs/AUDIT.md), [interface audit](docs/UI-REDESIGN.md), [roadmap](docs/ROADMAP.md) |
+| Audit and implementation priorities | [Engine audit](docs/AUDIT.md), [interface audit](docs/UI-REDESIGN.md), [feature parity](docs/FEATURE-PARITY.md), [roadmap](docs/ROADMAP.md) |
 | Source and REST design | [Architecture](docs/ARCHITECTURE.md) |
-| Fast checks | `php tests/smoke.php`, `php tests/engine.php`, `php tests/recovery.php`, `php tests/integration/check-fixture.php` |
+| Fast checks | `php tests/sources.php`, `php tests/smoke.php`, `php tests/engine.php`, `php tests/recovery.php`, `php tests/integration/check-fixture.php` |
 | Real WordPress and optional Chromium suite | [Disposable runner](tests/integration/README.md) |
 | UI regression checks | [Browser and React test instructions](tests/ui/README.md) |
 | Build | `python3 scripts/package.py` |

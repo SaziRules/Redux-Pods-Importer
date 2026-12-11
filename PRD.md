@@ -31,3 +31,11 @@ GPL-2.0-or-later standalone WordPress ZIP. For alpha, use bundled wp.element + p
 ## Development candidate after the master assignment
 
 The 0.2.0-alpha.1 candidate adds post-ID and configured unique-field matching, manually mapped canonical URLs, per-field changes, native read-back, persistent owner-bound history and bounded rollback. Local assets still use WordPress React. Refer to docs/ROADMAP.md for active priorities and docs/RELEASE-ACCEPTANCE.md for outstanding qualification.
+
+## Data management platform
+
+The product scope now includes import, export, migration and bulk management across WordPress installations. The approved interface remains the presentation contract. The initial supported destination is a meta-backed Pods CPT. Additional destinations must own their discovery, typed validation, writes, read-back and recovery through documented APIs. Users should be able to repeat a workflow without buying an integration, using a licence server or sending client data to Redux.
+
+The local workflow begins with a bounded file or immutable source snapshot, followed by a destination and explicit identity, field assignment, a read-only review, approval, row receipts and recovery. A portable mapping is reusable configuration. Live approval and executable plans belong to a specific source and user. Remote sources, workers, edits and migrations must preserve this distinction. Export will project explicitly selected fields through destination readers and record an owner-bound result.
+
+The functional register defines the scope across formats, sources, integrations, editing, automation and operations. Delivery proceeds by measurable native acceptance milestones. [Feature matrix](docs/FEATURE-PARITY.md) · [Roadmap](docs/ROADMAP.md)

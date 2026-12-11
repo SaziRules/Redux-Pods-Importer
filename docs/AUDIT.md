@@ -22,3 +22,19 @@ Source references for the exact Pods API behavior: [Pods::fields](https://github
 The candidate implements the configured-field boundary, server mapping, field-level planning and read-back, typed identities, status-constrained relationships, durable intent, expected cursors and bounded restore. Tests reproduce the expected invariants using synthetic data and in-memory adapters. Real data-store behavior, external save hooks, lock loss on a database reconnect, partial writes and deployment compatibility remain release gates.
 
 We inspected the version-tagged Pods implementation and verified the GitHub main head matches the imported alpha. Direct Git and package download requests failed DNS resolution in this workspace. Docker Compose was absent. A disposable MySQL process could initialize a data directory, but socket binding failed. Current evidence and outstanding acceptance items are recorded in [test results](TEST-RESULTS.md) and the [release report](RELEASE-ACCEPTANCE.md).
+
+## Platform audit · 0.4.0-alpha.1
+
+Inspected the alpha.4 runtime, routes, journal, wizard, CI harness and the installed reference's release notes and interface screenshots. The six Redux sections have runtime counterparts. Export, a preset library, scheduling, connectors and bulk editing had no route or working action. The downloadable CSV was a job report. The simple/advanced switch controlled settings visibility. The wizard was limited to a local CSV. [Feature register and reference evidence](FEATURE-PARITY.md)
+
+| Finding | Resolution and remaining evidence |
+| --- | --- |
+| Older REST callers could stage without demonstrating review. A legacy plan could survive an upgrade. | Unsigned requests produce review only; explicit staging requires a valid signature and previously unsigned plans cannot advance. Preserve receipts for jobs already started. |
+| Different identity strings could match the same physical post twice. | Compare resolved post IDs across all source rows. Regression uses two representations of the same ID; no second row can be approved. |
+| Relationship statuses can be an array, a comma-separated option or an older serialized option. | Normalize the native configuration before applying target/status restrictions. Draft relationships remain subject to the actual field and read permissions. |
+| A decimal that passes syntax checks can be rounded or reinterpreted by native Pods formatting. | Verified against the installed Pods 3.3.9.2 codecs; preflight rejects lossy inputs. Rechecking format and precision protects approval from a locale/schema change. |
+| An operator could lose extensive manual assignments on a repeated job. | The mapper now downloads and checks reusable typed assignments, including exclusions. It does not export input records or carry approval. |
+| Upload was coupled to CSV filenames. | TSV, delimited TXT and a bounded single-table ZIP use the same parser, source token, mapping, review and report. Archive extraction to disk is unnecessary. |
+| The first clone probe treated an empty destination as a failed match. | Valid empty destinations now report zero. The clone is at the parent-first import stage. Relationship verification needs created child fixtures. |
+
+The operator ran the read-only probe inside the actual Redux Labs Site Shell. WordPress 7.2 and Pods 3.3.9.2 exposed 47, 41 and 45 supported fields. All six existing services matched by ID. The two child types contained zero records in the editable statuses queried. Those observations establish the starting state, independently of the 96-row synthetic fixture. See [test results](TEST-RESULTS.md).

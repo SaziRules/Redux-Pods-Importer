@@ -1,5 +1,11 @@
 # Release acceptance
 
+## 0.4.0-alpha.1 development candidate
+
+The local clone confirmed discovery of all 133 configured fields and 28 groups, native scalar reads for six existing records and six unblocked identity matches. Local source handling, native numeric codecs, mandatory review and mapping templates passed their regression suites. Use the ZIP for development evaluation. [Evidence and archive checksum](TEST-RESULTS.md)
+
+Still open: fresh ZIP activation, a real signed write and conflict-checked restore on disposable records, persisted parent/child relationships, verified protected values after writes and a backed-up staging acceptance run. The actual clone contains the six existing services; its service-area and localized-service destinations currently have zero editable records. The platform roadmap records the remaining functional scope. [Platform register](FEATURE-PARITY.md)
+
 ## 0.3.0-alpha.4 development candidate
 
 The packaged administration redesign passed the offline import regression suites and native WebKit fixtures for all six sections. WordPress controls its own sidebar, including folded and mobile layouts. The server-side importer, REST handlers, storage and recovery paths match alpha.3. Authenticated LocalWP verification and a backed-up staging import with native Pods read-back are still required for production sign-off. [Test evidence](TEST-RESULTS.md) · [Screenshots](UI-REDESIGN.md)

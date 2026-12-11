@@ -1,5 +1,27 @@
 # Test results
 
+## 0.4.0-alpha.1 · 11 December 2026
+
+The operator ran the clone probe in the Redux Labs Site Shell, inside a read-only database transaction on WordPress 7.2 with Pods 3.3.9.2 and the actual 0.4.0-alpha.1 plugin. The following are observed counts from the local site.
+
+| Destination | Fields configured / exposed / supported | Groups | Editable records | Native scalar reads | Update-only ID matches | Blocked rows |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Service | 47 / 47 / 47 | 10 | 6 | 282 | 6 | 0 |
+| Service area | 41 / 41 / 41 | 8 | 0 | 0 | 0 | 0 |
+| Localized service | 45 / 45 / 45 | 10 | 0 | 0 | 0 | 0 |
+
+There were no existing child relations to verify. The first probe printed these counts and then exited with an error because it assumed each destination was populated. The corrected probe accepts an empty destination and still fails on invalid targets, blocked reviews or identity mismatches. The six service rows were reviewed for a synthetic title change; the probe did not stage or execute that change.
+
+| Environment | Executed checks |
+| --- | --- |
+| Local PHP 8.2.29 | 18 parser/mapping checks, 8 source-format checks including real ZIPs, 33 engine checks and 52 review/recovery checks passed. The bulk fixture mapped 133 fields across 28 groups, 96 synthetic records and 160 parent references. |
+| Installed Pods codecs | 24 additional native number/currency checks passed using Pods 3.3.9.2 code, including decimal rounding, locale changes, disabled encoders and stale schema. The 57 lines from this runner include the 33 engine checks already counted above. Storage in this runner is in memory. |
+| Installed WordPress admin code | 36 isolated native menu and preference assertions passed. |
+| Browser fixtures | 12 DOM cases across plain and pretty REST roots and 18 Apple WebKit cases at 1280, 820 and 375 px passed. Covered TSV selection, typed mapping file download/load, explicit exclusion, wrong Pod, incompatible type, missing source, fresh validation and execution/recovery workflows using generated responses. |
+| Syntax and distribution | 28 PHP and 8 JavaScript files passed syntax checks. Two independent builds each verified the same 21 bundled files. SHA-256 `96bbdd9e5a9834e4269f385a9057f4328e364ed3123f7a7c58d281e3a16d5115`. WordPress serves the versioned JS/CSS directly. |
+
+The isolated CI suite now covers a genuine multipart archive and TSV, signed approval, duplicate target IDs, native currency precision/read-back, post preservation, relationships and rollback. Docker Compose was unavailable here. These database-write and interruption cases remain open until executed on their real backend. [Native suite](../tests/integration/README.md)
+
 ## 0.3.0-alpha.4 · 11 December 2026
 
 | Check | Result |

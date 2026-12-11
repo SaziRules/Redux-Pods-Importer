@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0-alpha.1 · 2026-12-11
+
+- Require a matching, owner-bound review before staging an import. Unsigned requests return a read-only preview. Previously staged unsigned jobs must be revalidated before processing another row.
+- Detect multiple source identities that resolve to the same post ID, including alternate numeric forms. Honor native status lists for relationship targets.
+- Reject decimal and currency values that the installed Pods encoder would round or reinterpret. Include precision and effective format in the reviewed schema.
+- Import local tab-separated files, delimited text and bounded, single-table ZIP archives through the existing six-step wizard.
+- Download and reload typed mapping templates. Templates preserve exclusions and manual overrides, validate the current destination and headers, and contain no source rows or approval.
+- Add the platform feature matrix, prioritized native acceptance gates and a read-only Site Shell probe.
+
 ## 0.3.0-alpha.4 · 2026-12-11
 
 - Restore the WordPress sidebar, native folding and mobile drawer on all importer screens. Give the Redux workspace a desktop product rail and a compact header on smaller screens.

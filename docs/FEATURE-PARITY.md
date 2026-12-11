@@ -1,0 +1,50 @@
+# Functional parity register
+
+Baseline: `fea40c5`, version 0.3.0-alpha.4. Candidate: 0.4.0-alpha.1. This register tracks operator workflows and the evidence required to ship them. “Implemented” means wired through the shipping application. The test ledger identifies which paths were exercised against native codecs, browser fixtures or an actual database. “Partial” identifies the usable boundary. “Planned” has no user-facing control.
+
+## Reference evidence
+
+The installed Free 9.3.4 readme identifies manual imports, supported field plugins and add-ons, and explicitly assigns updates, advanced integrations and automation to Pro. Its bundled screenshots show source selection, destination selection, field groups, media choices, results and management tools. The reference emphasizes import/update first, mapping reuse and a separate execution summary. Redux keeps that progression, adds mandatory field-level review, and gates choices on the site's actual capabilities. The reference admin URL could not be opened from the development sandbox. License-dependent screens are documented vendor capabilities, with no live Pro execution evidence. [Free listing](https://wordpress.org/plugins/wp-ultimate-csv-importer/) · [Pro feature catalog](https://www.smackcoders.com/wp-ultimate-csv-importer-pro/features.html) · [Import guide](https://www.smackcoders.com/documentation/wp-ultimate-csv-importer-pro/wordpress-data-import-guide) · [CSV workflow](https://www.smackcoders.com/documentation/wp-ultimate-csv-importer-pro/how-to-import-csv)
+
+## Files and connections
+
+| Workflow | Reference coverage | Redux candidate | Acceptance milestone |
+| --- | --- | --- | --- |
+| Local CSV, TSV and delimited TXT | Free manual tabular import | Implemented. Quoted UTF-8/BOM, multiline values, strict headers and widths. TSV selects tabs. TXT uses the operator's delimiter. | A: same normalized rows and review for equivalent files |
+| Local ZIP | Archive/media workflows documented; exact Free archive variants unconfirmed | Partial. One top-level, unencrypted delimited table, bounded before and during decompression. Requires ZipArchive. | A: reject multi-member, nested and oversized input |
+| XML and JSON | Vendor documents XML intake and JSON export. JSON intake is a Redux requirement. | Planned. Record-path selection, bounded nesting, repeated/null values and explicit flattening rules. | C: preview and import equivalent records from both |
+| XLSX and legacy XLS | Free listing describes Excel | Planned. Distinct readers, sheet/header choice, literal cell types, date handling and formula policy. | C: binary and OpenXML fixtures with the same results |
+| URL, FTP/SFTP, Sheets, cloud drives | Source selection; Free Sheets, Pro scheduling/transfer and Drive/OneDrive | Planned. Validate final destination on redirects, verify remote host identity, bind secrets to connection owner and retain a local immutable copy for review. | F: expired credentials, redirected host, changed file, safe retry |
+| REST and external SQL sources | Pro API and MySQL/MariaDB/PostgreSQL/SQL Server migration | Planned. Read-only credentials, paged cursors, stable identity and snapshot of reviewed source. | F: repeat a page/restart without losing or doubling rows |
+| Large source files and stored files | Vendor batch controls and file management | Partial. 4 MiB, 1,000 rows, 200 columns, 50,000 data cells. Source and plan expire after an hour. No browsable raw-file library. | B/F: bounded-memory ingestion, quotas, retention and ownership |
+
+## Destinations and relationships
+
+| Workflow | Reference coverage | Redux candidate | Acceptance milestone |
+| --- | --- | --- | --- |
+| WordPress posts/pages/CPTs | Free manual import; updates Pro | Partial. Writable meta-backed Pods CPTs, draft creation, title/excerpt, immutable existing permalink. Built-in posts/pages and arbitrary meta are unavailable. | A/D: preserved body, builder data, status, ID and URL; separate opt-in for new destinations |
+| Users, roles, taxonomy, media library | Free/add-ons cover these content families | Planned. Parent terms, user identity and permissions, attachment metadata and deduplication need separate adapters. | D: preserve existing identities and block privilege escalation |
+| Native Pods fields/groups/defaults | Advanced Pods in Pro | Partial. Configured ordinary scalars, safe HTML, numeric/currency, supported literal defaults, group restrictions and post relationships. Conditional fields, repeaters, dates, ACT/table storage and other target types remain gaps. | A/D: read supported writes back through Pods on two schemas |
+| Relations and dependency order | Pro related fields and advanced mappings | Partial. Exact ID/slug/title matching scoped to configured target and statuses; multi-value cardinality; operator imports parents first. No cross-source dependency planner. | A/D: 160 expected links, ambiguous/missing parent blocks before writes |
+| ACF, Meta Box, JetEngine, Toolset and field creation | Basic ACF/JetEngine Free; complex field plugins Pro | Planned. Discover plugin definition, typed repeaters and ownership; separately approve additive schema changes. | D: two independent schemas per adapter; read-back and restore through vendor API |
+| WooCommerce, customers and orders | Simple products via Free ecosystem; advanced operations in Pro | Planned. Products/variations/attributes first, then customers/orders, stock/price sync and selective export. | E: verify with Woo CRUD, preserve variation parents and order totals |
+| SEO | Yoast and Rank Math in reference ecosystem | Partial. Seven Yoast metadata destinations gated on presence, manual canonical. Rank Math, rendered/indexed output and conflicts between SEO providers remain open. | A/D: owning API and rendered metadata, unchanged routing |
+| Featured images/galleries/remote media | Vendor media workflow includes matching, reuse and overwrite options | Planned. Existing featured images protected. Local attachments, idempotent reuse and separately approved downloads precede replacement. | D/F: duplicate media and failed transfer leave original associations intact |
+| Multilingual, page builders, EDD/LMS, extensions | Vendor advertises multilingual and specialist integrations | Planned by demand. Preserve opaque builder data; add explicit adapters for translatable IDs and product/course structures. | G: round-trip translated identities, references and native rendering |
+
+## Operator workflow and operations
+
+| Workflow | Reference coverage | Redux candidate | Acceptance milestone |
+| --- | --- | --- | --- |
+| Easy/advanced modes, source preview, system checks | Reference source/configuration wizard and system status | Implemented for supported sources. Wizard, Explorer, owner defaults and diagnostics ship; advanced options affect real parsing/matching. | A: six sections, keyboard/mobile, both REST URL styles |
+| Automatic/manual mapping, samples, filtering | Reference groups and draggable mapping | Implemented. Confidence, ambiguity, keyboard/table and visual assignment, explicit exclusion and search across 100+ fields. | A: identical assignment and review from both views |
+| Mapping templates and import presets | Pro template import/export | Partial. Local JSON assignment files carry source headers and typed destinations, including exclusions. Import strategy, credentials, consent, samples and record values are outside the format. Named server presets and an owned library are planned. | B: portability plus rejected schema/column drift; owner isolation for saved presets |
+| Transforms, conditional row filters, duplicate policy | Pro advanced mapping/filtering and updates | Partial. Built-in type coercion and blank policy. No general transforms or predicate editor. | B/C: side-effect-free operators, per-row reasons, identical review and execution |
+| Create, update, upsert, synchronize, bulk edit | Manual create Free; updates, live editor and fast sync Pro | Partial. Scoped ID/slug/unique matching, duplicate target rejection. No automatic deletion, stock sync or spreadsheet editor. | A/E: confirm destructive edits, no duplicate IDs or unreviewed changes |
+| Batching, retry, pause/resume and schedules | Pro recurring imports/exports, failed-record queue | Partial. One acknowledged row per request, resumable running journal with unexpired plan. No unattended worker, persisted pause or timed job. | B/F: crash before/after write, retry at saved cursor, missed schedule policy |
+| History, logs, reports, snapshots and rollback | Vendor history, file management and database tools | Partial. Private per-owner history, row intents and downloadable result CSV. Restore supported updates only. Draft creation, partial rows and full database snapshots lack automatic reversal. | A/B/G: prevent stale restore, preserve unrelated fields and verify recovery |
+| Content export and migrations | Exporter add-on and Pro filtering, column composer/cloud destinations | Planned. Result CSV is an execution report. Implement field/record selection, stable pagination, safe files and relationship-aware reimport. | B/G: filtered projections and same-fixture export/import round trip |
+| API automation, webhooks, Slack, key management, client mode | Pro | Planned. Current REST routes use administrator cookies and nonces. Scope service credentials per connection; signed, deduplicated events; explicit recipient and data selection. | F: auth revocation, replay, redaction, recipient isolation |
+| Product feeds, maintenance, compatibility | Merchant/Meta feeds and database tools in Pro | Planned. Expand diagnostics, capability matrix, feed adapters and evidence-based maintenance after core migration. | E/G: validate feed against target format and restore in isolated environment |
+
+Update this file with each delivered workflow. Record test runs in [test results](TEST-RESULTS.md) and milestone exit conditions in [roadmap](ROADMAP.md). New sources must feed the same review and recovery path. Keep unavailable operations out of the UI.

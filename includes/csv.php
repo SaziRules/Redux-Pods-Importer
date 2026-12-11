@@ -70,7 +70,7 @@ final class RPI_CSV {
                 throw new RuntimeException("CSV record $record has an inconsistent number of columns.");
             }
             $count = count($rows) + 1;
-            if ($count > RPI_Engine::MAX_ROWS || $count * count($headers) > 50000) {
+            if ($count > RPI_Engine::MAX_ROWS || $count * count($headers) > RPI_Engine::MAX_CELLS) {
                 throw new RuntimeException('Split the CSV into files of at most 1,000 rows and 50,000 data cells.');
             }
             $rows[] = array_combine($headers, $cells);

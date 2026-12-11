@@ -1,0 +1,17 @@
+No syntax errors detected in redux-pods-importer.php
+No syntax errors detected in includes/engine.php
+No syntax errors detected in includes/rest.php
+PASS JavaScript syntax
+PASS BOM and header parsing
+PASS Quoted commas, escaped quotes and multiline HTML preserved
+PASS Duplicate headers rejected
+PASS Ragged rows rejected
+PASS Semicolon delimiter
+PASS Normalized label, alias and unsupported-field mapping
+PASS Ambiguous normalized mapping skipped
+PASS False boolean preserved
+PASS Invalid numeric value rejected
+PASS mp_service: 47 exact custom-field mappings / 6 CSV records
+PASS mp_service_area: 41 exact custom-field mappings / 10 CSV records
+PASS mp_area_service: 45 exact custom-field mappings / 80 CSV records
+PASS All three supplied datasets accounted for (96 records / 133 fields)

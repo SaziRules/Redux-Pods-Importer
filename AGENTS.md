@@ -1,0 +1,22 @@
+# Agent operating instructions
+
+Read PRD.md, README.md, docs/ARCHITECTURE.md and docs/ACCEPTANCE.md before changing code. Treat README limitations as real blockers, not features. The repository contains an executable development alpha, not a production-certified product.
+
+## Rules
+- Never run writes against a client production site. Use a disposable local WordPress or backed-up staging clone; obtain explicit human approval before any real client import.
+- Keep runtime generic. No Miracle Plumbing fixtures, credentials, tokens or environment-specific URLs in the distributable. No external telemetry or dependency on a licence server.
+- Use Pods public APIs for custom fields and relationship writes; WordPress APIs for core and allowlisted Yoast metadata. No SQL writes to Pods tables. Do not alter Elementor post meta, existing permalink, post type, status, featured images, or unrelated metadata.
+- REST authorization must remain server-side: capability, nonce, owner binding, target and field allowlists, fresh validation, explicit live-update consent. Never trust browser-provided IDs, mappings or plan results without validation. Escape UI output, sanitize safe HTML, avoid CSV formula injection.
+- New posts are drafts. Match existing by post type + normalized slug. Block ambiguous matches; no arbitrary duplicate suffixes. Preserve blank fields by default. Never silently discard errors or label partial writes successful.
+- One agent owns one task/branch. Keep changes reviewable; add tests and update docs. Do not claim tests passed unless actually executed. Do not overwrite another agent's work.
+
+## First tasks for Codex
+1. Set up disposable WordPress + exact Pods 3.3.9.2 and Yoast test environment (wp-env/Docker or existing staging clone). Verify public API return shapes and post relationship configuration. Add integration tests covering every release gate.
+2. Audit alpha engine, especially required/conditional/read-only fields, relationship query constraints, schema change detection, native save result and read-back. Improve per-field diff and snapshot/rollback before production.
+3. Verify admin asset loading and REST routing including plain permalinks. Add job persistence, safe lock recovery, structured errors and automated integration tests. Commit each task separately.
+
+## Frontend agent (AGY or equivalent)
+Work against mocked API fixtures first; browser-test actual UI on staging afterward. Improve visual spacing, accessibility, mobile, source previews, field-level diffs, loading/error states, optional TypeScript/Vite migration. Keep scope isolated to plugin. Preserve exact logo asset and real workflow, never substitute mock success. No fabricated data in production UI.
+
+## Review agent (Claude Code)
+Independent security/data integrity review: REST nonce/capabilities, ID ownership, path/upload handling, HTML and CSV injection, update status/slug preservation, Pods constraints, stale sessions, concurrency, partial writes, reindexing and privacy. Add adversarial tests. Report findings with severity and reproducible steps. Do not sign off until critical/high issues fixed and integration suite passes.

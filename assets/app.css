@@ -210,7 +210,9 @@
   #rpi-app .rpi-overview, #rpi-app .rpi-ledger { grid-template-columns: minmax(0,1fr); gap: 24px; }
   #rpi-app .rpi-index { border-top: 1px solid var(--rpi-rule); }
   #rpi-app .rpi-metrics { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; margin-top: 16px; }
-  #rpi-app .rpi-metrics > div { display: flex; flex-direction: column-reverse; align-items: start; justify-content: end; gap: 6px; padding: 0 0 10px; }
+  #rpi-app .rpi-metrics > div { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; align-items: start; gap: 6px; padding: 0 0 10px; }
+  #rpi-app .rpi-metrics dd { grid-row: 1; }
+  #rpi-app .rpi-metrics dt { grid-row: 2; }
   #rpi-app .rpi-feature { min-height: 270px; }
   #rpi-app .rpi-system-grid, #rpi-app .rpi-explorer { grid-template-columns: minmax(0,1fr); }
   #rpi-app .rpi-catalog select { width: auto; }
@@ -227,7 +229,7 @@
   #rpi-app .rpi-page-title .rpi-description { font-size: 13px; }
   #rpi-app .rpi-mode { display: flex; align-items: center; gap: 8px; }
   #rpi-app .rpi-mode legend { float: left; padding-top: 7px; margin-inline-end: 7px; }
-  #rpi-app .rpi-feature { min-height: 255px; padding: 22px; background-position: 54% center; }
+  #rpi-app .rpi-feature { min-height: 255px; padding: 22px; background-position: 33% center; }
   #rpi-app .rpi-feature::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #080e17 1%, #080e17ee 28%, #080e178a 55%, transparent 76%); }
   #rpi-app .rpi-feature-copy { width: 68%; }
   #rpi-app .rpi-feature p { font-size: 12px; }

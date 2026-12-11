@@ -4,6 +4,13 @@ require_once __DIR__ . '/csv.php';
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/mapping.php';
 
+/** Supplies a recovery identity when a content API fails after the record is known. */
+final class RPI_Row_Write_Error extends RuntimeException {
+    public function __construct(public int $record_id, Throwable $cause) {
+        parent::__construct("Record $record_id may be partially written. " . $cause->getMessage(), 0, $cause);
+    }
+}
+
 final class RPI_Engine {
     const MAX_BYTES = 4194304;
     const MAX_ROWS = 1000;
@@ -31,6 +38,12 @@ final class RPI_Engine {
             if ($detail['column'] !== null) $map[$key] = $detail['column'];
         }
         return $map;
+    }
+
+    public static function seo_meta_key(string $destination): string {
+        $key = str_starts_with($destination, 'yoast:') ? substr($destination, 6) : $destination;
+        if (!isset(self::SEO[$key])) throw new RuntimeException('Unknown SEO destination.');
+        return self::SEO[$key][1];
     }
 
     private static function lookup(string $type, array $query): array {
@@ -255,7 +268,7 @@ final class RPI_Engine {
     /** Compare database representations without rounding decimal strings or treating an unchecked box as missing. */
     private static function stored(array $field, $value): mixed {
         if ($field['type'] === 'pick') {
-            if ($value === false || $value === null || $value === '' || $value === 0) $value = [];
+            if ($value === false || $value === null || $value === '' || $value === 0 || $value === '0') $value = [];
             $ids = [];
             foreach ((array) $value as $id) {
                 if (!is_numeric($id) || (int) $id <= 0) throw new RuntimeException('Pods returned an unrecognized related ID.');
@@ -264,6 +277,7 @@ final class RPI_Engine {
             if (empty($field['multiple']) && count($ids) > 1) throw new RuntimeException('Multiple values in single relationship.');
             return $field['multiple'] ? $ids : ($ids[0] ?? 0);
         }
+        if ($field['type'] === 'boolean' && is_bool($value)) return (int) $value;
         if ($value === null || $value === false) $value = '';
         if (!is_scalar($value)) throw new RuntimeException('Unexpected stored value shape.');
         if ($value !== '' && $field['type'] === 'boolean') {
@@ -290,7 +304,7 @@ final class RPI_Engine {
             $field = $schema[$key];
             switch ($field['group']) {
                 case 'Core': $value = get_post_field($key, $id, 'raw'); break;
-                case 'SEO': $value = get_post_meta($id, self::SEO[$key][1], true); break;
+                case 'SEO': $value = get_post_meta($id, self::seo_meta_key($key), true); break;
                 case 'Pods':
                     $value = $field['type'] === 'pick'
                         ? $pod->field(['name'=>$key, 'output'=>'ids', 'raw'=>true])
@@ -354,7 +368,7 @@ final class RPI_Engine {
                 $saved = wp_update_post(wp_slash(['ID'=>$id] + $item['core']), true);
                 if (is_wp_error($saved) || !$saved) throw new RuntimeException('Core update failed.');
             }
-            foreach ($item['seo'] as $key => $value) update_post_meta($id, self::SEO[$key][1], wp_slash($value));
+            foreach ($item['seo'] as $key => $value) update_post_meta($id, self::seo_meta_key($key), wp_slash($value));
             $post = get_post($id);
             if (!$post || $post->post_type !== $type || $post->post_name !== $slug || $post->post_status !== $item['status']) {
                 throw new RuntimeException('Post identity or status changed.');
@@ -364,7 +378,7 @@ final class RPI_Engine {
             }
             return $id;
         } catch (Throwable $error) {
-            throw new RuntimeException("Record $id may be partially written. " . $error->getMessage(), 0, $error);
+            throw new RPI_Row_Write_Error($id, $error);
         }
     }
 }

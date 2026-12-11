@@ -8,7 +8,7 @@ window.rpiTest = function installFixture(root) {
     {key: 'restricted', label: 'Restricted field', type: 'file', group: 'Pods', supported: false, reason: 'Unsupported type'}
   ];
   const suggestions = {post_name: 'slug', heading: 'headline'};
-  const record = {row: 2, slug: 'sample', id: 12, status: 'updated', message: '', can_rollback: true};
+  const record = {row: 2, slug: 'sample', id: 12, status: 'updated', message: '+2 "credits"', can_rollback: true};
   const existing = {row: 2, slug: 'sample', id: 12, action: 'update', warnings: ['Live record'], errors: [], changes: {heading: {before: 'Earlier', after: 'Updated'}}};
   let trips = 0;
   let rejectDiscard = true;
@@ -115,6 +115,17 @@ window.rpiScenario = async function scenario(calls, measureLayout) {
   await click('Execute import');
   await wait(() => document.body.textContent.includes('Import complete'), 'execution');
   assert(calls.filter(c=>c.route==='execute').map(c=>c.json.cursor).join(',') === '0,1','Incorrect execution cursor sequence');
+  let reportBlob;
+  URL.createObjectURL = blob => { reportBlob = blob; return 'blob:synthetic-report'; };
+  URL.revokeObjectURL = () => {};
+  HTMLAnchorElement.prototype.click = function () {};
+  await click('Download report');
+  const csv = await new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsText(reportBlob);
+  });
+  assert(csv.includes(`"'+2 ""credits"""`), 'Spreadsheet prefix and embedded quotes must be escaped');
   await click('Import history');
   await click('Inspect import');
   await click('Inspect row 2');

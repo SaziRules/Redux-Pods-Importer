@@ -22,3 +22,7 @@ Correct post type selected, 100% intended field mappings for supplied Miracle fi
 
 ## Distribution
 GPL-2.0-or-later standalone WordPress ZIP. For alpha, use bundled wp.element + plain JS/CSS to remove build dependency. A later React/TypeScript/Vite migration may improve maintainability but must keep self-contained deployment; no Next.js server. No paid import dependency.
+
+## Development candidate after the master assignment
+
+The 0.2.0-alpha.1 candidate adds post-ID and configured unique-field matching, manually mapped canonical URLs, per-field changes, native read-back, persistent owner-bound history and bounded rollback. Local assets still use WordPress React. Refer to docs/ROADMAP.md for active priorities and docs/RELEASE-ACCEPTANCE.md for outstanding qualification.

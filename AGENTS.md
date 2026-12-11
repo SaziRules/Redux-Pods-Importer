@@ -20,3 +20,9 @@ Work against mocked API fixtures first; browser-test actual UI on staging afterw
 
 ## Review agent (Claude Code)
 Independent security/data integrity review: REST nonce/capabilities, ID ownership, path/upload handling, HTML and CSV injection, update status/slug preservation, Pods constraints, stale sessions, concurrency, partial writes, reindexing and privacy. Add adversarial tests. Report findings with severity and reproducible steps. Do not sign off until critical/high issues fixed and integration suite passes.
+
+## Current development workflow
+
+Use develop for integration and a feature branch per workstream. Read docs/AUDIT.md, docs/ROADMAP.md and docs/RECOVERY.md before changing the import or restore contract. ID and supported unique-field matching are now available. Preserve an existing slug for every matching strategy.
+
+Generate the distribution through scripts/package.py. Use tests/integration/run.sh with its freshly provisioned database for the native acceptance gate. Set RPI_BROWSER=1 for the WordPress admin browser test. Report separately which checks ran against in-memory doubles, real WordPress and staging. Keep historical alpha evidence in docs/TEST-RESULTS.txt and record current evidence in docs/TEST-RESULTS.md.

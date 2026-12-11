@@ -28,18 +28,8 @@ done
 if [ -n "${RPI_PLUGIN_ZIP:-}" ]; then
     cp "$RPI_PLUGIN_ZIP" "$scratch/importer.zip"
 else
-    python3 - "$scratch/importer.zip" <<'PY'
-from pathlib import Path
-from sys import argv
-from zipfile import ZipFile, ZIP_DEFLATED
-with ZipFile(argv[1], 'w', ZIP_DEFLATED) as bundle:
-    for root in ['redux-pods-importer.php', 'includes', 'assets', 'readme.txt']:
-        path = Path(root)
-        files = sorted(path.rglob('*')) if path.is_dir() else [path]
-        for f in files:
-            if f.is_file():
-                bundle.write(f, 'redux-pods-importer/' + f.as_posix())
-PY
+    python3 scripts/package.py --output-dir "$scratch/build"
+    cp "$scratch"/build/redux-pods-importer-*.zip "$scratch/importer.zip"
 fi
 chmod 755 "$scratch"
 chmod 644 "$scratch"/*.zip
@@ -54,3 +44,14 @@ done
 for step in core plugins lifecycle schemas constraints verify readback; do
     compose exec -T -u www-data wordpress php "/rpi-tests/$step.php"
 done
+
+if [ "${RPI_BROWSER:-0}" = 1 ]; then
+    browser_version=1.55.0
+    npm install --prefix "$scratch/browser" --ignore-scripts --no-audit --no-fund "playwright-core@$browser_version"
+    # Both containers use the same loopback interface. The lab has no published ports.
+    container=$(compose ps -q wordpress)
+    compose exec -T -u www-data wordpress php /rpi-tests/browser-session.php |
+        docker run --rm -i --network "container:$container" \
+          -v "$scratch/browser/node_modules:/rpi-modules:ro" -v "$PWD/tests/integration:/rpi-tests:ro" \
+          -e NODE_PATH=/rpi-modules "mcr.microsoft.com/playwright:v$browser_version-noble" node /rpi-tests/browser.cjs
+fi

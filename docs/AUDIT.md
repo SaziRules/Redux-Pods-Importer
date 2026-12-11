@@ -13,3 +13,9 @@ Baseline: main at 00aaa7e. All 17 files from the supplied archive were present a
 | Release gate | Only standalone syntax/helper results accompanied the package. There was no repeatable WordPress environment, client-safe synthetic integration case, rollback verification or browser evidence. | Verify deployment, native read-back, protected data, retries and recovery on disposable WordPress. Independently approve staging. |
 
 Source references for the exact Pods API behavior: [Pods::fields](https://github.com/pods-framework/pods/blob/3.3.9.2/classes/Pods.php), [Whatsit::get_all_fields](https://github.com/pods-framework/pods/blob/3.3.9.2/src/Pods/Whatsit.php), [relationship field API](https://github.com/pods-framework/pods/blob/3.3.9.2/src/Pods/Whatsit/Field.php). The integration suite and test results supply separate runtime evidence.
+
+## Disposition in 0.2.0-alpha.1
+
+The candidate implements the configured-field boundary, server mapping, field-level planning and read-back, typed identities, status-constrained relationships, durable intent, expected cursors and bounded restore. Tests reproduce the expected invariants using synthetic data and in-memory adapters. Real data-store behavior, external save hooks, lock loss on a database reconnect, partial writes and deployment compatibility remain release gates.
+
+We inspected the version-tagged Pods implementation and verified the GitHub main head matches the imported alpha. Direct Git and package download requests failed DNS resolution in this workspace. Docker Compose was absent. A disposable MySQL process could initialize a data directory, but socket binding failed. Current evidence and outstanding acceptance items are recorded in [test results](TEST-RESULTS.md) and the [release report](RELEASE-ACCEPTANCE.md).

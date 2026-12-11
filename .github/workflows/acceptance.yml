@@ -1,0 +1,36 @@
+name: Importer acceptance
+on:
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  disposable-wordpress:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run standalone checks and package the candidate
+        run: |
+          set -eu
+          php tests/smoke.php
+          php tests/engine.php
+          php tests/recovery.php
+          php tests/integration/check-fixture.php
+          node --check assets/app.js
+          python3 scripts/package.py
+      - name: Verify the packaged plugin in WordPress and Chromium
+        env:
+          RPI_BROWSER: "1"
+        run: |
+          set -eu
+          export RPI_PLUGIN_ZIP="$(realpath dist/redux-pods-importer-*.zip)"
+          ./tests/integration/run.sh
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: tested-wordpress-plugin
+          path: dist/*.zip

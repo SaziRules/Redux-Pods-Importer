@@ -22,7 +22,7 @@ final class FieldDouble extends ArrayObject {
     public function get_related_object_name() { return 'course'; }
     public function get_related_object_type() { return 'post_type'; }
     public function get_single_multi() { return $this['multiple'] ?? 'single'; }
-    public function get_limit() { return 1; }
+    public function get_limit() { return $this['limit'] ?? 1; }
     public function get_bidirectional_field() { return null; }
 }
 final class PodDouble extends ArrayObject {
@@ -97,10 +97,10 @@ function pods($type, $id = 0) {
 
 $fields = [];
 foreach ([
-    'code'=>['unique'=>1], 'headline'=>['required'=>1,'default_value'=>'Untitled'],
-    'intro'=>['type'=>'wysiwyg'], 'credit'=>['type'=>'number'],
+    'enabled'=>['type'=>'boolean'], 'code'=>['unique'=>1], 'headline'=>['required'=>1,'default_value'=>'Untitled'],
+    'seo_title'=>[], 'intro'=>['type'=>'wysiwyg'], 'credit'=>['type'=>'number'],
     'parent'=>['type'=>'pick','pick_post_status'=>['draft','publish']], 'published_parent'=>['type'=>'pick'],
-    'conditional'=>['conditional'=>1], 'hidden_info'=>['restricted'=>1], 'post_content'=>[], 'content'=>[],
+    'related'=>['type'=>'pick','multiple'=>'multi','limit'=>2,'pick_post_status'=>['_pods_any']], 'conditional'=>['conditional'=>1], 'hidden_info'=>['restricted'=>1], 'post_content'=>[], 'content'=>[],
 ] as $key => $options) {
     $fields[$key] = new FieldDouble($options + ['name'=>$key,'label'=>ucfirst($key),'type'=>'text']);
 }
@@ -116,11 +116,16 @@ function plan_row(array $row, array $options = []): array {
 }
 
 $schema = RPI_Engine::schema('course');
-check(!isset($schema['post_content'], $schema['content']) && !$schema['conditional']['supported'] && !$schema['hidden_info']['supported'], 'Native object aliases and restricted fields excluded from writes');
+check(!isset($schema['post_content']) && !isset($schema['content']) && !$schema['conditional']['supported'] && !$schema['hidden_info']['supported'], 'Native object aliases and restricted fields excluded from writes');
 check($schema['headline']['group_label'] === 'Course details' && $schema['headline']['default'] === 'Untitled' && $schema['code']['unique'], 'Group, supported literal default and unique descriptor');
+check($schema['seo_title']['group'] === 'Pods' && $schema['yoast:seo_title']['group'] === 'SEO'
+    && !RPI_Engine::auto_map(['seo_title'], $schema), 'Colliding Pods and Yoast names need an explicit destination');
+check(RPI_Engine::seo_meta_key('yoast:seo_title') === '_yoast_wpseo_title', 'Qualified Yoast destination resolves to allowlisted metadata');
 check(!isset(RPI_Engine::auto_map(['seo_canonical'], $schema)['seo_canonical']), 'Canonical always requires manual mapping');
 denied(fn()=>RPI_Engine::convert($schema['seo_canonical'],'relative/path','|'), 'Relative canonical rejected');
 $row = ['post_id'=>'5', 'post_title'=>'Algebra', 'headline'=>'First', 'intro'=>'<p>Text</p>', 'parent'=>'draft-parent', 'seo_canonical'=>'https://example.test/course'];
+$meta[5]['enabled'] = false;
+check(RPI_Engine::values('course', 5, ['core'=>[], 'data'=>['enabled'=>0], 'seo'=>[]])['enabled'] === 0, 'Logical false read from Pods is distinct from absent');
 $before = serialize([$posts, $meta]);
 $plan = plan_row($row, ['match_by'=>'post_id','mode'=>'update']);
 check(!$plan['errors'] && $plan['id'] === 5 && $plan['changes']['headline'] === ['before'=>'Old','after'=>'First'] && $plan['warnings'], 'ID-matched preview includes prior values and live warning');
@@ -148,5 +153,18 @@ check(!$plan['errors'] && $plan['data']['headline'] === 'Untitled', 'New record 
 $new = RPI_Engine::write('course', $plan, false);
 check($posts[$new]->post_status === 'draft' && $meta[$new]['code'] === 'T-6' && $meta[$new]['headline'] === 'Untitled', 'Draft creation by unique key');
 check(plan_row(['post_name'=>'algebra','code'=>'T-6'])['errors'], 'Conflicting mapped unique value blocked');
+$multiple = plan_row(['post_name'=>'algebra','related'=>'9|calculus']);
+check(!$multiple['errors'] && $multiple['data']['related'] === [9,$new], 'Multiple relationship IDs resolve in source order');
+check(plan_row(['post_name'=>'algebra','related'=>'9|draft-parent'])['errors'], 'Duplicate related record blocks preflight');
+check(plan_row(['post_name'=>'algebra','related'=>'5|9|calculus'])['errors'], 'Native multiple-selection limit honored');
+$drop_write = true;
+$partial = plan_row(['post_name'=>'partial-draft','post_title'=>'Partial draft','headline'=>'Value']);
+try {
+    RPI_Engine::write('course', $partial, false);
+    throw new LogicException('Expected partial-row failure.');
+} catch (RPI_Row_Write_Error $error) {
+    check($posts[$error->record_id]->post_name === 'partial-draft', 'Partial draft failure carries its recoverable post ID');
+}
+$drop_write = false;
 $permit = false;
 denied(fn()=>RPI_Engine::write('course',$plan,false), 'Revoked target capability stops execution');

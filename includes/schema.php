@@ -39,7 +39,7 @@ final class RPI_Schema {
         }
         foreach ($pod->get_fields() as $f) {
             $name = (string) $f['name'];
-            if (isset($fields[$name]) || isset(RPI_Engine::SEO[$name]) || in_array($name, $reserved, true)
+            if (isset($fields[$name]) || in_array($name, $reserved, true)
                 || !preg_match('/^[a-z][a-z0-9_]*$/D', $name)) continue;
             $kind = (string) $f['type'];
             $group = $f->get_group_object();
@@ -71,7 +71,7 @@ final class RPI_Schema {
             } elseif (!in_array($kind, self::SCALAR, true)) {
                 $reason = 'Unsupported field type.';
             }
-            if (self::restricted($f) || ($group && (!is_object($group) || self::restricted($group)))) {
+            if (self::restricted($f) || (!empty($f['group']) && !is_object($group)) || (is_object($group) && self::restricted($group))) {
                 $reason = 'Field or group has a visibility, permission or edit restriction.';
             }
             if ($f->is_repeatable() || !empty($f['read_only']) || !empty($f['readonly']) || !empty($f['hidden'])) {
@@ -90,8 +90,14 @@ final class RPI_Schema {
         }
         if (defined('WPSEO_VERSION')) {
             foreach (RPI_Engine::SEO as $key => [$label, $meta, $aliases]) {
-                $fields[$key] = ['key'=>$key, 'label'=>$label, 'type'=>$key === 'seo_canonical' ? 'website' : 'text',
-                    'group'=>'SEO', 'aliases'=>$aliases, 'manual_only'=>$key === 'seo_canonical'];
+                $collision = isset($fields[$key]);
+                $destination = $collision ? 'yoast:' . $key : $key;
+                if ($collision) {
+                    $fields[$key]['manual_only'] = true;
+                    if ($fields[$key]['supported']) $fields[$key]['reason'] = 'Choose the Pods or Yoast destination explicitly.';
+                }
+                $fields[$destination] = ['key'=>$destination, 'label'=>$label, 'type'=>$key === 'seo_canonical' ? 'website' : 'text',
+                    'group'=>'SEO', 'aliases'=>$aliases, 'manual_only'=>$collision || $key === 'seo_canonical'];
             }
         }
         return $fields;
@@ -99,6 +105,6 @@ final class RPI_Schema {
 
     private static function restricted($object): bool {
         return !pods_permission($object) || pods_has_permissions($object)
-            || $object->is_conditional_logic_enabled() || !empty($object['depends-on']) || !empty($object['excludes-on']);
+            || !empty($object['enable_conditional_logic']) || $object->is_conditional_logic_enabled() || !empty($object['depends-on']) || !empty($object['excludes-on']);
     }
 }

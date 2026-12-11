@@ -1,0 +1,36 @@
+# Test results · 0.2.0-alpha.1
+
+Executed on 11 December 2026 from the integrated source and its generated ZIP. The previous release’s supplied test log remains in `TEST-RESULTS.txt`.
+
+| Check executed | Result |
+| --- | --- |
+| PHP 8.1.22 CLI lint | All runtime and test PHP files passed. The PHP files extracted from the ZIP also passed. |
+| PHP parser and mapping smoke suite | 18 passed, including BOM before a quoted header, multiline rich text, malformed quoting, ambiguous mapping and the 1,000-row limit. |
+| Isolated engine contract suite | 30 passed. In-memory WordPress/Pods adapters exercised scoped identities, collisions, defaults, consent, changed values, read-back failures, protected content, partial drafts, required fields and relationship restrictions. |
+| Recovery state-machine suite | 28 passed. In-memory storage exercised owner isolation, interrupted/partial writes, stale plans, expected cursor replay, bounded restore, retention and failed revocation. |
+| Synthetic CSV round trip | 10/9/9 groups across three schemas. All 47/41/45 custom-field mappings passed across 6/10/80 records. Both parent reference columns accounted for 160 source values. |
+| React DOM flow, Node 22.23.5 | Passed with both plain and pretty REST roots. The shipping interface ran with real React and a simulated REST service. Covered destination selection, escaping, mapping override, preflight invalidation, consent, progress, spreadsheet-safe report encoding, history and rollback. |
+| ZIP verification | 18 distribution files matched their source bytes. A second build produced identical bytes. CRC, packaged JavaScript syntax, PHP lint and all three emblem comparisons passed. |
+
+## Compatibility evidence
+
+| Environment | Status |
+| --- | --- |
+| PHP 8.1.22 / Node 22.23.5 | Standalone checks executed. Node is used only for development tests. |
+| WordPress 6.8.3 / PHP 8.2 / MariaDB 10.11.11 / Pods 3.3.9.2 / Yoast 25.8 | Pinned disposable integration matrix. The runner stopped before provisioning because Docker Compose is unavailable. The shell also failed DNS resolution for the official package host. |
+| Local MySQL 8.0.16 | A disposable data directory initialized. The sandbox denied database socket creation. Cross-process locking and interruption remain unverified. |
+| Chromium | Local Playwright launches of installed Chrome exited with SIGABRT before page load. Desktop/mobile rendering and live WordPress browser interactions remain open. |
+| PHP 8.0 and WordPress 6.5 minimums in plugin header | Declared minimums. This run did not qualify these combinations. |
+| Client staging | Pending. All executed fixtures were synthetic. |
+
+## Reproduce the release gate
+
+Build with `python3 scripts/package.py`. On a Docker-capable host with npm, run the exact archive through both the native and browser suites:
+
+```sh
+RPI_BROWSER=1 \
+RPI_PLUGIN_ZIP="$PWD/dist/redux-pods-importer-0.2.0-alpha.1.zip" \
+./tests/integration/run.sh
+```
+
+The expected native evidence includes 4,292 post-import field checks via Pods, 160 resolved parent IDs, six preserved pre-existing IDs, protected metadata checks and dry-run content snapshots. This remains an outstanding gate. [Disposable suite](../tests/integration/README.md) · [Isolated UI tests](../tests/ui/README.md)

@@ -31,7 +31,7 @@ final class RPI_Recovery {
                     if (!is_string($snap['before'][$key]) || $snap['before'][$key] === '') return false;
                     if ($group === 'data' && (!empty($field['unique']) ||
                         !in_array($field['type'], ['text', 'paragraph', 'wysiwyg', 'website', 'email', 'phone'], true))) return false;
-                    if ($group === 'seo' && !isset(RPI_Engine::SEO[$key])) return false;
+                    if ($group === 'seo' && $field['group'] !== 'SEO') return false;
                 }
             }
         }
@@ -69,7 +69,7 @@ final class RPI_Recovery {
     public static function restore(string $type, array $snap, array $restore): void {
         $id = $snap['id'];
         if ($restore['data']) {
-            $saved = pods($type, $id)->save($restore['data']);
+            $saved = pods($type, $id)->save($restore['data'], null, $id, ['allow_custom_fields'=>false]);
             if (is_wp_error($saved) || !is_numeric($saved) || (int)$saved !== $id) {
                 throw new RuntimeException('Pods could not restore all mapped fields.');
             }
@@ -79,7 +79,7 @@ final class RPI_Recovery {
             if (is_wp_error($saved) || (int)$saved !== $id) throw new RuntimeException('WordPress could not restore the core fields.');
         }
         foreach ($restore['seo'] as $key => $value) {
-            update_post_meta($id, RPI_Engine::SEO[$key][1], wp_slash($value));
+            update_post_meta($id, RPI_Engine::seo_meta_key($key), wp_slash($value));
         }
         self::identity($type, $snap);
         if (RPI_Engine::values($type, $id, $restore) !== $snap['before']) {

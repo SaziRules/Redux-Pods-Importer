@@ -105,7 +105,7 @@
     );
   }
 
-  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, replace, next, sizeLimitLabel, advanced }) {
+  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, replace, next, sizeLimitLabel, advanced, modeControl }) {
     const [over, setOver] = useState(false);
     const chooser = useRef(null);
     const delimiterLabel = separators.find(([value]) => value === delimiter)?.[1] || delimiter;
@@ -117,20 +117,17 @@
       ['sample-studio-visit', 'Sample studio visit', 'Notes from an afternoon in the studio.']
     ].map((cells) => cells.join(delimiter)).join('\r\n') + '\r\n';
 
-    return h(
-      'div', { className: 'rw-local-source' },
-      h('div', { className: 'rw-source-bar' },
-        h('h2', { className: 'rw-source-heading' },
-          h('span', { className: 'dashicons dashicons-upload', 'aria-hidden': true }), 'Upload from this device'),
-        h('a', {
-          className: 'rw-sample-link',
-          href: 'data:text/csv;charset=utf-8,' + encodeURIComponent('\uFEFF' + sampleCsv),
-          download: 'redux-pods-sample.csv'
-        }, h('span', { className: 'dashicons dashicons-media-spreadsheet', 'aria-hidden': true }), 'Sample CSV')
-      ),
-      h('div', { className: 'rw-source-tools' },
-        h('p', null, source ? 'Choose a destination Pod next, then validate your mappings.' :
-          'Upload a CSV to preview its rows before choosing a destination Pod.'),
+    const sampleLink = h('a', {
+      className: 'rw-sample-link', href: 'data:text/csv;charset=utf-8,' + encodeURIComponent('\uFEFF' + sampleCsv),
+      download: 'redux-pods-sample.csv'
+    }, h('span', {className:'dashicons dashicons-media-spreadsheet', 'aria-hidden':true}), 'Sample CSV');
+    return h(Fragment, null,
+      h('div', {className:'rw-upload-utilities'},
+        !source && h('div', {className:'rw-mode-switch'}, modeControl), sampleLink),
+      h('div', {className:'rw-local-source'},
+      h('div', {className:'rw-source-bar'},
+        h('h2', {className:'rw-source-heading'},
+          h('span', {className:'dashicons dashicons-upload','aria-hidden':true}), 'Upload from this device'),
         h('details', { className: 'rw-format-help' },
           h('summary', null, 'File requirements'),
           h('div', { className: 'rw-format-body' },
@@ -168,7 +165,7 @@
             if (!busy) chooseFile(event.dataTransfer.files);
           }
         },
-        h('span', { className: 'rw-upload-mark dashicons ' + (file ? 'dashicons-media-spreadsheet' : 'dashicons-upload'), 'aria-hidden': true }),
+        h('span', { className: 'rw-file-art', 'aria-hidden': true }, h('span', {className:'rw-file-page'}, h('b', null, 'CSV'))),
         h('strong', { className: 'rw-drop-title' }, file ? file.name : 'Drop a CSV file here'),
         h('small', null, file ? file.size.toLocaleString() + ' bytes selected' : 'UTF-8 CSV · Up to ' + sizeLimitLabel),
         h('input', {
@@ -186,7 +183,7 @@
           h(Button, { primary: true, onClick: upload, disabled: !file || busy }, 'Upload and preview')
         )
       )
-    );
+    ));
   }
 
   function ChoiceCard({name, value, checked, onChange, title, detail}) {
@@ -1133,6 +1130,7 @@
   }
 
   function Wizard({
+    Heading,
     pods = [],
     advanced = false,
     preferences = {},
@@ -1469,6 +1467,7 @@
     switch (step) {
       case 0:
         content = h(Upload, {
+          modeControl,
           advanced,
           source,
           busy: status,
@@ -1546,7 +1545,11 @@
     return h(
       'div',
       { className: 'rpi-wizard' },
-      step === 0 && !source && h('div', {className:'rw-mode-switch'}, modeControl),
+      step === 0 && !source
+        ? h(Heading, {title:'Import & update data', illustration:true,
+            description:'Bring your CSV into WordPress. Map columns to Pods fields and review every change before importing.'},
+            h('a', {href:window.RPI_CONFIG.urls.explorer}, 'Explore Pods fields', h('span', {'aria-hidden':true}, ' →')))
+        : h(Heading, {title:'Import & update data', compact:true}),
       h(
         'ol',
         { 'aria-label': 'Import steps', className: 'rw-steps' },
@@ -1563,7 +1566,7 @@
       source && h(SourceContext, { source, destination: pods.find((item) => item.name === pod) }),
       h(
         'section',
-        { className: 'rpi-panel rw-panel', ref: panel, tabIndex: -1, 'aria-label': stages[step] },
+        { className: 'rpi-panel rw-panel' + (step === 0 ? ' rw-upload-panel' : ''), ref: panel, tabIndex: -1, 'aria-label': stages[step] },
         error && h('div', { className: 'rw-error', role: 'alert' }, error),
         busy && h('p', { className: 'rw-busy', role: 'status' }, busy),
         content

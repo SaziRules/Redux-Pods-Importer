@@ -197,9 +197,10 @@
       h('button', {type:'button',className:'rpi-link-button',onClick:resource.retry}, 'Retry'));
   }
 
-  function PageHeading({title, description, children}) {
-    return h('div', {className: 'rpi-page-title'},
-      h('div', null, h('h1', null, title), description && hint(description)), children);
+  function PageHeading({title, description, children, compact = false, illustration = false}) {
+    return h('header', {className:'rpi-hero', 'data-compact':compact, 'data-illustrated':illustration},
+      h('div', {className:'rpi-hero-copy'}, h('h1', null, title), description && h('p', null, description),
+        children && h('div', {className:'rpi-hero-action'}, children)));
   }
 
   function ImportStatus({value}) {
@@ -218,7 +219,7 @@
   function ModeControl({advanced, save, busy}) {
     return h('fieldset', {className:'rpi-mode',disabled:busy},
       h('legend', null, 'Interface mode'),
-      h('div', null, ...[[false,'Easy'],[true,'Advanced']].map(([value, text]) =>
+      h('div', null, ...[[false,'Easy mode'],[true,'Advanced mode']].map(([value, text]) =>
         h('label', {key:text}, h('input', {type:'radio',name:'rpi-mode',checked:advanced === value,
           onChange:() => save({advanced:value})}), h('span', null, text)))));
   }
@@ -241,7 +242,7 @@
       ['Saved imports', history.data?.jobs.length, 'history'],
     ];
     return h(Fragment, null,
-      h(PageHeading, {title:'Workspace overview', description:'Manage imports and explore the structure of your content.'},
+      h(PageHeading, {title:'Workspace overview', illustration:true, description:'Manage imports and explore the structure of your content.'},
         h(ModeControl, {advanced: preferences.advanced, save, busy})),
       !config.system.pods && h('p', {className:'rpi-warning', role:'status'}, 'Pods is inactive. Activate Pods to discover destinations.'),
       problem(pods), problem(schemas), problem(history),
@@ -360,35 +361,28 @@
   }
 
   function WorkspaceNavigation({section}) {
-    const [open, setOpen] = useState(false);
-    const menuButton = useRef(null);
-    const links = [
-      ['dashboard', 'screenoptions'], ['explorer', 'networking'], ['history', 'backup'],
-      ['settings', 'admin-settings'], ['status', 'dashboard']
-    ];
-    function closeOnEscape(event) {
-      if (event.key === 'Escape' && open) {
-        setOpen(false);
-        menuButton.current?.focus();
-      }
-    }
-    return h('aside', {className:'rpi-rail', onKeyDown:closeOnEscape},
-      h('a', {href:'#rpi-workspace', className:'rpi-skip'}, 'Skip to workspace'),
-      h('div', {className:'rpi-rail-head'},
-        link(h(Fragment, null, h('img', {src:config.logo, width:38, height:38, alt:''}),
-          h('span', null, h('strong', null, 'Redux Pods Importer'), h('small', null, 'Redux Labs'))),
-          config.urls.dashboard, 'rpi-brand'),
-        h('button', {ref:menuButton, type:'button', className:'rpi-menu-toggle', 'aria-expanded':open,
-          'aria-controls':'rpi-product-links', onClick:()=>setOpen(!open)}, 'Workspace menu')),
-      h('nav', {id:'rpi-product-links', className:'rpi-product-links', 'aria-label':'Importer navigation', 'data-open':open},
-        h('a', {href:config.urls.import, className:'rpi-new-import', 'aria-current':section === 'import' ? 'page' : undefined},
-          h('span', {'aria-hidden':true}, '+'), 'Import / Update'),
-        ...links.map(([key, glyph]) => h('a', {key, href:config.urls[key], className:'rpi-nav-link',
-          'aria-current':section === key ? 'page' : undefined},
-          h('span', {className:'dashicons dashicons-' + glyph, 'aria-hidden':true}), titles[key])),
-        h('div', {className:'rpi-rail-foot'},
-          h('a', {href:config.wpAdmin}, h('span', {'aria-hidden':true}, '←'), 'WordPress admin'),
-          h('small', null, 'v' + config.version))));
+    const entries = [['dashboard','screenoptions'], ['explorer','networking'], ['history','backup'],
+      ['settings','admin-settings'], ['status','dashboard']];
+    const importing = section === 'import';
+    return h('aside', {className:'rpi-sidebar', 'aria-label':'Redux Pods Importer'},
+      h('div', {className:'rpi-sidebar-inner'},
+        h('a', {href:'#rpi-workspace', className:'rpi-skip'}, 'Skip to workspace'),
+        h('div', {className:'rpi-brand-row'},
+          link(h(Fragment, null, h('img', {src:config.logo, width:38, height:38, alt:''}),
+            h('span', null, h('strong', null, 'Redux Pods Importer'), h('small', null, 'Redux Labs'))),
+            config.urls.dashboard, 'rpi-brand'),
+          h('a', {href:importing ? config.urls.history : config.urls.import, className:'rpi-header-action'},
+            menuIcon(importing ? 'backup' : 'plus-alt2'), importing ? 'Import history' : 'Import / Update')),
+        h('nav', {className:'rpi-links', 'aria-label':'Importer navigation'},
+          h('a', {className:'rpi-start', href:config.urls.import, 'aria-current':importing ? 'page' : undefined},
+            menuIcon('plus-alt2'), 'Import / Update'),
+          ...entries.map(([key, icon]) => h('a', {key, className:'rpi-section-link', href:config.urls[key],
+            'aria-current':section === key ? 'page' : undefined}, menuIcon(icon), titles[key]))),
+        h('span', {className:'rpi-sidebar-version'}, 'v' + config.version)));
+  }
+
+  function menuIcon(name) {
+    return h('span', {className:'dashicons dashicons-' + name, 'aria-hidden':true});
   }
 
   function App() {
@@ -397,12 +391,6 @@
     const [busy,setBusy] = useState('');
     const [error,setError] = useState('');
     const lock = useRef(false);
-    useEffect(() => {
-      // Enable the focused workspace only after its replacement navigation has mounted.
-      if (!document.querySelector('#wpbody-content #rpi-app')) return;
-      document.body.classList.add('rpi-workspace-active');
-      return () => document.body.classList.remove('rpi-workspace-active');
-    }, []);
     const needsPods = ['dashboard','explorer','import','status'].includes(section);
     const pods = useRead(()=>needsPods ? api('pods') : [],[needsPods]);
     async function run(message, work) {
@@ -420,8 +408,8 @@
       history:()=>h(Fragment,null,h(PageHeading, {title:'Import History', description:'Inspect records, resume an import or recover a supported change.'}),
         panel(h(History,{busy:!!busy,run}))),
       status:()=>h(SystemStatus,{pods}),
-      import:()=>h(Fragment,null,h(PageHeading, {title:'Import & update data', description:'Create or update Pods records from a CSV file.'}),problem(pods),
-        h(window.RPIWizard,{pods:pods.data || [],advanced:preferences.advanced,preferences,
+      import:()=>h(Fragment,null,problem(pods),
+        h(window.RPIWizard,{Heading:PageHeading,pods:pods.data || [],advanced:preferences.advanced,preferences,
           modeControl:h(ModeControl, {advanced:preferences.advanced, save, busy:!!busy}), initialPod:config.initialPod,api,downloadReport,historyUrl:config.urls.history,editUrl:config.adminEdit})),
     };
     return h('div', {className:'rpi-shell'},

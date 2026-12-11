@@ -33,8 +33,15 @@ final class RPI_REST {
         return current_user_can('manage_options') && (bool)wp_verify_nonce((string)$request->get_header('X-WP-Nonce'), 'wp_rest');
     }
 
-    private static function load($token): array {
-        $data = get_transient(RPI_Journal::key($token));
+    private static function load($token, bool $read_only = false): array {
+        $key = RPI_Journal::key($token);
+        if ($read_only && !wp_using_ext_object_cache()) {
+            // Core's get_transient() deletes expired database rows. Leave cleanup to WordPress.
+            $expires = get_option('_transient_timeout_' . $key);
+            $data = $expires !== false && (int)$expires > time() ? get_option('_transient_' . $key) : false;
+        } else {
+            $data = get_transient($key);
+        }
         if (!is_array($data)) throw new RuntimeException('Session expired. Upload and preflight again.', 410);
         return $data;
     }
@@ -45,8 +52,8 @@ final class RPI_REST {
         }
     }
 
-    private static function source($token): array {
-        $source = self::load($token);
+    private static function source($token, bool $read_only = false): array {
+        $source = self::load($token, $read_only);
         if (($source['kind'] ?? null) !== 'csv') throw new RuntimeException('Expected a CSV session.');
         return $source;
     }
@@ -84,13 +91,48 @@ final class RPI_REST {
 
     public static function preflight($request): array {
         $data = $request->get_json_params();
+        if (!is_array($data) || (array_key_exists('preview_only', $data) && !is_bool($data['preview_only']))) {
+            throw new RuntimeException('Invalid preflight configuration.', 400);
+        }
+        $preview = $data['preview_only'] ?? false;
+        if (array_key_exists('review_hash', $data) && ($preview || !is_string($data['review_hash'])
+            || !preg_match('/^[a-f0-9]{64}$/D', $data['review_hash']))) {
+            throw new RuntimeException('Invalid review. Run validation again.', 400);
+        }
+        if ($preview) return self::preview($data);
         return RPI_Journal::locked(static function () use ($data) {
-            return self::build_plan($data);
+            return self::build_plan($data, false);
         });
     }
 
-    private static function build_plan($data): array {
-        $source = self::source($data['source'] ?? null);
+    private static function preview(array $data): array {
+        // On a cold read, Pods may populate its database-backed schema caches.
+        // Serve those cache modes from this request only, including repeated lookups.
+        $cache = [];
+        $database_cache = ['transient' => true, 'site-transient' => true, 'option-cache' => true];
+        $override = static fn($previous, $mode) => isset($database_cache[$mode]) || $previous;
+        $get = static function ($value, $mode, $key) use (&$cache, $database_cache) {
+            return isset($database_cache[$mode]) ? ($cache[$mode][$key] ?? false) : $value;
+        };
+        $set = static function ($previous, $mode, $key, $original_key, $value) use (&$cache, $database_cache) {
+            if (!isset($database_cache[$mode])) return $previous;
+            $cache[$mode][$key] = $value;
+            return true;
+        };
+        add_filter('pods_view_cache_alt_get', $override, PHP_INT_MAX, 2);
+        add_filter('pods_view_cache_alt_get_value', $get, PHP_INT_MAX, 3);
+        add_filter('pods_view_cache_alt_set', $set, PHP_INT_MAX, 5);
+        try {
+            return self::build_plan($data, true);
+        } finally {
+            remove_filter('pods_view_cache_alt_get', $override, PHP_INT_MAX);
+            remove_filter('pods_view_cache_alt_get_value', $get, PHP_INT_MAX);
+            remove_filter('pods_view_cache_alt_set', $set, PHP_INT_MAX);
+        }
+    }
+
+    private static function build_plan(array $data, bool $preview): array {
+        $source = self::source($data['source'] ?? null, $preview);
         $type = $data['pod'] ?? null;
         $mapping = $data['mapping'] ?? [];
         $options = $data['options'] ?? [];
@@ -109,13 +151,29 @@ final class RPI_REST {
             if (isset($counts[$item['action']])) $counts[$item['action']]++;
             $public[] = array_intersect_key($item, array_flip(['row', 'slug', 'id', 'action', 'status', 'errors', 'warnings', 'changes']));
         }
-        $token = bin2hex(random_bytes(20));
+        $summary = ['rows' => $public, 'counts' => $counts, 'blocked' => $blocked, 'live' => $live];
         $prior = $source['active_plan'] ?? null;
+        if ($preview || isset($data['review_hash'])) {
+            // The server signs its own plan. Row-at-a-time hashing avoids copying the entire batch.
+            ksort($mapping);
+            ksort($options);
+            $digest = hash_init('sha256', HASH_HMAC, wp_salt('nonce'));
+            hash_update($digest, serialize([get_current_blog_id(), get_current_user_id(), $data['source'], $prior, $type, $mapping, $options]));
+            foreach ($plan as $item) hash_update($digest, serialize($item));
+            $hash = hash_final($digest);
+            if ($preview) return ['review_hash' => $hash] + $summary;
+            if (!hash_equals($hash, $data['review_hash'])) {
+                throw new RuntimeException('The source, configuration or records changed. Review a fresh validation before importing.', 409);
+            }
+            if ($blocked) throw new RuntimeException('Resolve the blocked records and validate again.', 409);
+        }
+
+        $token = bin2hex(random_bytes(20));
         self::store($token, ['kind' => 'plan', 'source' => $data['source'], 'pod' => $type, 'plan' => $plan, 'blocked' => $blocked, 'live' => $live]);
         $source['active_plan'] = $token;
         self::store($data['source'], $source);
         if ($prior) self::discard_plan($prior);
-        return ['token' => $token, 'rows' => $public, 'counts' => $counts, 'blocked' => $blocked, 'live' => $live];
+        return ['token' => $token] + $summary;
     }
 
     private static function progress(array $job): array {

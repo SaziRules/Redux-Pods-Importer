@@ -8,7 +8,10 @@ async function check() {
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [1280, 375]) {
-      const context = await browser.newContext({ viewport: { width, height: 850 }, reducedMotion: 'reduce' });
+      const mobile = width < 400;
+      const context = await browser.newContext({
+        viewport: { width, height: 850 }, reducedMotion:'reduce', isMobile:mobile, hasTouch:mobile
+      });
       const page = await context.newPage();
       const origin = 'http://127.0.0.1';
       await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -28,9 +31,17 @@ async function check() {
       assert(importUrl, 'Redux dashboard configuration missing: ' + pageLabel);
       assert.equal(new URL(importUrl).origin, 'http://127.0.0.1');
       const nativeMenu = page.locator('#adminmenuwrap');
-      if (width < 400) await page.locator('#wp-admin-bar-menu-toggle a').click();
-      assert(await nativeMenu.isVisible(), 'WordPress navigation must be available');
-      const entry = nativeMenu.locator('#toplevel_page_redux-pods-importer .wp-submenu a').filter({hasText:'Import / Update'});
+      const productMenu = nativeMenu.locator('#toplevel_page_redux-pods-importer');
+      const entry = productMenu.locator('.wp-submenu a').filter({hasText:'Import / Update'});
+      if (mobile) {
+        // Core attaches the toggle on DOM ready, after the admin markup and localized configuration exist.
+        await page.waitForFunction(() => window.jQuery?.('#adminmenu').data('wp-responsive') === 1);
+        const toggle = page.locator('#wp-admin-bar-menu-toggle a');
+        if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.tap();
+        await page.locator('#wpwrap.wp-responsive-open #adminmenuwrap').waitFor({state:'visible'});
+        if (!await entry.isVisible()) await productMenu.locator(':scope > a.menu-top').tap();
+      }
+      await nativeMenu.waitFor({state:'visible'});
       assert.equal(new URL(await entry.getAttribute('href'), page.url()).href, importUrl);
       await entry.click();
       const workspace = page.locator('#rpi-app');

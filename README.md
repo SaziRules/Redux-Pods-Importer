@@ -1,14 +1,14 @@
 # Redux Pods Importer
 
-**0.3.0-alpha.1 · WordPress admin redesign.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
+**0.3.0-alpha.2 · Redux workspace.** A self-contained WordPress admin plugin from Redux Marketing for importing CSV content into existing, meta-backed Pods custom post types. The release qualification and staging gates are open. [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
 
 ## Install and try a file
 
 1. Activate Pods on your local WordPress site. Yoast SEO is optional. The initial Pods target is 3.3.9.2.
-2. For a fresh installation, upload `dist/redux-pods-importer-0.3.0-alpha.1.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. The plugin uses WordPress React, Dashicons and the system font stack.
+2. For a fresh installation, upload `dist/redux-pods-importer-0.3.0-alpha.2.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the studio artwork, the Geist variable font and its license.
 3. Open **Redux Pods Importer → Dashboard**. The summary counts available Pods, supported custom fields and your saved imports. **Pods Explorer** shows field definitions and relationship targets. **Settings** saves Easy/Advanced mode and import defaults for your account on this site.
 4. Open **Import**. Upload a UTF-8 CSV, inspect the preview, then select a Pod, strategy and matching field. New posts are drafts. Existing records keep their IDs, slugs and publication status. Review the blank-cell setting before proceeding.
-5. Use **Field mapping** to search, filter and page through grouped destinations. Review the sample and reason for each suggested source. Exclude any destination you want to preserve. **Validation** lists proposed field changes, warnings and blocked rows. Return to mapping to correct a problem and run validation again.
+5. Use **Field mapping** to search, filter and page through grouped destinations. The filename, selected Pod and mapping coverage stay available during review. Review the sample and reason for each suggested source. Exclude any destination you want to preserve. **Validation** lists proposed field changes, warnings and blocked rows. Return to mapping to correct a problem and run validation again.
 6. Confirm the reviewed plan in **Import**. Published, private and scheduled updates require a second approval. If a reviewed input has changed, validate again. Progress advances as WordPress acknowledges each row. **Results** offers record links and a downloadable report. **Import History** retains results and recovery controls. [Recovery and retention](docs/RECOVERY.md)
 
 ## Data contract

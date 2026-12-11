@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-alpha.2 · 2026-12-11
+
+- Recompose the dashboard around the import action, live schema counts and recent jobs. Bundle original folded-metal artwork and a licensed local Geist font.
+- Add a persistent source/destination strip, a clearer upload area, real mapping coverage and group totals. Keep destination identifiers visible during horizontal table scrolling.
+- Give Pods Explorer a destination directory with machine name and storage, and separate settings and system diagnostics into clearer reading areas.
+- Refine the phone layout and extend offline browser coverage to the tablet viewport.
+
 ## 0.3.0-alpha.1 · 2026-12-11
 
 - Replace the dark application shell with six WordPress admin screens, a light dashboard, the original full-colour header emblem and the supplied white menu icon.

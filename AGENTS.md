@@ -17,7 +17,7 @@ Read PRD.md, README.md, docs/ARCHITECTURE.md and docs/ACCEPTANCE.md before chang
 
 ## Frontend agent
 
-Build a light-first WordPress administration interface using the core sidebar, contextual horizontal navigation, compact tables and existing native controls. Preserve the full-color emblem in the header and the supplied white sidebar icon. Scope styles to the plugin. Use plain-language field help, visible focus, accessible progress and text alongside status colors. Easy and Advanced mode must share the same integrity and authorization checks.
+Keep the native WordPress menu and use the Redux workspace design for the plugin screens. Use a warm paper canvas, locally served Geist, fine rules and compact tables. Reserve the folded-metal artwork and italic display type for the dashboard import action. Preserve the full-color emblem in the header and the supplied white sidebar icon. Scope styles to the plugin. Use plain-language field help, visible focus, accessible progress and text alongside status colors. Easy and Advanced mode must share the same integrity and authorization checks.
 
 Prioritize mapping workflows with more than 100 custom fields. Exercise synthetic data in development, then verify the six steps and screenshots on an authorized local site. Keep fixture results out of the runtime. Read docs/UI-REDESIGN.md for design decisions.
 

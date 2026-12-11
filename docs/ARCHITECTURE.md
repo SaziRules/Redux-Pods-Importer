@@ -1,6 +1,6 @@
 # Architecture
 
-The plugin registers six capability-gated WordPress admin pages in `includes/admin.php`. WordPress owns screen URLs, submenu selection and history navigation. Each registered screen loads the shared React entry point. Only Import loads `assets/wizard.js` and its styles. CSS is scoped to the importer root. The package uses WordPress React, native Dashicons, system fonts and the original Redux images.
+The plugin registers six capability-gated WordPress admin pages in `includes/admin.php`. WordPress owns screen URLs, submenu selection and history navigation. Each registered screen loads the shared React entry point. Only Import loads `assets/wizard.js` and its styles. CSS is scoped to the importer root. The package uses WordPress React, native Dashicons for wizard disclosure, a locally bundled Geist font, the supplied Redux emblems and a single 1600px JPEG dashboard study. The CSS loads the artwork only for the dashboard feature.
 
 The dashboard counts supported custom fields from the permitted schemas and saved imports from the owner's journal. Preferences are site-specific WordPress user options. Changing the interface mode affects configuration visibility. Consent, validation and write boundaries apply in both modes.
 

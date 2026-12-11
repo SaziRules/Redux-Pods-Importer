@@ -18,4 +18,4 @@ Local CSV import workspace for configured, meta-backed Pods custom post types. D
 == Limitations ==
 CSV files support up to 4 MiB, 1,000 data rows, 200 columns and 50,000 data cells. New posts are drafts. Restricted or conditional field configurations and bidirectional relationships require manual handling. Automatic rollback covers only supported updates to existing records. Created drafts and partial rows require manual review. MySQL/MariaDB connection-level named locks are required.
 
-The WordPress integration, live browser and backed-up staging acceptance gates are open. The plugin needs no Node server. WordPress provides React, Dashicons and the system font stack. All plugin-specific assets ship in the ZIP.
+The WordPress integration, live browser and backed-up staging acceptance gates are open. The plugin needs no Node server. WordPress provides React and Dashicons. The studio artwork, Geist variable font and its license ship in the ZIP.

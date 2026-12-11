@@ -1,5 +1,9 @@
 # Release acceptance
 
+## 0.3.0-alpha.2 development candidate
+
+The updated workspace ships in a reproducible 21-file WordPress ZIP. All six screens passed Apple WebKit interaction tests at desktop, tablet and mobile widths. The screens were exercised with synthetic REST responses and installed WordPress runtime assets. The importer engine, REST handlers, journal and recovery source match the preceding candidate. Qualification still requires authenticated checks, activation and native Pods read-back on an authorized site. [Current test results](TEST-RESULTS.md)
+
 ## 0.3.0-alpha.1 development candidate
 
 | Gate | Evidence |

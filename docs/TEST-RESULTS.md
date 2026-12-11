@@ -1,5 +1,16 @@
 # Test results
 
+## 0.3.0-alpha.2 · 11 December 2026
+
+| Check | Result |
+| --- | --- |
+| Interface | 12 DOM section/routing cases and 18 native Apple WebKit section/viewport cases passed with WordPress runtime assets and synthetic REST. Browser sizes were 1280, 820 and 375 pixels. Coverage included a 133-custom-field Pod, field mapping, consent, stale reviews, interrupted execution, retry, report downloads, settings persistence and recovery. |
+| Rendering | Verified the self-hosted Geist font and dashboard artwork load. Mobile layout assertions cover the primary action, masthead, keyboard focus, pinned mapping headers and horizontal table scrolling. The capture set contains 42 PNGs. |
+| Importer | PHP 8.2.29 passed 18 parser/mapping, 30 engine, 49 recovery/validation and 35 admin registration/preference assertions. The offline CSV fixture covered 28 groups, 133 fields, 96 records and 160 parent references. |
+| Distribution | All 25 PHP and 7 JavaScript source/test files passed syntax checks. Two builds of the 21-file ZIP were byte-identical. Packaged PHP and JavaScript passed syntax checks, and the original emblems matched the prior version. SHA-256 `262e0b95d7b8dc9165284fac04509402e3f45c3d7dea09a08e72ccf4c20ae1d7`. |
+
+Browser runs used generated records and the WordPress installation's static assets. Activation, authenticated live requests and native database read-back remain open qualification gates. [Browser test instructions](../tests/ui/README.md)
+
 ## 0.3.0-alpha.1 · 11 December 2026
 
 | Check | Executed result |

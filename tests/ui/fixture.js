@@ -212,7 +212,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       return ok({ done: json.cursor === 1, stopped: false, cursor: json.cursor + 1, total: 2, results });
     }
     if (route === 'history') {
-      if (!url.searchParams.has('token')) return ok({ jobs: [job,interrupted] });
+      if (!url.searchParams.has('token')) return ok({ jobs: section==='history' ? [job,interrupted] : [job] });
       const detail=url.searchParams.get('token')===interrupted.token ? interrupted : job;
       if (url.searchParams.has('row'))
         return ok({

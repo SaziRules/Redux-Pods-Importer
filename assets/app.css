@@ -6,6 +6,16 @@
   font-weight: 100 900;
 }
 
+/* WordPress owns the navigation and session dialog. The registered importer screen owns its content area. */
+body.rpi-workspace-screen #wpbody-content { padding-bottom: 0; }
+body.rpi-workspace-screen #wpcontent > :not(#wpadminbar, #wpbody, #wp-auth-check-wrap, #wp-responsive-overlay),
+body.rpi-workspace-screen #wpbody > :not(#wpbody-content, #wp-auth-check-wrap),
+body.rpi-workspace-screen #wpbody-content > :not(#rpi-app, #wp-auth-check-wrap),
+body.rpi-workspace-screen #wpwrap > :not(#adminmenumain, #wpcontent, #wpadminbar, #wp-auth-check-wrap, #wp-responsive-overlay),
+body.rpi-workspace-screen > :is(div, section, aside, dialog, iframe):not(#wpwrap, #wpadminbar, #wp-auth-check-wrap, #wp-responsive-overlay, .screen-reader-text, .a11y-speak-region, .a11y-speak-intro),
+body.rpi-workspace-screen :is(.notice, .update-nag, .wp-pointer, div.updated, div.error),
+body.rpi-workspace-screen #adminmenu :is(.update-plugins, .awaiting-mod) { display: none !important; }
+
 #rpi-app {
   --rpi-bg: #f7f8fc;
   --rpi-surface: #fff;

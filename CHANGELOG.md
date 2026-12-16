@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha.3 · 2026-12-16
+
+- Suppress WordPress announcements and third-party promotions on the six importer screens. Keep the native navigation, session dialog and importer feedback.
+- Verify interrupted existing updates against the expected native values. Keep the job stopped after recording a verified receipt.
+- Save and reapply private export presets with typed columns, labels, filters and format.
+
 ## 0.5.0-alpha.2 · 2026-12-16
 
 - Review and enqueue large CSV, TSV and TXT imports with WP-CLI. Store paged receipts and resume bounded snapshot erasure after interruption.

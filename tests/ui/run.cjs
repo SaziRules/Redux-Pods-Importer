@@ -100,7 +100,7 @@ function html(section, root, bridge) {
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:\">" +
     styles +
     (section === 'import' ? wizardStyle : '') +
-    '</head><body class="wp-admin wp-core-ui admin-color-modern admin-bar auto-fold sticky-menu">' + adminFrame(section) +
+    '</head><body class="wp-admin wp-core-ui admin-color-modern admin-bar auto-fold sticky-menu rpi-workspace-screen">' + adminFrame(section) +
     sources.join('') +
     script(
       'window.fixtureLogo="data:image/png;base64,' +

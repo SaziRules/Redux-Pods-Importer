@@ -80,6 +80,34 @@ window.testSection = async function testSection(section, calls, capture, measure
       wpwrap.classList.remove('wp-responsive-open');
     }
   }
+  if (measureLayout) {
+    const placements=['#wpbody-content','#wpbody','#wpcontent','#wpwrap','body'];
+    for (const selector of placements) {
+      const promo=document.createElement('aside');
+      promo.textContent='Unrelated plugin banner';
+      document.querySelector(selector).appendChild(promo);
+      assert(getComputedStyle(promo).display==='none','Unrelated markup is visible in '+selector);
+      promo.remove();
+    }
+    const notice=document.createElement('div');
+    notice.className='notice notice-warning';
+    root.appendChild(notice);
+    assert(getComputedStyle(notice).display==='none','A dynamically inserted WordPress notice is visible');
+    notice.remove();
+    const feedback=document.createElement('p');
+    feedback.setAttribute('role','alert');
+    root.appendChild(feedback);
+    assert(getComputedStyle(feedback).display!=='none','Importer validation was suppressed');
+    feedback.remove();
+    for (const id of ['wp-auth-check-wrap','wp-responsive-overlay']) {
+      const helper=document.createElement('div');
+      helper.id=id;
+      document.body.appendChild(helper);
+      helper.style.display='block';
+      assert(getComputedStyle(helper).display==='block','Native session or navigation helper was suppressed');
+      helper.remove();
+    }
+  }
   const activate = async (control) => {
     assert(control && !control.disabled, 'Keyboard target is missing or disabled');
     control.focus();

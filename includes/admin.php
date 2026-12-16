@@ -27,6 +27,21 @@ final class RPI_Admin {
                 self::slug($section), $callback, $section === 'import' ? 0 : null);
             if ($hook) self::$screens[$hook] = $section;
         }
+        foreach (array_keys(self::$screens) as $hook) {
+            if ($hook) add_action('load-'.$hook, [self::class, 'workspace_screen']);
+        }
+    }
+
+    public static function workspace_screen(): void {
+        add_filter('admin_body_class', static fn($classes) => $classes.' rpi-workspace-screen');
+        add_action('in_admin_header', static function () {
+            foreach (['admin_notices','all_admin_notices','network_admin_notices','user_admin_notices'] as $hook) {
+                remove_all_actions($hook);
+                // A later header or notice callback may register another announcement before dispatch.
+                add_action($hook, static function () use ($hook) { remove_all_actions($hook); }, PHP_INT_MIN);
+            }
+        }, PHP_INT_MAX);
+        add_action('admin_bar_menu', static function ($bar) { $bar->remove_node('updates'); }, PHP_INT_MAX);
     }
 
     public static function render(): void {

@@ -379,6 +379,23 @@ window.testSection = async function testSection(section, calls, capture, measure
   const assignment = template.fields.find(field => field.key === 'heading');
   assert(assignment.column === 'alternative' && !templateLink.href.includes('ceramics') &&
     !templateLink.href.includes('source-fixture'), 'Template must preserve assignments without record samples or tokens');
+  const disclosure = name => [...root.querySelectorAll('summary')].find(el => el.textContent === name);
+  disclosure('Field rules').click();
+  await click('Add rule');
+  await choose('Column for rule 1','alternative');
+  await choose('Operation for rule 1','trim');
+  disclosure('Saved presets').click();
+  await wait(() => calls.some(call=>call.route==='presets' && call.json.action==='list'), 'owner presets listed');
+  await choose('Preset name','Repeat import');
+  await click('Save new preset');
+  await click('Remove rule');
+  await click('Apply preset');
+  await wait(() => byLabel('Column for rule 1')?.value === 'alternative', 'preset restored rule and source column');
+  await click('Remove preset');
+  await click('Confirm removal');
+  await click('Remove rule');
+  disclosure('Field rules').click();
+  disclosure('Saved presets').click();
   const templateInput = byLabel('Mapping template file');
   const loadTemplate = (value) => {
     const file = new File([JSON.stringify(value)], 'mapping.json', {type: 'application/json'});

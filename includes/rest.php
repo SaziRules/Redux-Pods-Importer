@@ -8,7 +8,7 @@ final class RPI_REST {
     public static function routes(): void {
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
-            'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
+            'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
             'history' => ['GET', 'history'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
@@ -246,6 +246,14 @@ final class RPI_REST {
         });
     }
 
+    public static function presets($request): array {
+        $data = $request->get_json_params();
+        if (!is_array($data) || !is_string($data['pod'] ?? null)) throw new RuntimeException('Select a destination Pod.');
+        $schema = RPI_Engine::schema($data['pod']);
+        $source = in_array($data['action'] ?? '', ['save','load'], true) ? self::source($data['source'] ?? null, true) : null;
+        return RPI_Presets::request($data, $schema, $source['csv']['headers'] ?? []);
+    }
+
     public static function queue($request): array {
         $data = $request->get_json_params();
         $token = $data['token'] ?? null;
@@ -288,7 +296,7 @@ final class RPI_REST {
     public static function apply_row(array $job, array $item, bool $allow_live): array {
         $result = [
             'row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'status' => 'skipped',
-            'message' => '', 'can_rollback' => false, 'rolled_back' => false,
+            'message' => $item['reason'] ?? '', 'can_rollback' => false, 'rolled_back' => false,
         ];
         $job['pending'] = ['row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'operation' => 'import'];
         $job['status'] = 'interrupted';

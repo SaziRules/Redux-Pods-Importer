@@ -110,6 +110,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
   let interruptImport = true;
   const ok = (payload) => ({ ok: true, status: 200, json: async () => payload });
   const fail = (status, message) => ({ ok: false, status, json: async () => ({ message }) });
+  let savedPreset = null;
   window.fetch = async (value, opts) => {
     const url = new URL(value, location.href);
     if (
@@ -132,6 +133,12 @@ window.installFixture = function installFixture(root, section, advanced = false)
     if (route === 'upload') {
       if (opts.body.get('file')?.name !== 'courses.csv') throw Error('Expected a multipart CSV upload');
       return ok({ token: source, headers: Object.keys(sample[0]), name: 'courses.csv', sample, count: 2 });
+    }
+    if (route === 'presets') {
+      if (json.action === 'save') savedPreset = {id:'fixture-preset', name:json.name, revision:1, mapping:json.mapping, options:json.options};
+      if (json.action === 'load') return ok({mapping:savedPreset.mapping,options:savedPreset.options});
+      if (json.action === 'delete') savedPreset = null;
+      return ok({id:savedPreset?.id || '',presets:savedPreset ? [savedPreset] : []});
     }
     if (route === 'preflight') {
       if (json.pod !== 'lab_course' || json.source !== source)

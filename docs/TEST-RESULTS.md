@@ -119,3 +119,5 @@ A newly installed WordPress 7.2 site with PHP 8.2.29, Pods 3.3.9.2, Yoast 29.0 a
 The SQLite lab used separate PHP processes against an on-disk database. It seeded the owner-bound source using the shipping file decoder. The Apache/MariaDB workflow separately exercises real multipart HTTP. The new MySQL/MariaDB process-death checks and backed-up client staging run await execution.
 
 The isolated WordPress 7.2 SQLite lab completed the durable queue acceptance case with 22 distinct drafts. It paused before the first write, removed both original transients, resumed in bounded cron ticks across fresh PHP processes, and read every synthetic Pods value back. Replayed start and completion left receipts unchanged. Forgetting the job cleared its approved row storage.
+
+Named presets and ordered field rules passed a native WordPress/Pods/SQLite run covering owner isolation, conflicting revisions, changed headers, explicit exclusions, filtered-row receipts and fresh field read-back. The WebKit import fixture saved, reapplied and removed a named preset and restored its column rule at 1280, 820 and 375 px.

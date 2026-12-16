@@ -704,7 +704,83 @@
         h('span', { role: 'status' }, notice)));
   }
 
-  function Mapping({ pod, schema, source, mapping, setField, applyTemplate, run, reset, match, issues, busy, validate, back }) {
+  function ColumnRules({headers, rules, change, busy}) {
+    const operations = [
+      ['trim','Trim surrounding spaces'], ['upper','Uppercase'], ['lower','Lowercase'], ['prefix','Add prefix'], ['suffix','Add suffix'],
+      ['replace','Replace literal text'], ['equals','Include if equal'], ['not_equals','Include if different'],
+      ['contains','Include if containing'], ['not_empty','Include if populated']
+    ];
+    const edit = (index, patch) => change(rules.map((rule,i) => i === index ? {...rule,...patch} : rule));
+    return h('details', {className:'rw-format-help'}, h('summary',null,'Field rules'),
+      h('div',{className:'rw-format-body'},
+        h('p',null,'Apply rules in order. Validation shows the resulting values and any excluded rows.'),
+        rules.map((rule,i) => h('fieldset',{key:i,disabled:busy},
+          h('legend',null,'Rule ' + (i+1)),
+          h(Field,{name:'Source column'},h(Select,{name:'Column for rule ' + (i+1),value:rule.column,options:headers.map(x=>[x,x]),onChange:column=>edit(i,{column})})),
+          h(Field,{name:'Operation'},h(Select,{name:'Operation for rule ' + (i+1),value:rule.op,options:operations,onChange:op=>edit(i,{op})})),
+          !['trim','upper','lower','not_empty'].includes(rule.op) && h(Field,{name:'Value'},h('input',{value:rule.value,maxLength:512,onChange:e=>edit(i,{value:e.target.value})})),
+          rule.op === 'replace' && h(Field,{name:'Replacement'},h('input',{value:rule.replacement,maxLength:512,onChange:e=>edit(i,{replacement:e.target.value})})),
+          h(Button,{onClick:()=>change(rules.filter((_,j)=>j!==i))},'Remove rule'))),
+        h(Button,{disabled:busy || rules.length>=32,onClick:()=>change([...rules,{column:headers[0],op:'trim',value:'',replacement:''}])},'Add rule')));
+  }
+
+  function SavedPresets({pod, source, mapping, options, apply, run, busy, api}) {
+    const [items,setItems] = useState([]);
+    const [id,setId] = useState('');
+    const [name,setName] = useState('');
+    const [deleting,setDeleting] = useState(false);
+    const [notice,setNotice] = useState('');
+    const selected = items.find(item => item.id===id);
+    const selectPreset = value => {
+      setId(value);
+      setDeleting(false);
+      setName(items.find(item=>item.id===value)?.name || '');
+      setNotice('');
+    };
+    const request = (action,extra={}) => api('presets',{body:{action,pod,source:source.token,...extra}});
+    function refresh() {
+      run('Reading presets…',async () => {
+        const result = await request('list');
+        setItems(result.presets);
+        selectPreset('');
+      });
+    }
+    function save() {
+      run('Saving preset…',async () => {
+        const result = await request('save',{id,revision:selected?.revision,name,mapping,options});
+        setItems(result.presets);
+        setId(result.id);
+        setNotice('Preset saved.');
+      });
+    }
+    function load() {
+      run('Loading preset…',async () => {
+        const result = await request('load',{id});
+        apply(result.mapping,result.options);
+        setNotice('Preset applied. Validate the current source before importing.');
+      });
+    }
+    function remove() {
+      run('Removing preset…',async () => {
+        const result = await request('delete',{id,revision:selected.revision,confirm:true});
+        setItems(result.presets);
+        selectPreset('');
+        setNotice('Preset removed.');
+      });
+    }
+    return h('details',{className:'rw-format-help',onToggle:e=>{if(e.currentTarget.open) refresh();}},
+      h('summary',null,'Saved presets'),h('div',{className:'rw-format-body'},
+        h(Field,{name:'Preset'},h(Select,{name:'Saved preset',value:id,onChange:selectPreset,disabled:busy,
+          options:[['','New preset'],...items.map(item=>[item.id,item.name])]})),
+        h(Field,{name:'Preset name'},h('input',{value:name,maxLength:120,disabled:busy,onChange:e=>setName(e.target.value)})),
+        h(Actions,null,h(Button,{disabled:busy || !name.trim(),onClick:save},selected?'Replace selected preset':'Save new preset'),
+          selected && h(Button,{disabled:busy,onClick:load},'Apply preset'),
+          selected && h(Button,{disabled:busy,onClick:()=>setDeleting(!deleting)},'Remove preset'),
+          deleting && h(Button,{disabled:busy,onClick:remove},'Confirm removal')),
+        h('span',{role:'status'},notice)));
+  }
+
+  function Mapping({ pod, options, changeRules, applyPreset, api, schema, source, mapping, setField, applyTemplate, run, reset, match, issues, busy, validate, back }) {
     const [view, setView] = useState(() => mappingViews.get(source) || 'visual');
     const changeView = (value) => {
       mappingViews.set(source, value);
@@ -833,6 +909,8 @@
         view === 'table' && h(SampleRecord, { source, sample, setSample }),
         h(Button, { onClick: reset, disabled: busy }, 'Reset suggestions')
       ),
+      h(ColumnRules,{headers:source.headers,rules:options.rules,change:changeRules,busy}),
+      h(SavedPresets,{key:pod,pod,source,mapping,options,apply:applyPreset,run,busy,api}),
       h(MappingTemplate, { pod, fields: schema.schema, headers: source.headers, mapping, apply: applyTemplate, run, busy }),
       view === 'visual'
         ? h(VisualMappings, {
@@ -1227,6 +1305,7 @@
     const [preserve, setPreserve] = useState(preferences.preserveBlank !== false);
     const [separator, setSeparator] = useState(preferences.relationshipDelimiter || '|');
     const [mapping, setMapping] = useState({});
+    const [rules, setRules] = useState([]);
     const [fieldErrors, setFieldErrors] = useState({});
     const [review, setReview] = useState(null);
     const [approval, setApproval] = useState(false);
@@ -1315,6 +1394,7 @@
         const csv = await api('upload', { body });
         if (!csv.token || !Array.isArray(csv.headers) || !Array.isArray(csv.sample))
           throw new Error('The server did not return a valid source preview.');
+        setRules([]);
         setSource(csv);
         setFile(null);
       });
@@ -1364,7 +1444,7 @@
         pod,
         source: source.token,
         mapping: Object.fromEntries(Object.entries(mapping).filter(([, v]) => v !== '')),
-        options: { mode, match_by: match, preserve_blank: preserve, relationship_delimiter: separator }
+        options: { mode, match_by: match, preserve_blank: preserve, relationship_delimiter: separator, rules }
       };
     }
     function validate() {
@@ -1577,7 +1657,18 @@
         break;
       case 2:
         content = h(Mapping, {
-          pod, run,
+          pod, run, api, options:configuration().options,
+          changeRules: settingsChanged(setRules),
+          applyPreset: (assignments, opts) => {
+            setMapping(assignments);
+            setMode(opts.mode);
+            setMatch(opts.match_by);
+            setPreserve(opts.preserve_blank);
+            setSeparator(opts.relationship_delimiter);
+            setRules(opts.rules || []);
+            setFieldErrors({});
+            clearReview();
+          },
           applyTemplate: (assignments) => {
             setMapping(assignments);
             setFieldErrors({});

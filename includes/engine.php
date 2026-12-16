@@ -3,6 +3,7 @@ if (!defined('ABSPATH')) exit;
 require_once __DIR__ . '/csv.php';
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/mapping.php';
+require_once __DIR__ . '/rules.php';
 
 /** Supplies a recovery identity when a content API fails after the record is known. */
 final class RPI_Row_Write_Error extends RuntimeException {
@@ -167,15 +168,29 @@ final class RPI_Engine {
         if (!is_string($match) || !isset($mapping[$match]) || (!in_array($match, ['post_name','post_id'], true) && empty($schema[$match]['unique']))) {
             throw new RuntimeException('Choose a supported identity and map it to a source column.');
         }
+        $rules = RPI_Rules::validate($opts['rules'] ?? [], $csv['headers']);
+        $processed_bytes = 0;
         $matched_ids = [];
         $plan = $seen = $slugs = $titles = $unique_values = [];
         $pt = get_post_type_object($type);
         foreach ($csv['rows'] as $index => $row) {
+            $excluded = $rules ? RPI_Rules::apply($row, $rules) : '';
+            if ($rules) {
+                $processed_bytes += array_sum(array_map('strlen', $row));
+                if ($processed_bytes > self::MAX_BYTES) throw new RuntimeException('Transformed rows exceed the source size limit.');
+            }
             $slug = isset($mapping['post_name']) ? trim($row[$mapping['post_name']]) : '';
             $identity = trim($row[$mapping[$match]]);
             $item = ['row'=>$index + 2, 'slug'=>$slug, 'id'=>0, 'action'=>'', 'errors'=>[], 'warnings'=>[],
                 'core'=>[], 'data'=>[], 'seo'=>[], 'changes'=>[], 'relationships'=>[],
                 'required_checks'=>[], 'identity'=>['key'=>$match, 'value'=>$identity], 'schema_hash'=>$hash, 'delimiter'=>$delimiter];
+            if ($excluded !== '') {
+                $item['action'] = 'skip';
+                $item['reason'] = $excluded;
+                $item['warnings'][] = $excluded;
+                $plan[] = $item;
+                continue;
+            }
             try {
                 if (($slug !== '' && sanitize_title($slug) !== $slug) || ($match === 'post_name' && $slug === '')) {
                     throw new RuntimeException('Supply a normalized post slug.');

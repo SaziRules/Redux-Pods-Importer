@@ -15,6 +15,21 @@ The native WordPress sidebar stays available beside the Redux workspace. Upload,
 
 In **Pods Explorer**, select a destination and open **Export records**. Choose the column order and labels, apply status, author, title or date filters, and save CSV, TSV or JSON Lines. Direct file saving streams each page. Other browsers support downloads up to 32 MiB. New IDs added after the first page are excluded. Existing records reflect their values when read. Spreadsheet files escape formula prefixes. JSON Lines retains literal values.
 
+### Connected HTTPS feeds
+
+A site administrator can provision named feeds in a site plugin. The wizard offers **Fetch a connected feed** when at least one valid connection exists. The file enters the same preview, mapping and approval process as a local upload. Supply the final HTTPS URL. The endpoint must return a complete uncompressed HTTP 200 response within the source size limit. Optional `bearer` and `sha256` values belong in the server configuration.
+
+```php
+add_filter('rpi_https_sources', static function (array $feeds): array {
+    $feeds['inventory'] = [
+        'label' => 'Inventory',
+        'url' => 'https://feeds.example.org/inventory.jsonl',
+        'format' => 'jsonl',
+    ];
+    return $feeds;
+});
+```
+
 ## Data contract
 
 - **Structured files.** Use a flat JSON array, JSON Lines (.jsonl or .ndjson), or XML with a records root and record children. XML requires XMLReader. Each record must contain the same distinct field names. Null JSON values become blank cells. Numeric tokens retain their original digits. Use JSON Lines exports for literal spreadsheet-independent text.

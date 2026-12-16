@@ -210,6 +210,13 @@ window.testSection = async function testSection(section, calls, capture, measure
   }
 
   await wait(() => root.querySelector('input[type=file]'), 'CSV input');
+  const feedSummary=[...root.querySelectorAll('summary')].find(el=>el.textContent==='Fetch a connected feed');
+  feedSummary.click();
+  await choose('Source connection','inventory');
+  await click('Fetch and preview');
+  await wait(()=>root.textContent.includes('inventory.json'),'connected source preview');
+  await click('Replace file');
+  await wait(()=>root.querySelector('input[type=file]'),'fresh local upload');
   await check('Easy');
   await wait(() => calls.some((c) => c.route === 'preferences' && c.json.advanced === false), 'save Easy mode');
   const parsingOptions = await wait(

@@ -131,3 +131,5 @@ Yoast index qualification on WordPress 7.2 and Yoast 29.0 verified that an SEO-o
 Dedicated native recovery tests restored an absent Pods field, a present-empty Pods field, an absent Yoast key, the original relationship target and the exact stored currency value. A trashed parent blocked rollback before writes. A change from absent to present-empty stopped stale execution, and multiple stored values blocked review of a single-valued field. [Private staging evidence](RELEASE-ACCEPTANCE.md)
 
 A deleted synthetic administrator with a queued plan was marked unowned by a separate WordPress worker. A second administrator then completed 22 draft records across bounded ticks on the same database.
+
+A WordPress HTTP transport fixture streamed a named feed into a private temporary file and the shipping importer saved its reviewed Pods value on SQLite. The test rejected client endpoint overrides, redirects, incomplete transfers and digest mismatches and checked temporary file cleanup. WebKit exercised selecting a named connection, previewing the feed and switching back to local upload at all three widths. A live external feed remains a separate transport qualification.

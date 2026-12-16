@@ -106,8 +106,10 @@
     );
   }
 
-  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, replace, next, sizeLimitLabel, advanced, modeControl }) {
+  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, fetchFeed, replace, next, sizeLimitLabel, advanced, modeControl }) {
     const [over, setOver] = useState(false);
+    const [connection,setConnection] = useState('');
+    const feeds = window.RPI_CONFIG.system.remoteSources || [];
     const chooser = useRef(null);
     const structured = /\.(jsonl?|ndjson|xml)$/i.test(file?.name || '');
     const isTsv = /\.tsv$/i.test(file?.name || '');
@@ -186,7 +188,12 @@
           !structured && (advanced ? delimiterControl : h('details', { className: 'rw-file-options' },
             h('summary', null, 'CSV options · ' + delimiterLabel), delimiterControl)),
           h(Button, { primary: true, onClick: upload, disabled: !file || busy }, 'Upload and preview')
-        )
+        ),
+        feeds.length > 0 && h('details',{className:'rw-file-options'},
+          h('summary',null,'Fetch a connected feed'),
+          h(Field,{name:'Source connection'},h(Select,{name:'Source connection',value:connection,onChange:setConnection,disabled:busy,
+            options:[['','Choose a connection'],...feeds.map(feed=>[feed.id,feed.label+' · '+feed.format.toUpperCase()])]})),
+          h(Button,{onClick:()=>fetchFeed(connection),disabled:busy || !connection},'Fetch and preview'))
       )
     ));
   }
@@ -1388,17 +1395,25 @@
       setError(issue);
       if (!issue) setFile(files[0]);
     }
+    function acceptSource(csv) {
+      if (!csv.token || !Array.isArray(csv.headers) || !Array.isArray(csv.sample))
+        throw new Error('The server did not return a valid source preview.');
+      setRules([]);
+      setSource(csv);
+      setFile(null);
+    }
+    function fetchFeed(connection) {
+      run('Reading connected feed…', async () => {
+        acceptSource(await api('remote',{body:{connection,delimiter}}));
+      });
+    }
     function upload() {
       run('Reading source file…', async () => {
         const body = new FormData();
         body.append('file', file);
         body.append('delimiter', delimiter);
         const csv = await api('upload', { body });
-        if (!csv.token || !Array.isArray(csv.headers) || !Array.isArray(csv.sample))
-          throw new Error('The server did not return a valid source preview.');
-        setRules([]);
-        setSource(csv);
-        setFile(null);
+        acceptSource(csv);
       });
     }
     function resetSource() {
@@ -1629,7 +1644,7 @@
           chooseFile,
           delimiter,
           setDelimiter,
-          upload,
+          upload, fetchFeed,
           replace: resetSource,
           next: () => go(1),
           sizeLimitLabel

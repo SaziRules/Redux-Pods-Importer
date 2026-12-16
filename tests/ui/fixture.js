@@ -65,6 +65,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       php: '8.2.29',
       pods: '3.3.9.2',
       yoast: '29.0',
+      remoteSources: [{id:'inventory',label:'Inventory feed',format:'json'}],
       sourceFormats: ['csv','tsv','txt','zip'],
       maxRows: 1000,
       maxColumns: 200,
@@ -133,6 +134,10 @@ window.installFixture = function installFixture(root, section, advanced = false)
     if (route === 'export') {
       if (json.pod !== 'lab_course' || json.filter.status !== 'draft') throw Error('Wrong export scope');
       return ok({headers:json.columns.map(c=>c.label),rows:[json.columns.map(c=>c.key==='post_name'?'=example, "quoted"':'course')],cursor:json.cursor?null:'next'});
+    }
+    if (route === 'remote') {
+      if (json.connection!=='inventory') throw Error('Unexpected feed ID');
+      return ok({token:'feed-fixture',name:'inventory.json',headers:Object.keys(sample[0]),sample,count:2,format:'json'});
     }
     if (route === 'upload') {
       if (opts.body.get('file')?.name !== 'courses.csv') throw Error('Expected a multipart CSV upload');

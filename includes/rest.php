@@ -8,7 +8,7 @@ final class RPI_REST {
     public static function routes(): void {
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
-            'export' => ['POST', 'export'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
+            'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
             'history' => ['GET', 'history'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
@@ -86,12 +86,26 @@ final class RPI_REST {
         $delimiter = $request->get_param('delimiter') ?? ',';
         if (!is_string($delimiter)) throw new RuntimeException('Invalid delimiter.');
         $source = RPI_CSV::from_upload($file['tmp_name'], $file['name'], $delimiter);
+        return self::intake($source,$file['name']);
+    }
+
+    public static function remote($request): array {
+        $params = $request->get_json_params();
+        if (!is_array($params) || array_diff_key($params,['connection'=>true,'delimiter'=>true]) ||
+            !is_string($params['connection']??null) || !is_string($params['delimiter']??',')) {
+            throw new RuntimeException('Choose a configured source connection.');
+        }
+        $download = RPI_Remote::fetch($params['connection'],$params['delimiter']??',');
+        return self::intake($download['source'],$download['name']) + ['sha256'=>$download['digest']];
+    }
+
+    private static function intake(array $source,string $name): array {
         RPI_Work::install();
         $csv = $source['csv'];
         $token = bin2hex(random_bytes(20));
         self::store($token, ['kind' => 'csv', 'csv' => $csv]);
         return [
-            'token' => $token, 'name' => sanitize_file_name($file['name']), 'headers' => $csv['headers'],
+            'token' => $token, 'name' => sanitize_file_name($name), 'headers' => $csv['headers'],
             'count' => count($csv['rows']), 'sample' => array_slice($csv['rows'], 0, 2),
             'format' => $source['format'], 'delimiter' => $source['delimiter'],
             'member' => isset($source['member']) ? sanitize_file_name($source['member']) : null,

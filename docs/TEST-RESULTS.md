@@ -1,8 +1,14 @@
 # Test results
 
+## Alpha.18 · read-only receipt verification
+
+Installed the package on disposable WordPress 7.2, PHP 8.2.29, Pods 3.3.9.2 and Yoast 29.0 with SQLite. Separate WordPress processes checked paging, administrator ownership, unchanged content and journal digests, native value and storage drift, a trashed relationship target, a restored update, a trashed creation and missing legacy storage evidence. A fresh audit detected a reference that the native Pods getter hid after its target was trashed.
+
+The WP-CLI binary also audited all 96 real receipts on a separate write-blocked restoration of the current LocalWP export. It reproduced the independent native checks for 4,843 saved field values, five stale published SEO indexes and ten legacy snapshots with changed schema signatures and no physical baseline. Strict mode returned the expected pass or failure separately for each of the three imports. The complete source-cell and unrelated-content comparisons remain in the private operator report. No client data is included in the package or committed fixtures.
+
 ## Alpha.17 · streaming JSON Lines
 
-On WordPress 7.2, Pods 3.3.9.2, PHP 8.2.29 and a disposable SQLite database, the installed ZIP reviewed 1,005 records above 4 MiB. The fixture rejected a changed final record during queue admission, verified that no executable job or content survived the failure, restored the source, queued the approved rows and deleted the file. The final receipt identified the new WordPress draft and Pods preserved the exact long decimal text. A separate WP-CLI binary run consumed a 61,797,780-byte JSON Lines file with 20,000 filtered rows under a 128 MiB PHP memory limit. This separately measures read-only parser and review capacity. Codec tests cover reordered fields, BOM, empty lines, malformed UTF-8, source/row/cell limits and incomplete or inconsistent records.
+On WordPress 7.2, Pods 3.3.9.2, PHP 8.2.29 and a disposable SQLite database, the installed ZIP reviewed 1,005 records above 4 MiB. The fixture rejected a changed final record during queue admission, verified that no executable job or content survived the failure, restored the source, queued the approved rows and deleted the file. The final receipt identified the new WordPress draft and Pods preserved the exact long decimal text. A separate WP-CLI binary run consumed a 61,797,780-byte JSON Lines file with 20,000 filtered rows under a 128 MiB PHP memory limit. This separately measures read-only parser and review capacity. Codec tests cover reordered fields, BOM, empty lines, malformed UTF-8, source/row/cell limits and incomplete or inconsistent records. On the installed alpha.17 ZIP, WebKit exercised the History icon actions, mapping edit, signed review, execution and history deletion through 17 authenticated REST dispatches. The original body and ID and the revised import lineage passed native checks.
 
 ## Alpha.16 · recovery before the first content write
 

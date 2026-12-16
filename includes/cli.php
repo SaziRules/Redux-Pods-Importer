@@ -1,5 +1,6 @@
 <?php
 if (!defined('WP_CLI') || !WP_CLI) return;
+require_once __DIR__.'/receipt-audit.php';
 
 /** Stream a local source into a review or an approved durable queue. */
 final class RPI_CLI {
@@ -59,6 +60,50 @@ final class RPI_CLI {
         ksort($config['mapping']);
         ksort($config['options']);
         return [$path,$config];
+    }
+
+    /**
+     * Compare committed row receipts with current native fields and references.
+     *
+     * ## OPTIONS
+     *
+     * <token>
+     * : Completed or stopped import owned by the selected administrator.
+     *
+     * [--offset=<offset>]
+     * : Number of committed source rows to skip.
+     *
+     * [--limit=<limit>]
+     * : Maximum number of committed rows to inspect.
+     *
+     * [--strict]
+     * : Exit with status 1 for differences, unverified rows, schema changes or published SEO notices.
+     *
+     * @subcommand audit
+     */
+    public function audit(array $args, array $assoc): void {
+        try {
+            $offset = filter_var($assoc['offset'] ?? 0, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]);
+            $remaining = filter_var($assoc['limit'] ?? PHP_INT_MAX, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+            if ($offset === false || $remaining === false) throw new RuntimeException('Choose a nonnegative offset and a positive limit.');
+            $counts = [];
+            $notices = 0;
+            do {
+                $page = RPI_Receipt_Audit::page($args[0], $offset, min(50,$remaining));
+                foreach ($page['rows'] as $row) {
+                    $counts[$row['status']] = ($counts[$row['status']] ?? 0) + 1;
+                    if (!empty($row['seo_index_notice'])) ++$notices;
+                    WP_CLI::line(wp_json_encode(['kind'=>'row'] + $row, JSON_THROW_ON_ERROR));
+                }
+                $n = count($page['rows']);
+                $offset += $n;
+                $remaining -= $n;
+                if (wp_cache_supports('flush_runtime')) wp_cache_flush_runtime();
+            } while ($n && $remaining && $offset < $page['committed']);
+            unset($page['rows']);
+            WP_CLI::line(wp_json_encode(['kind'=>'summary','counts'=>$counts,'seo_notices'=>$notices] + $page, JSON_THROW_ON_ERROR));
+            if (($assoc['strict'] ?? false) === true && ($notices || array_diff_key($counts, ['matched'=>true,'skipped'=>true]))) WP_CLI::halt(1);
+        } catch (Throwable $error) { WP_CLI::error($error->getMessage()); }
     }
 
     /**

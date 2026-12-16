@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.18
+
+Audit completed or stopped imports from WP-CLI with row-level native comparisons, separate SEO index notices, reference checks and an optional strict exit status. Restored rows use their own before image or Trash fingerprint. Older receipts report which evidence is available.
+
 ## 0.5.0-alpha.17
 
 Stream flat JSON Lines into WP-CLI review and durable execution using the same field and precision rules as file upload. Both `.jsonl` and `.ndjson` support up to 64 MiB, 20,000 records and 500,000 source cells. The worker continues from its approved rows after the source file is removed.

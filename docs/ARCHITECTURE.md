@@ -77,3 +77,8 @@ Plan admission buffers at most 50 encoded rows with a combined 256 KiB target. A
 The export reader pages by WordPress post ID under an initial upper bound. Each request checks the schema, owner, filters, selected columns and record permissions. Raw rows remain available to existing API callers. A request with a download format receives the encoded fragment, its record count and the signed continuation. The continuation binds the format and records whether a previous page emitted data. This lets empty pages, an empty result set and page boundaries produce one complete JSON or XML document. JSON Lines retains independent records. CSV and TSV share formula protection and quoting.
 
 Pods Explorer writes fragments to its download sink. WP-CLI loads the same column set from a local configuration or the operator's export preset. The file writer stages in the output directory, publishes a complete file with a hard link and removes its temporary name. Existing destination files survive concurrent exports and encoding failures. An operating-system interruption can leave a private temporary file in that directory.
+
+
+## Receipt audits
+
+WP-CLI reads terminal owner-bound journals in pages of 50. Each page discovers the current authorized schema and checks field ownership before querying saved destinations. It compares the current native result with the applicable after or restored before image. Old snapshots without physical metadata fingerprints retain logical comparison only. References are resolved from both the saved and current selections because Pods can hide a trashed target in its getter. Input CSV provenance, unrelated site data and frontend rendering require independent evidence. The command never repairs a record or changes a receipt.

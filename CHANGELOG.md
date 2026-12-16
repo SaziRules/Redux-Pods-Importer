@@ -2,6 +2,7 @@
 
 ## 0.5.0-alpha.4 · 2026-12-16
 
+- Isolate approved rows by admission attempt so an expired builder cannot affect a replacement job.
 - Expose Edit import and Delete import in History. Rename an import, change and save its reusable configuration, and run a separately reviewed revision. Deletion removes its private job and recovery data while retaining WordPress records.
 
 ## 0.5.0-alpha.3 · 2026-12-16

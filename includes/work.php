@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 /** Immutable approved rows, addressed by owner, plan and ordinal. */
 final class RPI_Work {
-    private const VERSION = '2';
+    private const VERSION = '3';
     const TICK = 'rpi_process_import_queue';
 
     private static function table(string $suffix): string {
@@ -26,6 +26,7 @@ final class RPI_Work {
             token char(40) NOT NULL,
             owner_id bigint(20) unsigned NOT NULL,
             source_token char(40) NOT NULL,
+            row_token char(40) NOT NULL DEFAULT '',
             state varchar(12) NOT NULL,
             expires bigint(20) unsigned NOT NULL,
             last_run bigint(20) unsigned NOT NULL,
@@ -66,27 +67,31 @@ final class RPI_Work {
         global $wpdb;
         $jobs = self::table('jobs');
         $rows = self::table('rows');
-        // Publish the header only after all rows exist. This also works inside an outer transaction.
-        if (!$wpdb->insert($jobs, ['token'=>$token,'owner_id'=>get_current_user_id(),'source_token'=>$source,
+        // Every reservation has its own row namespace, including retries of a deterministic CLI job token.
+        $batch = bin2hex(random_bytes(20));
+        $owner = get_current_user_id();
+        if (!$wpdb->insert($jobs, ['token'=>$token,'owner_id'=>$owner,'source_token'=>$source,'row_token'=>$batch,
                 'state'=>'building','expires'=>time()+HOUR_IN_SECONDS,'last_run'=>0])) {
             throw new RuntimeException('Cannot store the approved job.', 503);
         }
         try {
             foreach ($items as $ordinal=>$item) {
                 if ($ordinal>0 && $ordinal%200===0 && $wpdb->update($jobs,['expires'=>time()+HOUR_IN_SECONDS],
-                    ['token'=>$token,'owner_id'=>get_current_user_id(),'state'=>'building'])===false) {
+                    ['token'=>$token,'owner_id'=>$owner,'state'=>'building','row_token'=>$batch])===false) {
                     throw new RuntimeException('Cannot renew the private plan while preparing rows.',503);
                 }
                 $payload = wp_json_encode($item, JSON_UNESCAPED_UNICODE);
-                if ($payload === false || !$wpdb->insert($rows, ['token'=>$token,'ordinal'=>$ordinal,'payload'=>$payload])) {
+                if ($payload === false || $wpdb->query($wpdb->prepare("INSERT INTO $rows (token,ordinal,payload)
+                    SELECT row_token,%d,%s FROM $jobs WHERE token=%s AND owner_id=%d AND state='building' AND row_token=%s",
+                    $ordinal,$payload,$token,$owner,$batch))!==1) {
                     throw new RuntimeException('Cannot store an approved row.', 503);
                 }
             }
-            if ($wpdb->update($jobs, ['state'=>'foreground'], ['token'=>$token,'state'=>'building']) !== 1) {
+            if ($wpdb->update($jobs, ['state'=>'foreground'], ['token'=>$token,'owner_id'=>$owner,'state'=>'building','row_token'=>$batch]) !== 1) {
                 throw new RuntimeException('Cannot publish the completed plan.', 503);
             }
         } catch (Throwable $error) {
-            self::remove($token);
+            self::clear_batch($token,$batch);
             throw $error;
         }
     }
@@ -95,7 +100,7 @@ final class RPI_Work {
         global $wpdb;
         if (!self::installed()) return null;
         $jobs = self::table('jobs');
-        $row = $wpdb->get_row($wpdb->prepare("SELECT state, expires, source_token FROM $jobs WHERE token=%s AND owner_id=%d",
+        $row = $wpdb->get_row($wpdb->prepare("SELECT state, expires, source_token, row_token FROM $jobs WHERE token=%s AND owner_id=%d",
             $token, get_current_user_id()), ARRAY_A);
         if ($wpdb->last_error) throw new RuntimeException('Cannot read approved job storage.', 503);
         return $row;
@@ -105,7 +110,7 @@ final class RPI_Work {
         global $wpdb;
         $jobs = self::table('jobs');
         $rows = self::table('rows');
-        $value = $wpdb->get_var($wpdb->prepare("SELECT r.payload FROM $rows r JOIN $jobs j ON j.token=r.token
+        $value = $wpdb->get_var($wpdb->prepare("SELECT r.payload FROM $jobs j JOIN $rows r ON r.token=CASE WHEN j.row_token='' THEN j.token ELSE j.row_token END
             WHERE j.owner_id=%d AND j.token=%s AND r.ordinal=%d", get_current_user_id(), $token, $ordinal));
         $item = is_string($value) ? json_decode($value, true) : null;
         if (!is_array($item)) throw new RuntimeException('The approved row is unavailable. Inspect import history.', 409);
@@ -155,12 +160,19 @@ final class RPI_Work {
     }
 
     public static function remove(string $token): void {
+        $state = self::state($token);
+        if ($state) self::clear_batch($token,$state['row_token']);
+    }
+
+    private static function clear_batch(string $token,string $batch): void {
         global $wpdb;
-        if (!self::state($token)) return;
-        if ($wpdb->update(self::table('jobs'), ['state'=>'deleting', 'expires'=>time()], ['token'=>$token,'owner_id'=>get_current_user_id()]) === false ||
-            $wpdb->delete(self::table('rows'), ['token'=>$token]) === false ||
-            $wpdb->delete(self::table('jobs'), ['token'=>$token,'owner_id'=>get_current_user_id()]) === false) {
-            throw new RuntimeException('Cannot clear approved row storage. Retry before removing recovery information.', 503);
+        $guard = ['token'=>$token,'owner_id'=>get_current_user_id(),'row_token'=>$batch];
+        // Existing version 1/2 jobs have an empty row_token and keep their original row keys.
+        $row_key = $batch!=='' ? $batch : $token;
+        if ($wpdb->update(self::table('jobs'),['state'=>'deleting','expires'=>time()],$guard)===false ||
+            $wpdb->delete(self::table('rows'),['token'=>$row_key])===false ||
+            $wpdb->delete(self::table('jobs'),$guard)===false) {
+            throw new RuntimeException('Cannot clear approved row storage. Retry before removing recovery information.',503);
         }
     }
 

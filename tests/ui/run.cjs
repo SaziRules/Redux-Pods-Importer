@@ -108,6 +108,7 @@ function html(section, root, bridge) {
         '";window.fixtureVersion=' +
         JSON.stringify(version) +
         ';window.fixtureEditImport='+JSON.stringify(section==='import' && ['1','headers','stream'].includes(process.env.RPI_TEST_EDIT))+
+        ';window.fixtureNativePackage='+JSON.stringify(section==='import' && process.env.RPI_TEST_NATIVE_PACKAGE==='1')+
         ';window.fixturePackageMedia='+JSON.stringify(section==='import' && process.env.RPI_TEST_PACKAGE_MEDIA==='1')+
         ';window.fixtureCycles='+JSON.stringify(section==='import' && process.env.RPI_TEST_CYCLES==='1')+
         ';window.fixtureReviewStream='+JSON.stringify(process.env.RPI_TEST_EDIT==='stream')+

@@ -411,6 +411,21 @@ window.testSection = async function testSection(section, calls, capture, measure
     return;
   }
 
+  if (window.fixtureNativePackage) {
+    const input=await wait(()=>root.querySelector('input[type=file]'),'definition upload');
+    Object.defineProperty(input,'files',{configurable:true,value:[new File(['{}'],'native.json',{type:'application/json'})]});
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+    await click('Upload and preview');
+    await wait(()=>root.textContent.includes('This file contains Pod definitions only.'),'definition preview');
+    assert(root.textContent.includes('unused_field') && !calls.some(c=>c.route==='prepare-package'),'Incomplete preview or unconfirmed setup');
+    await observe('native-package-review');
+    await click('Create 1 missing Pod and continue');
+    await wait(()=>root.textContent.includes('Pod definitions are ready.'),'native definitions ready');
+    assert(!button('Review lab_course records'),'Empty package offered records to import');
+    await click('Choose another file');
+    await wait(()=>root.querySelector('input[type=file]'),'next file');
+    return;
+  }
   if (window.fixturePackageMedia) {
     const input=await wait(()=>root.querySelector('input[type=file]'),'package upload');
     Object.defineProperty(input,'files',{configurable:true,value:[new File(['PK'],'album.pods.zip')]});

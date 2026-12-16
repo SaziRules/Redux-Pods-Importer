@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.33` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.34` · Local development candidate
+
+Alpha.34 accepts native Pods definition JSON in the upload wizard. A definition-only upload previews all groups’ fields, creates missing compatible Pods on confirmation and returns to file selection for a later records import. [Native schema acceptance](TEST-RESULTS.md)
 
 Alpha.33 adds original files to History packages for supported Pods media fields. A separate review identifies new and reusable attachments and their destination parents. Record rollback restores the previous native selection. [Package acceptance](TEST-RESULTS.md)
 

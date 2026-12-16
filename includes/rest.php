@@ -104,6 +104,10 @@ final class RPI_REST {
     /** Called after PHP multipart provenance and the authenticated REST boundary have been checked. */
     public static function read_upload(string $path,string $name,$delimiter,$worksheet,$header,?callable $observe=null): array {
         if (str_ends_with(strtolower($name),'.pods.zip')) return RPI_Bundle::open($path);
+        if (strtolower(pathinfo($name,PATHINFO_EXTENSION))==='json') {
+            $package=RPI_Bundle::from_json($path);
+            if ($package!==null) return $package;
+        }
         if (!is_string($delimiter)) throw new RuntimeException('Invalid delimiter.');
         if (!is_string($worksheet) || (!is_int($header) && (!is_string($header) || !ctype_digit($header)))) throw new RuntimeException('Invalid worksheet selection.');
         $source=RPI_Browser_Source::from_file($path,$name,$delimiter,$worksheet,(int)$header,$observe);

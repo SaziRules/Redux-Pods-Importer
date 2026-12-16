@@ -1,6 +1,6 @@
 # Development plan and release gates
 
-Alpha.31 delivers portable Pod definitions and record sets from History. Empty-site acceptance covers schema creation, parent-first record review, native HTML and cross-database relationships. Alpha.32 restores optional cyclic references after the target records exist. Alpha.33 transfers local Media Library originals referenced by Pods file fields. Open transfer work includes offloaded originals, required-only cycles on an empty site and qualification on MariaDB and Chromium. [Parity register](FEATURE-PARITY.md) · [Test ledger](TEST-RESULTS.md)
+Alpha.31 delivers portable Pod definitions and record sets from History. Empty-site acceptance covers schema creation, parent-first record review, native HTML and cross-database relationships. Alpha.32 restores optional cyclic references after the target records exist. Alpha.33 transfers local Media Library originals referenced by Pods file fields. Alpha.34 also accepts native Pods definition JSON directly in the import wizard. Open transfer work includes offloaded originals, required-only cycles on an empty site and qualification on MariaDB and Chromium. [Parity register](FEATURE-PARITY.md) · [Test ledger](TEST-RESULTS.md)
 
 
 | Order | Deliverable | Measurable acceptance |

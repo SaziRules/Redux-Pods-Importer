@@ -68,7 +68,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       pods: '3.3.9.2',
       yoast: '29.0',
       remoteSources: [{id:'inventory',label:'Inventory feed',format:'json'}],
-      sourceFormats: ['csv','tsv','txt','zip','xlsx'],
+      sourceFormats: ['csv','tsv','txt','zip','xlsx','json'],
       maxRows: 1000,
       maxColumns: 200,
       maxCells: 50000,
@@ -148,6 +148,11 @@ window.installFixture = function installFixture(root, section, advanced = false)
     const route = (url.searchParams.get('rest_route') || url.pathname).split('/').pop();
     const json = typeof opts.body === 'string' ? JSON.parse(opts.body) : {};
     calls.push({ route, json, query: Object.fromEntries(url.searchParams) });
+    if (window.fixtureNativePackage) {
+      if (route==='upload' && opts.body.get('file').name==='native.json') return ok({package:'definitions',datasets:[],media:[],
+        definitions:[{name:'lab_course',label:'Course',fields:['instructor','unused_field'],exists:false}]});
+      if (route==='prepare-package' && json.package==='definitions' && json.confirm===true) return ok({ready:true});
+    }
     if (window.fixturePackageMedia) {
       if (route==='upload' && opts.body.get('file').name==='album.pods.zip') return ok({
         package:'album-package',primary:'lab_album',definitions:[{name:'lab_album',label:'Album',fields:['gallery'],exists:false}],

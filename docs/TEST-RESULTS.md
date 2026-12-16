@@ -1,5 +1,11 @@
 # Test results
 
+## Alpha.34 · upload a native Pods definitions file
+
+Two WordPress 7.2 installations with Pods 3.3.9.2 and separate SQLite databases exercised a JSON file produced by the installed Pods Migrate Packages exporter. Redux previewed two missing Pods, including a required field, unused fields and a relationship. After confirmation a fresh native export matched the source definitions. The receiving site contained zero records of either post type. The fixture also covered standard JSON records, a UTF-8 BOM and whitespace, mixed site settings, conflicting definitions and repeat confirmation.
+
+WebKit uploaded the standalone Miracle Plumbing definition document to a private WordPress installation missing those Pods, reviewed the field counts, confirmed creation and returned to file selection. Three fresh native exports reproduced all 133 fields and 28 groups. The test created zero client records. WebKit also passed schema-only preview, confirmation and return to upload at 375, 820 and 1280 pixels. The combined ZIP media, recovery and rollback regression passed on the installed alpha.34 archive. The approved definition scopes and open hosted gate are recorded in the [parity register](FEATURE-PARITY.md).
+
 ## Alpha.33 · native schema recreation and packaged media
 
 A private History package from the LocalWP export recreated all three Miracle Plumbing definitions in an isolated WordPress 7.2 database with Pods 3.3.9.2. A fresh process exported the new definitions through the native Pods migration API and compared the complete structures after removing site-local object IDs and the Pods migration flag. Services had 47 fields across ten groups, service areas had 41 across eight, and area services had 45 across ten. The check created zero records in these three post types. The separate previews of all three History packages preserved the destination content-table digest.

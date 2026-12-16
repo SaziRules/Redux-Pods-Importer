@@ -71,6 +71,9 @@ chmod 644 "$scratch/cycles.pods.zip"
 compose exec -T -u www-data wordpress php /rpi-tests/package-media.php source /tmp/attachments.pods.zip
 compose cp wordpress:/tmp/attachments.pods.zip "$scratch/attachments.pods.zip"
 chmod 644 "$scratch/attachments.pods.zip"
+compose exec -T -u www-data wordpress php /rpi-tests/native-package.php source /tmp/pod-definitions.json
+compose cp wordpress:/tmp/pod-definitions.json "$scratch/pod-definitions.json"
+chmod 644 "$scratch/pod-definitions.json"
 start_site destination
 for step in core plugins lifecycle; do
     destination exec -T -u www-data wordpress php "/rpi-tests/$step.php"
@@ -79,3 +82,4 @@ destination exec -T -u www-data wordpress php /rpi-tests/package.php destination
 destination exec -T -u www-data wordpress php /rpi-tests/package-cycles.php destination /rpi-packages/cycles.pods.zip
 destination exec -T -u www-data wordpress php /rpi-tests/package-cycle-stream.php /rpi-packages/cycles.pods.zip
 destination exec -T -u www-data wordpress php /rpi-tests/package-media.php destination /rpi-packages/attachments.pods.zip
+destination exec -T -u www-data wordpress php /rpi-tests/native-package.php destination /rpi-packages/pod-definitions.json

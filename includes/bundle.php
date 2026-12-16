@@ -7,11 +7,11 @@ require_once __DIR__.'/package-media.php';
 final class RPI_Bundle {
     private const MANIFEST = 'redux-import.json';
 
-    private static function permissions(): void {
+    private static function permissions(bool $zip=false): void {
         if (!current_user_can('manage_options') || !function_exists('pods_is_admin') || !pods_is_admin()) {
             throw new RuntimeException('Pods administration permission is required for packages.',403);
         }
-        if (!class_exists('ZipArchive')) throw new RuntimeException('The PHP ZIP extension is required for Pods packages.');
+        if ($zip && !class_exists('ZipArchive')) throw new RuntimeException('The PHP ZIP extension is required for Pods packages.');
         if (!class_exists('Pods_Migrate_Packages') && defined('PODS_DIR')) {
             $path=PODS_DIR.'components/Migrate-Packages/Migrate-Packages.php';
             if (is_readable($path)) require_once $path;
@@ -70,7 +70,7 @@ final class RPI_Bundle {
     }
 
     public static function write(string $token,string $path): string {
-        self::permissions();
+        self::permissions(true);
         $job=RPI_Journal::require_job($token);
         if (!in_array($job['status'],['completed','stopped'],true) || !empty($job['pending'])) {
             throw new RuntimeException('Finish or stop this import and resolve interrupted rows before downloading a package.',409);
@@ -317,8 +317,33 @@ final class RPI_Bundle {
         return [$data,hash('sha256',$bytes)];
     }
 
-    public static function open(string $path): array {
+    /** Native Pods JSON and combined archives share the same destination checks and confirmation. */
+    public static function from_json(string $path): ?array {
+        $limit=RPI_Browser_Source::byte_limit('json');
+        if (file_get_contents($path,false,null,0,1)==='[') return null;
+        $input=file_get_contents($path,false,null,0,$limit+1);
+        if ($input===false || $input==='' || strlen($input)>$limit) throw new RuntimeException('The JSON file is empty or exceeds the site upload limit.');
+        if (str_starts_with($input,"\xef\xbb\xbf")) $input=substr($input,3);
+        if (!str_starts_with(ltrim($input," \r\t\n"),'{')) return null;
         self::permissions();
+        $native=json_decode($input,true,64);
+        $definitions=self::validate_definitions($native);
+        $inventory=self::inventory($definitions);
+        $token=self::retain($definitions,$native['@meta']['version'],[],[],[],null);
+        return ['package'=>$token,'definitions'=>$inventory,'datasets'=>[],'media'=>[]];
+    }
+
+    private static function retain(array $definitions,string $version,array $sources,array $deferred,array $media,?string $media_source): string {
+        $token=bin2hex(random_bytes(20));
+        $key=RPI_Journal::key($token).'_bundle';
+        if (!set_transient($key,compact('definitions','version','sources','deferred','media','media_source'),HOUR_IN_SECONDS)) {
+            throw new RuntimeException('Cannot retain the package preview.',503);
+        }
+        return $token;
+    }
+
+    public static function open(string $path): array {
+        self::permissions(true);
         if (filesize($path)>min(wp_max_upload_size(),RPI_Browser_Source::MAX_BYTES)) throw new RuntimeException('The package exceeds the site upload limit.');
         $zip=new ZipArchive();
         if ($zip->open($path,ZipArchive::RDONLY|ZipArchive::CHECKCONS)!==true) throw new RuntimeException('Invalid Pods package ZIP.');
@@ -375,12 +400,8 @@ final class RPI_Bundle {
             }
             if (count($used)!==count($assets)) throw new RuntimeException('The media inventory contains files outside the package records.');
             if ($assets) $media_source=RPI_Package_Media::stage($zip,$assets);
-            $token=bin2hex(random_bytes(20));
-            $key=RPI_Journal::key($token).'_bundle';
             $plan=RPI_Bundle_Relationships::plan($tables,$references);
-            if (!set_transient($key,['definitions'=>$definitions,'version'=>$native['@meta']['version'],'sources'=>$sources,'deferred'=>$plan['deferred'],'media'=>$assets,'media_source'=>$media_source],HOUR_IN_SECONDS)) {
-                throw new RuntimeException('Cannot retain the package preview.',503);
-            }
+            $token=self::retain($definitions,$native['@meta']['version'],$sources,$plan['deferred'],$assets,$media_source);
             return ['package'=>$token,'primary'=>$primary,'definitions'=>$inventory,'datasets'=>$plan['datasets'],'media'=>array_values(array_map(static fn($asset)=>['name'=>wp_basename($asset['path']),'bytes'=>$asset['bytes']],$assets))];
         } catch (Throwable $error) {
             if ($media_source) RPI_Work::remove($media_source);

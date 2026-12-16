@@ -184,7 +184,7 @@
         h('details', { className: 'rw-format-help' },
           h('summary', null, 'File requirements'),
           h('div', { className: 'rw-format-body' },
-            h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break.' + (sourceFormats().includes('zip') ? ' A Pods package (.pods.zip) contains definitions and records. Other ZIP files contain one delimited table.' : '')),
+            h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break. A native Pods JSON export contains Pod definitions.' + (sourceFormats().includes('zip') ? ' A Pods package (.pods.zip) contains definitions and records. Other ZIP files contain one delimited table.' : '')),
             h('p', null, 'JSON accepts an array of flat records. JSON Lines accepts one object per line. Every record needs the same fields.' + (sourceFormats().includes('xml') ? ' XML uses a records root with record children and one element per field.' : '')),
             sourceFormats().includes('xlsx') && h('p',null,'XLSX imports one visible worksheet. Choose the header row and use literal values for formulas, formatted numbers and dates.'),
             limits.streamFormats.length > 0 && h('p', null, limits.streamFormats.map(ext => ext.toUpperCase()).join(', ') +
@@ -267,7 +267,8 @@
         h('summary',null,def.label+' ('+def.name+') · '+def.fields.length+' fields · '+
           (ready ? 'Ready' : def.exists ? 'Compatible existing Pod' : 'New Pod')),
         h('p',null,def.fields.join(', ') || 'No custom fields'))),
-      !ready && h('p',null,'Review the definitions before continuing. Record changes have a separate review.'),
+      !ready && h('p',null,bundle.datasets.length ? 'Review the definitions before continuing. Record changes have a separate review.' : 'This file contains Pod definitions only. Review the fields before creating them.'),
+      ready && !bundle.datasets.length && h('p',{role:'status'},'Pod definitions are ready. You can now upload records for these Pods.'),
       bundle.media?.length>0 && h('section',{'aria-label':'Package media'},
         h('h3',null,'Media Library files'),
         h('details',null,h('summary',null,bundle.media.length+' packaged '+(bundle.media.length===1?'file':'files')),
@@ -292,7 +293,7 @@
         h('p',null,'Import the records above first, then restore these fields using the destination record IDs.'),
         circular.map(set=>h('div',{key:set.pod,className:'rpi-line'},h('p',null,set.pod+' · '+set.deferred.join(', ')),
           ready && h(Button,{disabled:busy,onClick:()=>select(set.pod,'relationships')},'Review '+set.pod+' relationships')))),
-      ready && h('p',null,'Review parent records first. In Mapping, choose any canonical URL or conflicting Pods and Yoast fields explicitly.'),
+      ready && bundle.datasets.length>0 && h('p',null,'Review parent records first. In Mapping, choose any canonical URL or conflicting Pods and Yoast fields explicitly.'),
       h(Actions,null,!ready && h(Button,{primary:true,disabled:busy,onClick:prepare},
         missing.length?'Create '+missing.length+' missing '+(missing.length===1?'Pod':'Pods')+' and continue':'Use existing definitions'),
         h(Button,{disabled:busy,onClick:close},'Choose another file')));

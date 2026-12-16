@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.29
+
+- Show a centered Redux emblem during startup. Its ring turns when motion is enabled.
+- Import History rows offer Preview, Edit, Delete and Download. Hover or focus an outline icon to see its label. The fourth action downloads the selected import's receipt CSV.
+
 ## 0.5.0-alpha.28
 
 - Verify the original slug when moving an imported draft to Trash or confirming an interrupted move on WordPress versions before and after the 7.2 slug API rename.

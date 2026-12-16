@@ -259,14 +259,20 @@ window.testSection = async function testSection(section, calls, capture, measure
       assert(name && name.getBoundingClientRect().bottom<=name.nextElementSibling.getBoundingClientRect().top+1,
         'The import name overlaps its destination');
     }
-    const expectedIcons=[['Inspect import','visibility','BUTTON'],['Edit import','edit','A'],['Delete import','trash','BUTTON']];
-    for (const [name,glyph,tag] of expectedIcons) {
-      const control=historyActions?.querySelector('[aria-label="'+name+'"]');
-      assert(control?.tagName===tag && control.title===name && control.textContent.trim()==='',name+' must be an icon-only control with a tooltip');
-      const icon=control.querySelector('.dashicons-'+glyph+'[aria-hidden="true"]');
-      assert(icon, name+' glyph is missing');
+    const expectedIcons=[['Preview import','Preview','BUTTON'],['Edit import','Edit','A'],['Delete import','Delete','BUTTON'],['Download report','Download','BUTTON']];
+    assert(historyActions?.children.length===4,'Expected four history actions');
+    for (const [index,[name,tooltip,tag]] of expectedIcons.entries()) {
+      const control=historyActions.children[index];
+      assert(control.tagName===tag && control.getAttribute('aria-label')===name &&
+        control.dataset.tooltip===tooltip && !control.textContent.trim(),name+' action or label is missing');
+      const icon=control.querySelector('svg[aria-hidden="true"] path');
+      assert(icon?.getAttribute('d'),name+' glyph is missing');
       if (measureLayout) {
-        assert(getComputedStyle(icon,'::before').content!=='none', name+' glyph did not render');
+        control.focus();
+        const labelStyle=()=>getComputedStyle(control,'::after');
+        assert(labelStyle().visibility==='visible' && labelStyle().content.includes(tooltip),name+' focus label is missing ('+labelStyle().visibility+', '+labelStyle().content+', focused '+control.matches(':focus')+', disabled '+control.disabled+')');
+        control.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        assert(labelStyle().visibility==='hidden',name+' label stayed open after Escape');
         const box=control.getBoundingClientRect();
         assert(box.width>=36 && box.height>=36,name+' icon target collapsed');
         if (innerWidth<=625) assert(box.width>=44 && box.height>=44, name+' touch target is too small');
@@ -277,8 +283,28 @@ window.testSection = async function testSection(section, calls, capture, measure
       assert(savedRow.getBoundingClientRect().height<200,'Mobile History split its labels across narrow table columns');
       assert(historyActions.getBoundingClientRect().right<=innerWidth,'Mobile History actions scrolled off the screen');
     }
+    const downloadAction=historyActions.children[3];
+    const untouchedReceipts=root.querySelectorAll('table[aria-label="Import history"] tbody tr').length;
+    let reportFile='';
+    let reportCSV='';
+    window.showSaveFilePicker=async ({suggestedName})=>{
+      reportFile=suggestedName;
+      return {createWritable:async()=>({
+        write:part=>new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>{reportCSV+=reader.result;resolve();};
+          reader.onerror=reject;
+          reader.readAsText(part);
+        }),
+        close:async()=>{},abort:async()=>{}
+      })};
+    };
+    downloadAction.click();
+    await wait(()=>reportCSV.includes('updated') && !downloadAction.disabled,'selected import report download');
+    assert(reportFile==='redux-import-report.csv' && untouchedReceipts===root.querySelectorAll('table[aria-label="Import history"] tbody tr').length,
+      'A report download opened a different view or changed history');
     await observe('history');
-    await click('Inspect import');
+    await click('Preview import');
     if (window.fixtureRollbackPage) {
       await click('Review entire import for rollback');
       await wait(()=>root.querySelector('[aria-label="Entire import rollback"]'),'entire import review');
@@ -338,7 +364,7 @@ window.testSection = async function testSection(section, calls, capture, measure
     await wait(()=>root.textContent.includes('Mapped values verified after interruption.'),'verified update receipt');
     await click('Back to history');
     const mixed=await wait(()=>[...root.querySelectorAll('tr')].find(el=>el.textContent.includes('Partial native update')),'mixed update');
-    mixed.querySelector('[aria-label="Inspect import"]').click();
+    mixed.querySelector('[aria-label="Preview import"]').click();
     await click('Inspect pending row');
     await click('Review interrupted fields');
     await wait(()=>root.textContent.includes('At original value') && root.textContent.includes('At reviewed import value'),'field comparison');
@@ -350,7 +376,7 @@ window.testSection = async function testSection(section, calls, capture, measure
     await wait(()=>root.textContent.includes('Interrupted row restored to its original mapped values.'),'restored interrupted row');
     await click('Back to history');
     const failed=await wait(()=>[...root.querySelectorAll('tr')].find(el=>el.textContent.includes('Failed native update')),'failed update');
-    failed.querySelector('[aria-label="Inspect import"]').click();
+    failed.querySelector('[aria-label="Preview import"]').click();
     await click('Inspect row 2');
     await click('Review failed update');
     await check('Restore the mapped fields from this failed update');
@@ -360,7 +386,7 @@ window.testSection = async function testSection(section, calls, capture, measure
     await wait(()=>root.textContent.includes('Site save hook failed. Mapped fields restored to their original values.'),'original failure retained');
     await click('Back to history');
     const draft=await wait(()=>[...root.querySelectorAll('tr')].find(el=>el.textContent.includes('Pending created draft')),'interrupted creation');
-    draft.querySelector('[aria-label="Inspect import"]').click();
+    draft.querySelector('[aria-label="Preview import"]').click();
     await click('Inspect pending row');
     await wait(()=>root.textContent.includes('WordPress draft ID 26'),'original draft ID');
     assert(button('Verify created draft')?.disabled,'Draft verification bypassed confirmation');

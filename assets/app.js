@@ -130,13 +130,29 @@
   const row = (key, ...cells) => h('tr', {key}, cells.map((cell, i) => h('td', {key: i}, cell)));
   const note = text => h('p', {className: 'rpi-note'}, text);
 
-  function historyIcon(name, glyph, props) {
+  const historyPaths = {
+    preview: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    edit: 'M15.5 4.5l4 4 M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20z',
+    delete: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10.5v6 M14 10.5v6',
+    download: 'M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4'
+  };
+
+  function historyIcon(name, glyph, props, tooltip = name) {
     const tag = props.href ? 'a' : 'button';
     return h(tag, {
       ...props, type: tag === 'button' ? 'button' : undefined,
       className: 'rpi-btn rpi-secondary rpi-history-icon', 'data-icon': glyph,
-      'aria-label': name, title: name
-    }, menuIcon(glyph));
+      'aria-label': name, 'data-tooltip': tooltip,
+      onKeyDown: e => { if (e.key === 'Escape') e.currentTarget.dataset.tooltipHidden = 'true'; },
+      onFocus: e => {
+        e.currentTarget.dataset.tooltipFocused = 'true';
+        delete e.currentTarget.dataset.tooltipHidden;
+      },
+      onBlur: e => { delete e.currentTarget.dataset.tooltipFocused; },
+      onPointerEnter: e => { delete e.currentTarget.dataset.tooltipHidden; }
+    }, h('svg', {viewBox:'0 0 24 24', width:20, height:20, fill:'none', stroke:'currentColor',
+      strokeWidth:1.75, strokeLinecap:'round', strokeLinejoin:'round', 'aria-hidden':true, focusable:'false'},
+      h('path', {d:historyPaths[glyph]})));
   }
 
   function History({busy, run}) {
@@ -177,8 +193,7 @@
     function page(offset) {
       run('Reading import receipts…',()=>refresh(detail.token,offset));
     }
-    function exportHistory() {
-      const {token,cursor}=detail;
+    function exportHistory({token,cursor}) {
       const columns=['row','slug','id','status','message'];
       async function* parts() {
         yield columns.join(',')+'\r\n';
@@ -289,19 +304,22 @@
       });
     }
     function editLink(job) {
-      if (job.status==='forgetting') return null;
+      if (job.status==='forgetting') return historyIcon('Edit import', 'edit', {disabled:true}, 'Edit');
       const url=new URL(config.urls.import,window.location.href);
       url.searchParams.set('edit_import',job.token);
-      return historyIcon('Edit import', 'edit', {href:url.href});
+      return historyIcon('Edit import', 'edit', {href:url.href}, 'Edit');
     }
     function mobileLabel(text) {
       return h('span', {className:'rpi-mobile-label', 'aria-hidden':true}, text+' ');
     }
     function historyActions(job, showInspect) {
       return h('div', {className:'rpi-history-actions', role:'group', 'aria-label':'Actions for '+(job.name || job.pod)},
-        showInspect && historyIcon('Inspect import', 'visibility', {onClick:()=>inspect(job.token), disabled:busy}),
+        showInspect && historyIcon('Preview import', 'preview', {onClick:()=>inspect(job.token), disabled:busy}, 'Preview'),
         editLink(job),
-        historyIcon('Delete import', 'trash', {onClick:()=>confirmDeletion(job.token), disabled:busy}));
+        historyIcon('Delete import', 'delete', {onClick:()=>confirmDeletion(job.token), disabled:busy}, 'Delete'),
+        showInspect && historyIcon('Download report', 'download', {
+          onClick:()=>exportHistory(job), disabled:busy || !job.cursor || job.status==='forgetting'
+        }, 'Download'));
     }
     function confirmDeletion(token) {
       if (detail?.token === token) {
@@ -355,13 +373,13 @@
       detail && h(Fragment, null, detail.name && h('h3',null,detail.name), h('p', null, detail.pod + ' · ' + detail.status + ' · ' + detail.cursor + ' / ' + detail.total + ' records'),
         h('details',{className:'rpi-details'},h('summary',null,'Import ID'),code(detail.token),
           detail.revision_of && h('p',null,'Original import ',jobs?.some(job=>job.token===detail.revision_of)
-            ? historyIcon('Inspect original import', 'visibility', {onClick:()=>inspect(detail.revision_of), disabled:busy}) : code(detail.revision_of))),
+            ? historyIcon('Inspect original import', 'preview', {onClick:()=>inspect(detail.revision_of), disabled:busy}) : code(detail.revision_of))),
         (detail.pending || detail.status === 'interrupted') && note('A row may have been partially written. Check its record and snapshot before taking further action.'),
         detail.pending && h('p', null, 'Pending row ', detail.pending.row, ' ', code(detail.pending.slug)),
-        detail.pending?.row && historyIcon('Inspect pending row', 'visibility', {onClick:()=>inspectRow(detail.pending.row), disabled:busy}),
+        detail.pending?.row && historyIcon('Inspect pending row', 'preview', {onClick:()=>inspectRow(detail.pending.row), disabled:busy}),
         detail.results?.length > 0 && table('History records', ['Row', 'Record', 'Result', 'Review'], detail.results.map(item =>
           row(item.row, item.row, code(item.slug), h(Fragment, null, item.rolled_back ? (item.status==='created' ? 'Moved to Trash' : 'Restored') : item.status, h('small', null, item.message)),
-            item.status === 'skipped' ? '—' : historyIcon('Inspect row ' + item.row, 'visibility', {onClick:()=>inspectRow(item.row), disabled:busy})))),
+            item.status === 'skipped' ? '—' : historyIcon('Inspect row ' + item.row, 'preview', {onClick:()=>inspectRow(item.row), disabled:busy})))),
         !selectedRow && detail.status !== 'forgetting' && detail.cursor>50 && actions(
           button('Previous receipts',()=>page(detail.result_offset-50),busy || !detail.result_offset,true),
           h('span',null,(detail.result_offset+1)+'–'+(detail.result_offset+detail.results.length)+' of '+detail.cursor),
@@ -452,7 +470,7 @@
           button('Stop import and keep history', () => run('Stopping import…', async () => {
             await api('discard', {body: {token: detail.token}}); await refresh(detail.token);
           }), busy, true)),
-        actions(detail.results?.length > 0 && button('Download report', exportHistory, busy, true),
+        actions(detail.results?.length > 0 && button('Download report', ()=>exportHistory(detail), busy, true),
           button('Back to history', () => inspect(null), busy, true))));
   }
 

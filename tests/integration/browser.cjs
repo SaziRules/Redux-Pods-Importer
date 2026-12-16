@@ -23,7 +23,33 @@ async function check() {
         'WordPress did not set a logged-in cookie for the disposable administrator');
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      const response = await page.goto(origin + '/wp-admin/admin.php?page=redux-pods-importer');
+      let releaseStartup;
+      const holdStartup = new Promise(resolve => { releaseStartup = resolve; });
+      await page.route(url => url.pathname.endsWith('/redux-pods-importer/assets/app.js'), async route => {
+        await holdStartup;
+        await route.continue();
+      }, {times:1});
+      const response = await page.goto(origin + '/wp-admin/admin.php?page=redux-pods-importer', {waitUntil:'commit'});
+      const startup = page.locator('#rpi-app .rpi-startup');
+      try {
+        await startup.waitFor({state:'visible'});
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('.rpi-startup')).display === 'grid');
+        const mark = startup.locator('.rpi-startup-mark');
+        const box = await mark.boundingBox();
+        const region = await startup.boundingBox();
+        assert(Math.abs(box.x + box.width/2 - region.x - region.width/2) < 2 &&
+          Math.abs(box.y + box.height/2 - region.y - region.height/2) < 2, 'Startup mark is off center');
+        assert.equal(await startup.getAttribute('role'), 'status');
+        assert.equal((await startup.locator('.screen-reader-text').boundingBox()).width, 1);
+        const animation = () => mark.evaluate(el => getComputedStyle(el,'::before').animationName);
+        assert.equal(await animation(), 'none');
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        assert.equal(await animation(), 'rpi-startup-turn');
+        await page.emulateMedia({reducedMotion:'reduce'});
+      } finally {
+        releaseStartup();
+      }
+      await startup.waitFor({state:'detached'});
       const destination = new URL(page.url());
       const pageLabel = destination.pathname + ' (HTTP ' + response?.status() + ', ' + await page.title() + ')';
       assert(response?.ok() && destination.pathname === '/wp-admin/admin.php', 'Could not open Redux dashboard: ' + pageLabel);
@@ -111,13 +137,26 @@ async function check() {
       const historyUrl=await page.evaluate(()=>window.RPI_CONFIG.urls.history);
       await page.goto(historyUrl);
       const saved=workspace.getByRole('row').filter({hasText:'review.csv'}).first();
-      for (const [name,role,glyph] of [['Inspect import','button','visibility'],['Edit import','link','edit'],['Delete import','button','trash']]) {
-        const control=saved.getByRole(role,{name,exact:true});
-        assert.equal(await control.getAttribute('title'),name);
-        assert.equal((await control.textContent()).trim(),'');
-        assert(await control.locator('.dashicons-'+glyph+'[aria-hidden="true"]').isVisible());
+      const controls=saved.locator('.rpi-history-actions > *');
+      const labels=['Preview','Edit','Delete','Download'];
+      for (const [index,tooltip] of labels.entries()) {
+        const control=controls.nth(index);
+        assert.equal(await control.getAttribute('data-tooltip'),tooltip);
+        assert(await control.locator('svg[aria-hidden="true"] path').isVisible());
+        if (!mobile) {
+          await control.hover();
+          assert.equal(await control.evaluate(el=>getComputedStyle(el,'::after').visibility),'visible');
+        }
       }
-      await saved.getByRole('button',{name:'Inspect import'}).press('Enter');
+      const ink=control=>control.evaluate(el=>getComputedStyle(el).color);
+      assert.equal(await ink(controls.nth(2)),await ink(controls.nth(0)));
+      await page.evaluate(()=>Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true}));
+      const historyDownload=page.waitForEvent('download');
+      await saved.getByRole('button',{name:'Download report'}).click();
+      const csv=await historyDownload;
+      assert.equal(csv.suggestedFilename(),'redux-import-report.csv');
+      assert.match(fs.readFileSync(await csv.path(),'utf8'), /"campus-1".*"updated"/);
+      await saved.getByRole('button',{name:'Preview import'}).press('Enter');
       await workspace.getByRole('heading',{name:'Import details'}).waitFor();
       await workspace.getByRole('button',{name:'Back to history'}).click();
       await saved.getByRole('link',{name:'Edit import'}).click();

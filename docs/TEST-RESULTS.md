@@ -1,10 +1,16 @@
 # Test results
 
+## Alpha.29 · workspace startup and history actions
+
+The WordPress 7.2 admin shell rendered one centered emblem and a screen-reader status before the application mounted. WebKit measured the mark at 1280, 820 and 375 pixels and verified that React removed the startup indicator. The WordPress menu harness passed all 42 assertions. The history fixtures exercised four ordered actions, the focus labels, the mobile hit areas, CSV download, preview, editing and deletion confirmation. On the installed ZIP in a disposable WordPress admin, WebKit downloaded a selected completed import directly from its row. All five CSV receipts matched the authenticated WordPress responses, and the workflow used only history reads. The 40-file ZIP has SHA-256 `d3b87ec489f4f02c4be73e33ca20390b16985333d0892338dca4e59b69ca330b`.
+
 ## Alpha.28 · draft rollback across WordPress versions
 
 The alpha.27 hosted run on WordPress 6.8.3 and MariaDB stopped in the receipt audit after the draft Trash request returned HTTP 409. Chromium did not start. The verifier called a slug function introduced in WordPress 7.2. WordPress 6.8.3 uses `_truncate_post_slug()` when it builds the native Trash slug. Alpha.28 selects the function available in core. The recovery regression exercises an encoded character crossing the 191-byte boundary and changes the saved desired slug between the native Trash operation and the owner's verification. [Alpha.27 hosted run](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49872408177)
 
 The installed 40-file ZIP passed the read-only receipt audit, including updated-field restoration and draft Trash, on disposable WordPress 7.2 with Pods, Yoast and SQLite. Its SHA-256 is `b69623164a24da560eccc71be785eb925d1b3d29e61adf966ec8d1f12d3b7ad4`.
+
+The extended draft rollback test on the installed alpha.28 ZIP also passed. It checked two terminated workers, prevented verification of a changed desired slug, verified the original truncated Unicode slug and preserved the outgoing relationship of a trashed child.
 
 ## Alpha.27 · resumable browser transfers
 

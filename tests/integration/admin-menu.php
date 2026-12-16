@@ -69,6 +69,9 @@ foreach (array_values($submenu[$slug]) as $i => $child) {
     do_action($hook);
     $page = ob_get_clean();
     verify_ui(substr_count($page, 'id="rpi-app"') === 1, "One render callback for $section");
+    verify_ui(str_contains($page, 'class="rpi-startup" role="status"') &&
+        str_contains($page, 'class="rpi-startup-mark" aria-hidden="true"') &&
+        str_contains($page, '<span class="screen-reader-text">Loading Redux Pods Importer…</span>'), "Accessible startup indicator for $section");
     $assets = $config = [];
     $_GET['target'] = 'Lab_Course';
     do_action('admin_enqueue_scripts', $hook);

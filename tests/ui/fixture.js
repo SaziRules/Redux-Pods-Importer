@@ -293,6 +293,10 @@ window.installFixture = function installFixture(root, section, advanced = false)
             after: { heading: 'Studio practice' }
           }
         });
+      if (url.searchParams.has('offset')) {
+        const offset=Number(url.searchParams.get('offset'));
+        return ok({...detail,result_offset:offset,results:detail.results.slice(offset,offset+Number(url.searchParams.get('limit')))});
+      }
       return ok(detail);
     }
     if (route==='partial-review' && [mixed.token,failed.token].includes(json.token) && json.row===2) {

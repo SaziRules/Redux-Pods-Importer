@@ -46,7 +46,9 @@ final class RPI_Admin {
 
     public static function render(): void {
         if (!current_user_can('manage_options')) return;
-        echo '<div class="wrap" id="rpi-app"><p role="status">Loading Redux Pods Importer…</p></div>';
+        echo '<div class="wrap" id="rpi-app"><div class="rpi-startup" role="status">'
+            . '<span class="rpi-startup-mark" aria-hidden="true"></span>'
+            . '<span class="screen-reader-text">Loading Redux Pods Importer…</span></div></div>';
     }
 
     public static function preferences(): array {

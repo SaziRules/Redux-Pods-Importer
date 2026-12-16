@@ -411,6 +411,24 @@ window.testSection = async function testSection(section, calls, capture, measure
     return;
   }
 
+  if (window.fixturePackageMedia) {
+    const input=await wait(()=>root.querySelector('input[type=file]'),'package upload');
+    Object.defineProperty(input,'files',{configurable:true,value:[new File(['PK'],'album.pods.zip')]});
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+    await click('Upload and preview');
+    await click('Create 1 missing Pod and continue');
+    await choose('Fallback parent post ID','37');
+    await click('Review Media Library changes');
+    await wait(()=>root.textContent.includes('Reuse cover.png') && root.textContent.includes('Add photo.png'),'reviewed media');
+    await choose('Fallback parent post ID','99');
+    assert(!button('Confirm Media Library changes'),'Media confirmation remained available for a different parent');
+    await choose('Fallback parent post ID','37');
+    await click('Confirm Media Library changes');
+    await wait(()=>root.textContent.includes('2 verified Media Library items ready.'),'confirmed media');
+    assert(calls.filter(c=>c.route==='package-media' && c.json.action==='apply').map(c=>c.json.cursor).join(',')==='0,1','Wrong media cursor order');
+    await observe('package-media');
+    return;
+  }
   if (window.fixtureCycles) {
     const input=await wait(()=>root.querySelector('input[type=file]'),'package upload');
     Object.defineProperty(input,'files',{configurable:true,value:[new File(['PK'],'circular.pods.zip')]});

@@ -23,7 +23,8 @@ final class RPI_Media {
     }
 
     public static function id(array $field,string $token): int {
-        if (str_starts_with($token,'media-path:')) {
+        if (str_starts_with($token,'media-file:')) $id=RPI_Package_Media::resolve($token);
+        elseif (str_starts_with($token,'media-path:')) {
             global $wpdb;
             $file=substr($token,11);
             if ($file==='' || validate_file($file) || str_starts_with($file,'/')) throw new RuntimeException('Invalid portable attachment path.');

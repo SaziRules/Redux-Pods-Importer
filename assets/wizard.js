@@ -256,7 +256,8 @@
     ));
   }
 
-  function PackageReview({bundle, busy, prepare, select, close}) {
+  function PackageReview({bundle, busy, prepare, select, close, reviewMedia, applyMedia}) {
+    const [parent,setParent]=useState(String(bundle.mediaReview?.parent || ''));
     const missing=bundle.definitions.filter(def=>!def.exists);
     const ready=bundle.ready;
     const circular=bundle.datasets.filter(set=>set.deferred?.length);
@@ -267,6 +268,20 @@
           (ready ? 'Ready' : def.exists ? 'Compatible existing Pod' : 'New Pod')),
         h('p',null,def.fields.join(', ') || 'No custom fields'))),
       !ready && h('p',null,'Review the definitions before continuing. Record changes have a separate review.'),
+      bundle.media?.length>0 && h('section',{'aria-label':'Package media'},
+        h('h3',null,'Media Library files'),
+        h('details',null,h('summary',null,bundle.media.length+' packaged '+(bundle.media.length===1?'file':'files')),
+          h('ul',null,bundle.media.map((asset,i)=>h('li',{key:i},asset.name+' · '+bytesLabel(asset.bytes))))),
+        ready && h(Fragment,null,
+          h(Field,{name:'Fallback parent post ID',help:'New media uses its original parent when available. For a missing parent, enter an existing destination post ID.'},
+            h('input',{type:'number',min:1,step:1,value:parent,disabled:busy,'aria-label':'Fallback parent post ID',
+              onChange:e=>setParent(e.target.value)})),
+          h(Button,{disabled:busy,onClick:()=>reviewMedia(Number(parent)||0)},'Review Media Library changes')),
+        bundle.mediaReview && (Number(parent)||0)===bundle.mediaReview.parent && h(Fragment,null,h('ol',null,bundle.mediaReview.rows.map(row=>h('li',{key:row.key},
+          (row.action==='create'?'Add ':'Reuse ')+row.name+' · '+row.parent_title+' (#'+row.parent+')'))),
+          bundle.mediaReview.done ? h('p',{role:'status'},bundle.mediaReview.results.length+' verified Media Library items ready.') :
+          h(Fragment,null,h('p',null,'New files stay in the Media Library when an import is rolled back.'),
+            h(Button,{primary:true,disabled:busy,onClick:applyMedia},bundle.mediaReview.cursor?'Continue restoring media':'Confirm Media Library changes')))),
       bundle.datasets.map(set=>h('div',{key:set.pod,className:'rpi-line'},
         h('p',null,set.pod+' · '+set.count+' records'+(set.requires.length ? ' · Requires '+set.requires.join(', ') : '')),
         set.requires_existing?.length>0 && h('p',null,'Required circular relationships need existing targets: '+set.requires_existing.join(', ')),
@@ -1628,6 +1643,26 @@
         refreshPods?.();
       });
     }
+    function reviewPackageMedia(parent) {
+      run('Checking Media Library files…',async()=>{
+        const mediaReview=await api('package-media',{body:{package:bundle.package,action:'review',parent}});
+        setBundle(previous=>({...previous,mediaReview}));
+      });
+    }
+    function applyPackageMedia() {
+      run('Restoring verified media…',async()=>{
+        let progress=bundle.mediaReview;
+        while (!progress.done && mounted.current) {
+          const result=await api('package-media',{body:{package:bundle.package,action:'apply',review:progress.review,cursor:progress.cursor,confirm:true}});
+          if (result.review!==progress.review || !Number.isInteger(result.cursor) || result.cursor<=progress.cursor || result.cursor>progress.rows.length) {
+            throw new Error('WordPress returned invalid media progress. Review the Media Library changes again.');
+          }
+          progress=result;
+          setBundle(previous=>({...previous,mediaReview:result}));
+          setBusy('Verified '+result.cursor+' of '+result.rows.length+' media files…');
+        }
+      });
+    }
     function selectPackageRecords(type,phase) {
       run('Opening package records…',async()=>{
         const selected=await api('package-source',{body:{package:bundle.package,pod:type,phase}});
@@ -1927,7 +1962,7 @@
     let content;
     switch (step) {
       case 0:
-        content = bundle && !source ? h(PackageReview,{bundle,busy:status,prepare:preparePackage,select:selectPackageRecords,
+        content = bundle && !source ? h(PackageReview,{bundle,busy:status,prepare:preparePackage,select:selectPackageRecords,reviewMedia:reviewPackageMedia,applyMedia:applyPackageMedia,
           close:()=>{setBundle(null);setFile(null);setError('');}}) : h(Upload, {
           modeControl,
           advanced,

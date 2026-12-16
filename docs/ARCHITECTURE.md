@@ -1,5 +1,11 @@
 # Architecture
 
+## Files in History packages
+
+The version 2 manifest inventories each transported attachment by original uploads path and SHA-256. An archive member holds one local original even when several fields select it. The reader checks member counts, sizes, digests, native types and references from the record sets before showing a preview. Verified chunks enter the same expiring, per-owner private storage as staged records. Version 1 remains readable.
+
+Media preparation has a separate confirmation. The server binds each decision to its file and destination parent and processes one attachment under the site writer lock per request. It can resume a partially written file after comparing its prefix, publish verified bytes without replacing another file and find an interrupted native insert from its site-specific ownership marker. Native IDs are resolved on the receiving site. A receipt rollback restores the previous file-field selection. Separately added Media Library items remain available to other records.
+
 ## Portable relationship restoration
 
 The package reader inspects populated, internal post relationships during JSON Lines validation. It starts with required dependencies and adds optional ones as long as the target can be imported first. An optional field that would close a cycle is deferred. A required-only cycle stays in the record review and is identified as needing existing targets. The complete source and native definition remain available for populated destinations.

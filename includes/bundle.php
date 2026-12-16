@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/bundle-relationships.php';
+require_once __DIR__.'/package-media.php';
 
 /** A portable archive contains native Pods definitions and one JSON Lines file per destination. */
 final class RPI_Bundle {
@@ -98,6 +99,7 @@ final class RPI_Bundle {
         if ($queue->isEmpty()) throw new RuntimeException('This import has no retained created or updated records.',409);
         $streams=$tables=$projections=$definitions=$depends=[];
         $total=$cells=0;
+        $assets=$handles=$known_media=[];
         $zip=new ZipArchive();
         if ($zip->open($path,ZipArchive::CREATE|ZipArchive::OVERWRITE)!==true) throw new RuntimeException('Cannot create the package file.',503);
         try {
@@ -126,9 +128,7 @@ final class RPI_Bundle {
                             throw new RuntimeException("A reference in $key is unavailable.",409);
                         }
                         if ($schema[$key]['type']==='file') {
-                            $file=get_post_meta($target->ID,'_wp_attached_file',true);
-                            if (!$file || validate_file($file) || str_contains($file,'|')) throw new RuntimeException('An attachment lacks a portable Media Library path.',409);
-                            $references[]='media-path:'.$file;
+                            $references[]=RPI_Package_Media::capture($target,$assets,$handles,$known_media,$total);
                         } else {
                             if ($target->post_name==='' || str_contains($target->post_name,'|')) throw new RuntimeException('A related record lacks a portable slug.',409);
                             $references[]='slug:'.$target->post_name;
@@ -170,7 +170,8 @@ final class RPI_Bundle {
                 if (!$zip->addFile($file,'records/'.$type.'.jsonl')) throw new RuntimeException('Cannot package the record data.',503);
             }
             unset($table);
-            $manifest=self::json(['version'=>1,'primary'=>$primary,'definitions_sha256'=>hash('sha256',$native),'tables'=>$tables]);
+            RPI_Package_Media::add($zip,$assets,$handles);
+            $manifest=self::json(['version'=>$assets?2:1,'primary'=>$primary,'definitions_sha256'=>hash('sha256',$native),'tables'=>$tables]+($assets?['media'=>$assets]:[]));
             if ($total+strlen($native)+strlen($manifest)>RPI_Browser_Source::MAX_BYTES || strlen($manifest)>131072) throw new RuntimeException('The combined package exceeds the supported size.');
             if (!$zip->addFromString(self::MANIFEST,$manifest)) {
                 throw new RuntimeException('Cannot finish the package manifest.',503);
@@ -179,7 +180,7 @@ final class RPI_Bundle {
             if (($latest['receipt_revision']??0)!==$revision || $latest['status']!==$job['status']) throw new RuntimeException('This import changed during export. Download a fresh package.',409);
         } finally {
             try { $closed=$zip->close(); } finally {
-                foreach ($streams as $stream) if (is_resource($stream)) fclose($stream);
+                foreach (array_merge($handles,$streams) as $stream) if (is_resource($stream)) fclose($stream);
             }
         }
         if (!$closed) throw new RuntimeException('The package archive could not be finalized.',503);
@@ -322,16 +323,20 @@ final class RPI_Bundle {
         $zip=new ZipArchive();
         if ($zip->open($path,ZipArchive::RDONLY|ZipArchive::CHECKCONS)!==true) throw new RuntimeException('Invalid Pods package ZIP.');
         $sources=[];
+        $media_source=null;
         try {
             [$manifest]=self::metadata($zip,self::MANIFEST,131072);
             [$native,$digest]=self::metadata($zip,'pods.json',RPI_Engine::MAX_BYTES);
             $tables=$manifest['tables']??null;
             $primary=$manifest['primary']??null;
-            if (($manifest['version']??0)!==1 || $digest!==($manifest['definitions_sha256']??'') || !is_array($tables) ||
-                !self::machine($primary,20) || !isset($tables[$primary]) || $zip->numFiles!==count($tables)+2) throw new RuntimeException('Invalid package manifest.');
+            $version=$manifest['version']??0;
+            $bytes=$zip->statName('pods.json')['size']+$zip->statName(self::MANIFEST)['size'];
+            $assets=$version===2 ? RPI_Package_Media::inventory($zip,$manifest['media']??null,$bytes) : [];
+            if (!in_array($version,[1,2],true) || ($version===1 && isset($manifest['media'])) || $digest!==($manifest['definitions_sha256']??'') || !is_array($tables) ||
+                !self::machine($primary,20) || !isset($tables[$primary]) || $zip->numFiles!==count($tables)+count($assets)+2) throw new RuntimeException('Invalid package manifest.');
             $definitions=self::validate_definitions($native);
             $inventory=self::inventory($definitions);
-            $bytes=$zip->statName('pods.json')['size']+$zip->statName(self::MANIFEST)['size'];
+            $used=[];
             $count=$cells=0;
             $references=[];
             foreach ($tables as $type=>$spec) {
@@ -351,6 +356,15 @@ final class RPI_Bundle {
                     if (hash_file('sha256',$file)!==($spec['sha256']??null)) throw new RuntimeException("The records for $type differ from the package manifest.");
                     $references[$type]=[];
                     $observe=RPI_Bundle_Relationships::observer($definitions[$type],$tables,$references[$type]);
+                    $media_observer=$assets ? RPI_Package_Media::observe($definitions[$type],$assets,$used) : null;
+                    if ($media_observer) {
+                        $relations=$observe;
+                        $observe=static function (array $row) use ($relations,$media_observer): bool {
+                            if ($relations) $relations($row);
+                            $media_observer($row);
+                            return true;
+                        };
+                    }
                     $source=RPI_REST::read_upload($file,$type.'.jsonl',',','',1,$observe);
                     $sources[$type]=$source;
                     $cells+=$source['count']*count($source['headers']);
@@ -359,14 +373,17 @@ final class RPI_Bundle {
                     }
                 } finally { fclose($input); fclose($temp); }
             }
+            if (count($used)!==count($assets)) throw new RuntimeException('The media inventory contains files outside the package records.');
+            if ($assets) $media_source=RPI_Package_Media::stage($zip,$assets);
             $token=bin2hex(random_bytes(20));
             $key=RPI_Journal::key($token).'_bundle';
             $plan=RPI_Bundle_Relationships::plan($tables,$references);
-            if (!set_transient($key,['definitions'=>$definitions,'version'=>$native['@meta']['version'],'sources'=>$sources,'deferred'=>$plan['deferred']],HOUR_IN_SECONDS)) {
+            if (!set_transient($key,['definitions'=>$definitions,'version'=>$native['@meta']['version'],'sources'=>$sources,'deferred'=>$plan['deferred'],'media'=>$assets,'media_source'=>$media_source],HOUR_IN_SECONDS)) {
                 throw new RuntimeException('Cannot retain the package preview.',503);
             }
-            return ['package'=>$token,'primary'=>$primary,'definitions'=>$inventory,'datasets'=>$plan['datasets']];
+            return ['package'=>$token,'primary'=>$primary,'definitions'=>$inventory,'datasets'=>$plan['datasets'],'media'=>array_values(array_map(static fn($asset)=>['name'=>wp_basename($asset['path']),'bytes'=>$asset['bytes']],$assets))];
         } catch (Throwable $error) {
+            if ($media_source) RPI_Work::remove($media_source);
             foreach ($sources as $source) {
                 RPI_Work::remove($source['token']);
                 delete_transient(RPI_Journal::key($source['token']));
@@ -404,6 +421,43 @@ final class RPI_Bundle {
             return ['ready'=>true];
         });
     }
+    /** Review destination ownership, then commit at most one attachment per acknowledged request. */
+    public static function media($request): array {
+        self::permissions();
+        if (!current_user_can('upload_files')) throw new RuntimeException('Media Library upload permission is required.',403);
+        $data=$request->get_json_params();
+        $key=RPI_Journal::key($data['package']??null).'_bundle';
+        return RPI_Journal::locked(static function () use ($data,$key) {
+            $package=get_transient($key);
+            if (!$package || empty($package['media_source'])) throw new RuntimeException('The package media preview is unavailable.',410);
+            if (empty($package['prepared'])) throw new RuntimeException('Confirm the Pod definitions first.',409);
+            $source=$package['media_source'];
+            $stored=RPI_Work::state($source);
+            if (($stored['state']??'')!=='source' || (int)$stored['expires']<=time()) throw new RuntimeException('The verified media bytes expired. Upload the package again.',410);
+            $review_key=$key.'_media';
+            if (($data['action']??'')==='review') {
+                $parent=$data['parent']??0;
+                if (!is_int($parent) || $parent<0) throw new RuntimeException('Choose a valid destination parent ID.');
+                $rows=RPI_Package_Media::review($package['media'],$parent);
+                $review=['token'=>bin2hex(random_bytes(20)),'parent'=>$parent,'rows'=>$rows,'cursor'=>0,'results'=>[]];
+            } else {
+                $review=get_transient($review_key);
+                if (($data['action']??'')!=='apply' || ($data['confirm']??null)!==true) throw new RuntimeException('Confirm the reviewed media changes.',403);
+                if (!$review || ($data['review']??'')!==$review['token']) throw new RuntimeException('Review the current media plan again.',409);
+                $cursor=$data['cursor']??null;
+                if (!is_int($cursor) || $cursor<0 || $cursor>$review['cursor']) throw new RuntimeException('Invalid media progress cursor.',409);
+                if ($cursor===$review['cursor'] && isset($review['rows'][$cursor])) {
+                    $row=$review['rows'][$cursor];
+                    $id=RPI_Package_Media::apply($package['media'][$row['key']],$row,$source);
+                    $review['results'][]=['id'=>$id,'action'=>$row['action'],'name'=>$row['name']];
+                    ++$review['cursor'];
+                }
+            }
+            if (!set_transient($review_key,$review,HOUR_IN_SECONDS) && get_transient($review_key)!==$review) throw new RuntimeException('Cannot retain media progress.',503);
+            return ['review'=>$review['token'],'parent'=>$review['parent'],'rows'=>$review['rows'],'cursor'=>$review['cursor'],'done'=>$review['cursor']===count($review['rows']),'results'=>$review['results']];
+        });
+    }
+
     /** Each review gets its own editable source. Leaving one review keeps the package available. */
     public static function select($request): array {
         self::permissions();

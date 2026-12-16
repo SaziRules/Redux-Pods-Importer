@@ -1,5 +1,15 @@
 # Test results
 
+## Alpha.33 · native schema recreation and packaged media
+
+A private History package from the LocalWP export recreated all three Miracle Plumbing definitions in an isolated WordPress 7.2 database with Pods 3.3.9.2. A fresh process exported the new definitions through the native Pods migration API and compared the complete structures after removing site-local object IDs and the Pods migration flag. Services had 47 fields across ten groups, service areas had 41 across eight, and area services had 45 across ten. The check created zero records in these three post types. The separate previews of all three History packages preserved the destination content-table digest.
+
+Two WordPress 7.2 sites with independent SQLite databases transferred a synthetic Pod, one record and three PNG originals across four file references. The receiving site reused an identical attachment and preserved a same-name file with different bytes. One image spanned three private chunks. The receiver resumed a partial file and recovered after a PHP worker was killed immediately after native attachment insertion. The same cursor returned the prior acknowledgment. The test checked refusal of a changed ZIP member, a changed parent after review, missing consent and a second administrator’s token.
+
+Independent native reads checked the cover, gallery order, generated metadata and file digests. A subsequent gallery update and rollback restored the ordered IDs across all three configured Pods relationship stores, with the featured image, Elementor metadata and original bytes preserved. A second export reproduced the same portable file identities. Renaming a restored attachment retained its identity on a later review.
+
+In WebKit, a fresh destination with no custom Pods received the ZIP, created the two file fields, added all three files under the selected parent, validated the record and saved the draft through 13 native WordPress REST dispatches using a local authenticated bridge. Independent reads checked the files and record. WebKit fixtures also passed at 375, 820 and 1280 pixels. A version 1 archive independently restored 133 fields and two related records on a fresh installation. The alpha.33 hosted MariaDB and Chromium run remains open.
+
 ## Alpha.32 · circular package relationships
 
 Two independent WordPress 7.2 installations with Pods 3.3.9.2 and disk-backed SQLite exercised a package of three records in two custom post types. It contained four links, including a required cross-Pod reference and a pair of records pointing at one another within the same Pod. The native Pods `__current__` target was resolved on the destination. A signed review blocked missing records, a create-capable relationship pass and an unrelated field assignment. After the record and relationship passes, a fresh WordPress process verified every link through Pods and all three configured relationship storage representations. Rolling back one receipt cleared its two newly applied links and retained the other record links, a separate metadata value and the draft.

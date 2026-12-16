@@ -19,6 +19,7 @@ final class RPI_REST {
             'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'edit-import'=>['POST','edit_import'], 'partial-review'=>['POST','partial_review'], 'partial-restore'=>['POST','partial_restore'], 'rollback-run'=>['POST','rollback_run'], 'rollback-review'=>['POST','rollback_review'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         $routes['prepare-package']=['POST',[RPI_Bundle::class,'prepare']];
+        $routes['package-media']=['POST',[RPI_Bundle::class,'media']];
         $routes['package-source']=['POST',[RPI_Bundle::class,'select']];
         foreach ($routes as $path => [$method, $fn]) {
             register_rest_route('redux-importer/v1', '/' . $path, [

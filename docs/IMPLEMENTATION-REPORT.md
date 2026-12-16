@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.32` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.33` · Local development candidate
+
+Alpha.33 adds original files to History packages for supported Pods media fields. A separate review identifies new and reusable attachments and their destination parents. Record rollback restores the previous native selection. [Package acceptance](TEST-RESULTS.md)
 
 Alpha.32 identifies circular links while decoding package rows. It preserves required fields in the record pass and offers a signed update-only review for optional links that need destination IDs. The relationship pass has its own receipt and supports native row rollback. [Package acceptance](TEST-RESULTS.md)
 

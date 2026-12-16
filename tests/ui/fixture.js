@@ -148,6 +148,22 @@ window.installFixture = function installFixture(root, section, advanced = false)
     const route = (url.searchParams.get('rest_route') || url.pathname).split('/').pop();
     const json = typeof opts.body === 'string' ? JSON.parse(opts.body) : {};
     calls.push({ route, json, query: Object.fromEntries(url.searchParams) });
+    if (window.fixturePackageMedia) {
+      if (route==='upload' && opts.body.get('file').name==='album.pods.zip') return ok({
+        package:'album-package',primary:'lab_album',definitions:[{name:'lab_album',label:'Album',fields:['gallery'],exists:false}],
+        datasets:[{pod:'lab_album',count:1,requires:[]}],media:[{name:'cover.png',bytes:200},{name:'photo.png',bytes:1000}]});
+      if (route==='prepare-package' && json.confirm) return ok({ready:true});
+      if (route==='package-media') {
+        const rows=[{key:'a',action:'reuse',name:'cover.png',parent_title:'Original post',parent:2},
+          {key:'b',action:'create',name:'photo.png',parent_title:'Selected post',parent:37}];
+        const review={review:'media-review',parent:37,rows,cursor:0,results:[],done:false};
+        if (json.action==='review' && json.parent===37) return ok(review);
+        if (json.action==='apply' && json.confirm && json.review===review.review && [0,1].includes(json.cursor)) {
+          return ok({...review,cursor:json.cursor+1,results:rows.slice(0,json.cursor+1),done:json.cursor===1});
+        }
+        throw Error('Unexpected media approval or parent');
+      }
+    }
     if (window.fixtureCycles) {
       if (route==='upload' && opts.body.get('file').name==='circular.pods.zip') return ok({
         package:'cycle-package',primary:'lab_course',definitions:[{name:'lab_course',label:'Courses',fields:['parent'],exists:false}],

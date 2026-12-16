@@ -33,3 +33,5 @@ The crash suite can also exercise a dedicated file-backed WordPress installation
 
 
 The Compose runner also opens a second, independently installed WordPress database for package restoration. It uploads a completed import’s package, checks native definitions and restores records. A separate fixture covers circular relationships across two Pods, the native current-Pod target, update-only field scope and rollback. The stored-source fixture places a reference after the inline row limit. For the responsive relationship review, use `RPI_WP_ROOT=/path/to/wordpress RPI_TEST_SECTION=import RPI_TEST_CYCLES=1 node tests/ui/run.cjs --webkit`.
+
+The media package fixture transfers three generated PNG originals between installations, exercises filename collisions, kills a PHP worker after native attachment insertion, and verifies the gallery and its rollback in fresh processes. Run the responsive consent workflow with `RPI_WP_ROOT=/path/to/wordpress RPI_TEST_SECTION=import RPI_TEST_PACKAGE_MEDIA=1 node tests/ui/run.cjs --webkit`.

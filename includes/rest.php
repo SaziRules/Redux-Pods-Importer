@@ -2,6 +2,7 @@
 if (!defined('ABSPATH')) exit;
 
 require_once __DIR__ . '/schema.php';
+require_once __DIR__ . '/browser-source.php';
 require_once __DIR__ . '/journal.php';
 require_once __DIR__ . '/recovery.php';
 require_once __DIR__ . '/seo-index.php';
@@ -87,18 +88,24 @@ final class RPI_REST {
             !is_uploaded_file($file['tmp_name']) || !is_string($file['name'] ?? null)) {
             throw new RuntimeException('Choose a valid local data file.');
         }
-        $size = filesize($file['tmp_name']);
-        if (!$size || $size > min(RPI_Engine::MAX_BYTES, wp_max_upload_size())) {
-            throw new RuntimeException('The file is empty or exceeds the site upload limit.');
+        return self::read_upload($file['tmp_name'],$file['name'],$request->get_param('delimiter') ?? ',',
+            $request->get_param('worksheet') ?? '',$request->get_param('header_row') ?? '1');
+    }
+
+    /** Called after PHP multipart provenance and the authenticated REST boundary have been checked. */
+    public static function read_upload(string $path,string $name,$delimiter,$worksheet,$header): array {
+        $format=strtolower(pathinfo($name,PATHINFO_EXTENSION));
+        $streamable=in_array($format,RPI_Browser_Source::FORMATS,true);
+        $size=filesize($path);
+        if (!$size || $size>min($streamable ? RPI_Browser_Source::MAX_BYTES : RPI_Engine::MAX_BYTES,wp_max_upload_size())) {
+            throw new RuntimeException('The file is empty or exceeds the upload limit for this format.');
         }
-        $delimiter = $request->get_param('delimiter') ?? ',';
         if (!is_string($delimiter)) throw new RuntimeException('Invalid delimiter.');
-        $worksheet = $request->get_param('worksheet') ?? '';
-        $header = $request->get_param('header_row') ?? '1';
         if (!is_string($worksheet) || (!is_int($header) && (!is_string($header) || !ctype_digit($header)))) throw new RuntimeException('Invalid worksheet selection.');
-        $source = RPI_CSV::from_upload($file['tmp_name'], $file['name'], $delimiter, $worksheet, (int)$header);
+        RPI_Work::install();
+        $source=$streamable ? RPI_Browser_Source::read($path,$format,$delimiter) : RPI_CSV::from_upload($path,$name,$delimiter,$worksheet,(int)$header);
         if (isset($source['worksheets'])) return $source;
-        return self::intake($source,$file['name']);
+        return self::intake($source,$name);
     }
 
     public static function remote($request): array {
@@ -118,8 +125,33 @@ final class RPI_REST {
         $info = ['name'=>sanitize_file_name($name),'format'=>$source['format'],'delimiter'=>$source['delimiter'],
             'member'=>isset($source['member']) ? sanitize_file_name($source['member']) : null]
             + array_intersect_key($source,['worksheet'=>true,'header_row'=>true]);
-        self::store($token,['kind'=>'csv','csv'=>$csv,'info'=>$info]);
+        $session=['kind'=>'csv','csv'=>$csv,'info'=>$info];
+        if (isset($source['dataset'])) {
+            $session['dataset']=$source['dataset'];
+            try {
+                return RPI_Journal::locked(static fn()=>self::attach_source($token,$session));
+            } catch (Throwable $error) {
+                // This fresh dataset has not been exposed to any browser session.
+                RPI_Work::remove($source['dataset']['id']);
+                throw $error;
+            }
+        }
+        self::store($token,$session);
         return self::source_preview($token,$csv,$info);
+    }
+
+    /** Create a private lease and its editable session while holding the site lock. */
+    private static function attach_source(string $token,array $session): array {
+        $dataset=$session['dataset'];
+        RPI_Work::lease_source($token,$dataset['id']);
+        try {
+            self::store($token,$session);
+        } catch (Throwable $error) {
+            RPI_Work::remove($token);
+            throw $error;
+        }
+        return ['token'=>$token,'headers'=>$session['csv']['headers'],'count'=>$dataset['count'],
+            'sample'=>$dataset['sample'],'sample_truncated'=>$dataset['sample_truncated'],'streamed_source'=>true]+$session['info'];
     }
 
     private static function source_preview(string $token,array $csv,array $info): array {
@@ -146,8 +178,14 @@ final class RPI_REST {
                 if ($job['status']!=='running' && ($cached['kind']??'')==='csv') {
                     $fork = bin2hex(random_bytes(20));
                     $info = $cached['info']??['name'=>$setup['name']??'Previous source','format'=>'','delimiter'=>null];
-                    self::store($fork,['kind'=>'csv','csv'=>$cached['csv'],'info'=>$info]);
-                    $preview = self::source_preview($fork,$cached['csv'],$info);
+                    if (isset($cached['dataset'])) {
+                        unset($cached['active_plan']);
+                        try { $preview=self::attach_source($fork,$cached); }
+                        catch (RuntimeException $error) { if ($error->getCode()!==410) throw $error; }
+                    } else {
+                        self::store($fork,['kind'=>'csv','csv'=>$cached['csv'],'info'=>$info]);
+                        $preview = self::source_preview($fork,$cached['csv'],$info);
+                    }
                 }
                 if (!$preview && $job['status']!=='running' && !empty($setup['configuration'])) {
                     $columns = $setup['headers']??array_values(array_unique(array_filter(array_merge(
@@ -268,12 +306,19 @@ final class RPI_REST {
         hash_update($digest, serialize([get_current_blog_id(), get_current_user_id(), $data['source'], $prior, $type, $mapping, $options]));
         if ($origin!==null) hash_update($digest,serialize([$origin,$data['setup_revision']]));
         $summary = ['rows'=>[], 'counts'=>['create'=>0,'update'=>0,'skip'=>0], 'blocked'=>0, 'live'=>0, 'total'=>0];
-        $compact = !$preview && ($data['summary_only'] ?? false) === true;
+        $indexed=isset($source['dataset']);
+        if ($indexed && $preview && !$emit) throw new RuntimeException('Use streamed validation to review this large browser upload.',409);
+        $compact = !$preview && ($indexed || ($data['summary_only'] ?? false) === true);
+        $table=$source['csv'];
+        if ($indexed) {
+            hash_update($digest,serialize([$source['dataset']['digest'],$source['dataset']['count']]));
+            $table['rows']=RPI_Browser_Source::rows($data['source'],$table['headers'],$source['dataset']);
+        }
         $hash = '';
         // Both review transports and admission consume exactly the same sequence of private rows.
-        $items = (static function () use ($type,$source,$mapping,$options,$digest,$data,$preview,$compact,$emit,&$summary,&$hash) {
+        $items = (static function () use ($type,$table,$indexed,$mapping,$options,$digest,$data,$preview,$compact,$emit,&$summary,&$hash) {
             $keys = array_flip(['row','slug','id','action','status','errors','warnings','changes']);
-            foreach (RPI_Engine::plan_rows($type,$source['csv'],$mapping,$options) as $item) {
+            foreach (RPI_Engine::plan_rows($type,$table,$mapping,$options,$indexed ? RPI_Browser_Source::MAX_BYTES : RPI_Engine::MAX_BYTES) as $item) {
                 ++$summary['total'];
                 if ($item['errors']) ++$summary['blocked'];
                 if ($item['action'] === 'update' && in_array($item['status'] ?? '',RPI_Engine::LIVE_STATUSES,true)) ++$summary['live'];

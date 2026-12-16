@@ -1,5 +1,15 @@
 # Test results
 
+## 0.5.0-alpha.26 large browser sources
+
+The installed ZIP on WordPress 7.2, Pods 3.3.9.2, Yoast 29.0 and SQLite accepted a 1,005-row CSV in 16 private blocks. A second administrator could not read it. Changing the last block invalidated review and approval, removed the partial work reservation and preserved content. Restoring the block allowed approval. The complete 1,005-row background job ran after the last upload lease closed. Native reads verified the final accented field and the original post body.
+
+A 4,250,200-byte flat JSON Lines file verified bounded samples, complete UTF-8 field read-back, independent editor leases, rejection at the per-owner allowance, cleanup after a malformed final record, and enforcement of the WordPress upload limit. A separate WordPress admin/WebKit run selected a CSV larger than 4 MiB, reviewed five rows, requested a background run, then read back the existing post ID, slug, body and updated field after the worker completed. The browser used six authenticated dispatches with a local file bridge. This run exercised the shipping ingestion code. Apache multipart and current-release MariaDB/Chromium qualification remain outstanding. WebKit fixtures exercised format-specific file selection and effective CSV limits on the status screen at 1280, 820 and 375 pixels.
+
+The native TSV regression read back the last record of a 20,000-row file. A 20,001st row and a 500,200-cell delimited file were rejected with zero retained blocks. Expired upload blocks were also released after deletion of the test uploader’s WordPress account. The 39-file ZIP has SHA-256 `8449790486b9feb330525fb19af31f4355320711294d0ccadd4fc67778c24891`.
+
+The installed candidate also passed the existing native CLI tests for 1,005-row delimited text and 1,005-row NDJSON, including source removal after admission and native read-back. On the query-only LocalWP export, the new browser reader loaded the original area-services CSV using the historical mapping. Both review transports agreed on 4,063 comparisons across 80 current records. The database hash was identical afterward.
+
 ## Alpha.25 · streamed browser validation
 
 The native WordPress REST server delivered 106 ordered validation records and the same final approval as ordinary JSON. No content or importer work rows changed during preview. A stale update in the final record invalidated approval and cleaned up partially staged batches. A fresh review admitted the 106 immutable rows, which completed on WordPress and SQLite. The test verified single-line text normalization and the protected body.
@@ -11,6 +21,8 @@ The installed ZIP also passed a native WordPress admin run in WebKit. The browse
 The private, query-only LocalWP copy reproduced the historical mapping on the original 80-row localized-services CSV. Both transports returned identical results across 4,063 mapped field comparisons, with all rows unchanged and zero blocked rows. The database SHA-256 remained identical.
 
 ## Alpha.24 · whole-import rollback
+
+The complete 35-stage fresh WordPress 7.2 and SQLite run passed on the alpha.24 distribution. It included native export, media, whole-import rollback, forced process termination, draft recovery, continuation of the retained queue, and interruption during preparation.
 
 On disposable WordPress 7.2 with Pods 3.3.9.2, Yoast 29.0 and SQLite, an import of 28 source rows spanned two review windows. Tests exercised reverse restoration, an intervening editor change, explicit live and Trash consent, another owner's access, cancellation and delayed retries. A separate PHP worker died during a native save. The following worker stopped at its durable intent. Another process verified the original mapped value before the remaining rows were reviewed and restored. The original body and both editors’ changes survived.
 

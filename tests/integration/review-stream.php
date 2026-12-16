@@ -20,16 +20,6 @@ if (($argv[1]??'')==='serve') {
     exit;
 }
 
-function stream_review(array $auth,array $config): array {
-    $proc=proc_open([PHP_BINARY,'-d','display_errors=stderr',__FILE__,'serve'],[0=>['pipe','r'],1=>['pipe','w'],2=>STDERR],$pipes);
-    fwrite($pipes[0],wp_json_encode([$auth,$config]));
-    fclose($pipes[0]);
-    $records=[];
-    while (($line=fgets($pipes[1]))!==false) $records[]=json_decode($line,true,512,JSON_THROW_ON_ERROR);
-    fclose($pipes[1]);
-    rpi_expect(proc_close($proc)===0,'WordPress failed to serve the stream.');
-    return $records;
-}
 function work_counts(): array {
     global $wpdb;
     $counts=[];

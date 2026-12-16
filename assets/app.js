@@ -755,8 +755,8 @@
         row('rest','Authorized Pods discovery',pods.loading?'Checking…':pods.error?'Check failed':'Connected'),
       ]),problem(pods),button('Run connection check',pods.retry,pods.loading,true)),
       panel(h('h2',null,'CSV limits'),table('CSV limits',['Limit','Effective value'],[
-        row('bytes','File size',count(sys.maxUploadBytes)+' bytes'),row('rows','Data rows',count(sys.maxRows)),
-        row('cols','Columns',count(sys.maxColumns)),row('cells','Data cells',count(sys.maxCells)),row('utf','Encoding','UTF-8, with or without BOM'),
+        row('bytes','File size',count(sys.streamUploadBytes ?? sys.maxUploadBytes)+' bytes'),row('rows','Data rows',count(sys.streamRows ?? sys.maxRows)),
+        row('cols','Columns',count(sys.maxColumns)),row('cells','Data cells',count(sys.streamCells ?? sys.maxCells)),row('utf','Encoding','UTF-8, with or without BOM'),
       ]))));
   }
 

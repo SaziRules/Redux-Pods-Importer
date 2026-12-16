@@ -4,9 +4,6 @@ require_once __DIR__.'/receipt-audit.php';
 
 /** Stream a local source into a review or an approved durable queue. */
 final class RPI_CLI {
-    private const MAX_BYTES = 67108864;
-    private const MAX_ROWS = 20000;
-    private const MAX_CELLS = 500000;
 
     private static function local(string $path): string {
         $file = !wp_is_stream($path) ? realpath($path) : false;
@@ -190,8 +187,8 @@ final class RPI_CLI {
         if (!$stream) throw new RuntimeException('Cannot open the source file.');
         try {
             $table = ($config['format'] ?? '') === 'ndjson'
-                ? RPI_Structured::json_lines($stream, self::MAX_BYTES, self::MAX_ROWS, self::MAX_CELLS)
-                : RPI_Delimited::table($stream, $config['delimiter'], self::MAX_BYTES, self::MAX_ROWS, self::MAX_CELLS);
+                ? RPI_Structured::json_lines($stream, RPI_Browser_Source::MAX_BYTES, RPI_Browser_Source::MAX_ROWS, RPI_Browser_Source::MAX_CELLS)
+                : RPI_Delimited::table($stream, $config['delimiter'], RPI_Browser_Source::MAX_BYTES, RPI_Browser_Source::MAX_ROWS, RPI_Browser_Source::MAX_CELLS);
             $digest = hash_init('sha256',HASH_HMAC,wp_salt('nonce'));
             hash_update($digest,serialize(['rpi-cli-review-v1',get_current_blog_id(),get_current_user_id(),$config,$table['headers']]));
             $records = $table['rows'];
@@ -202,7 +199,7 @@ final class RPI_CLI {
                 }
             })();
             $summary = ['headers'=>$table['headers'],'total'=>0,'blocked'=>0,'live'=>0,'counts'=>['create'=>0,'update'=>0,'skip'=>0]];
-            foreach (RPI_Engine::plan_rows($config['pod'],$table,$config['mapping'],$config['options'],self::MAX_BYTES) as $item) {
+            foreach (RPI_Engine::plan_rows($config['pod'],$table,$config['mapping'],$config['options'],RPI_Browser_Source::MAX_BYTES) as $item) {
                 ++$summary['total'];
                 if ($item['errors']) ++$summary['blocked'];
                 if (isset($summary['counts'][$item['action']])) ++$summary['counts'][$item['action']];

@@ -100,6 +100,7 @@ class JournalRequest {
 
 function wp_cache_supports($feature) { return false; }
 class RPI_Engine {
+    const MAX_BYTES=4194304;
     const MAX_ROWS = 1000;
     public static function is_reference($field) { return in_array($field['type'],['pick','file'],true); }
     public static function storage($id,$item,$schema) { return []; }

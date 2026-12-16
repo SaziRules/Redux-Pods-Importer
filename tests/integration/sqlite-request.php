@@ -19,15 +19,12 @@ if ($file !== null) {
     $path = tempnam(sys_get_temp_dir(), 'rpi-source-');
     try {
         file_put_contents($path, base64_decode($file, true));
-        $source = RPI_CSV::from_upload($path, $name, ',', $query['worksheet']??'', (int)($query['header_row']??1));
-    } finally {
-        unlink($path);
-    }
-    if (isset($source['worksheets'])) { echo wp_json_encode([200,$source]); exit; }
-    $token = bin2hex(random_bytes(20));
-    $csv = $source['csv'];
-    set_transient(RPI_Journal::key($token), ['kind'=>'csv', 'csv'=>$csv], HOUR_IN_SECONDS);
-    $reply = [200, ['token'=>$token, 'headers'=>$csv['headers'], 'count'=>count($csv['rows']), 'sample'=>array_slice($csv['rows'],0,2)] + array_diff_key($source, ['csv'=>true])];
+        $response=RPI_REST::read_upload($path,$name,$query['delimiter']??',',$query['worksheet']??'',$query['header_row']??1);
+        $reply=[200,$response];
+    } catch (RuntimeException $error) {
+        $status=$error->getCode();
+        $reply=[in_array($status,[403,404,409,410,503],true) ? $status : 400,['message'=>$error->getMessage()]];
+    } finally { unlink($path); }
 } else {
     if ($json !== null) {
         $request->set_header('content-type', 'application/json');

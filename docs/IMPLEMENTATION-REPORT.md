@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.25` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.26` · Local development candidate
+
+Alpha.26 extends browser uploads of delimited text and flat JSON Lines to the CLI row, byte and cell ceilings, subject to the WordPress upload limit. The installed plugin reviewed 1,005 CSV records, rejected damaged cached data before approval, and completed the approved run after releasing the upload. A second run in the WordPress admin used WebKit to select a CSV larger than 4 MiB, validate it and start a separate background worker. [Test results](TEST-RESULTS.md)
 
 Alpha.25 streams browser validation above 25 source records. It checks the full row sequence and final summary before enabling approval. The mapping screen reports progress as rows arrive. On 240 existing WordPress records with about 21 MB of field comparisons, peak PHP memory measured 80,216,064 bytes for the stream and 113,967,104 bytes for the JSON response. Both transports produced identical rows and signatures.
 

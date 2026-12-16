@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.26
+
+- Import larger CSV, TSV, delimited TXT and flat JSON Lines files through the existing wizard. WordPress upload limits apply.
+- Keep private source rows in expiring, owner-scoped blocks, share them across edit sessions and verify every original cell again before approving the job.
+
 ## 0.5.0-alpha.25
 
 - Stream browser validation above 25 rows when the browser supports readable responses. Field comparisons remain available on demand across pages and filters.

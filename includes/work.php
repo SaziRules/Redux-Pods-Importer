@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 /** Immutable approved rows, addressed by owner, plan and ordinal. */
 final class RPI_Work {
-    private const VERSION = '4';
+    private const VERSION = '5';
     const TICK = 'rpi_process_import_queue';
 
     private static function table(string $suffix): string {
@@ -31,8 +31,10 @@ final class RPI_Work {
             expires bigint(20) unsigned NOT NULL,
             last_run bigint(20) unsigned NOT NULL,
             available_at bigint(20) unsigned NOT NULL DEFAULT 0,
+            source_bytes bigint(20) unsigned NOT NULL DEFAULT 0,
             PRIMARY KEY  (token),
             KEY ready (state,last_run),
+            KEY source_owner (owner_id,source_token,state),
             KEY due (state,available_at),
             KEY expiration (expires)
         ) ENGINE=InnoDB $charset;");
@@ -55,7 +57,7 @@ final class RPI_Work {
                 throw new RuntimeException('Cannot install durable import storage.', 503);
             }
         }
-        $wpdb->get_results("SELECT row_token,available_at FROM $jobs WHERE 1=0");
+        $wpdb->get_results("SELECT row_token,available_at,source_bytes FROM $jobs WHERE 1=0");
         if ($wpdb->last_error) throw new RuntimeException('Cannot verify the upgraded job schema.',503);
         update_option('rpi_work_schema', self::VERSION, false);
     }
@@ -90,7 +92,7 @@ final class RPI_Work {
         }
     }
 
-    public static function stage(string $token, string $source, iterable $items): void {
+    public static function stage(string $token, string $source, iterable $items, int $source_bytes=0): void {
         if (!self::installed()) throw new RuntimeException('Open the importer in WordPress admin to upgrade its job storage.', 503);
         self::schedule();
         global $wpdb;
@@ -98,10 +100,20 @@ final class RPI_Work {
         // Every reservation has its own row namespace, including retries of a deterministic CLI job token.
         $batch = bin2hex(random_bytes(20));
         $owner = get_current_user_id();
-        if (!$wpdb->insert($jobs, ['token'=>$token,'owner_id'=>$owner,'source_token'=>$source,'row_token'=>$batch,
-                'state'=>'building','expires'=>time()+HOUR_IN_SECONDS,'last_run'=>0])) {
-            throw new RuntimeException('Cannot store the approved job.', 503);
-        }
+        $reserve = static function () use ($wpdb,$jobs,$token,$owner,$source,$batch,$source_bytes) {
+            if ($source_bytes) {
+                $retained=$wpdb->get_var($wpdb->prepare("SELECT SUM(source_bytes) FROM $jobs WHERE owner_id=%d AND source_bytes>0",$owner));
+                if ($wpdb->last_error) throw new RuntimeException('Cannot check private source storage.',503);
+                if ((int)$retained+$source_bytes>RPI_Browser_Source::OWNER_BYTES) throw new RuntimeException('The private upload allowance is full. Close an unused source or let its cache expire.',409);
+            }
+            if (!$wpdb->insert($jobs, ['token'=>$token,'owner_id'=>$owner,'source_token'=>$source,'row_token'=>$batch,
+                    'state'=>'building','expires'=>time()+HOUR_IN_SECONDS,'last_run'=>0,'source_bytes'=>$source_bytes])) {
+                throw new RuntimeException('Cannot reserve private work storage.',503);
+            }
+            return [];
+        };
+        if ($source_bytes) RPI_Journal::locked($reserve);
+        else $reserve();
         $records=[];
         $bytes=0;
         $next=0;
@@ -124,7 +136,7 @@ final class RPI_Work {
                 $bytes+=$size;
             }
             if ($records) self::append_rows($token,$owner,$batch,$records);
-            if ($wpdb->update($jobs, ['state'=>'foreground'], ['token'=>$token,'owner_id'=>$owner,'state'=>'building','row_token'=>$batch]) !== 1) {
+            if ($wpdb->update($jobs, ['state'=>$source_bytes ? 'source' : 'foreground','expires'=>time()+HOUR_IN_SECONDS], ['token'=>$token,'owner_id'=>$owner,'state'=>'building','row_token'=>$batch]) !== 1) {
                 throw new RuntimeException('Cannot publish the completed plan.', 503);
             }
         } catch (Throwable $error) {
@@ -152,6 +164,41 @@ final class RPI_Work {
         $item = is_string($value) ? json_decode($value, true) : null;
         if (!is_array($item)) throw new RuntimeException('The approved row is unavailable. Inspect import history.', 409);
         return $item;
+    }
+
+    /** Attach a separate editing session to the same immutable input. Caller holds the site lock. */
+    public static function lease_source(string $lease,string $dataset): void {
+        global $wpdb;
+        $state=self::state($dataset);
+        if (($state['state']??'')!=='source' || (int)$state['expires']<=time()) throw new RuntimeException('The original upload expired. Attach a source file again.',410);
+        $table=self::table('jobs');
+        $expires=time()+HOUR_IN_SECONDS;
+        if ($wpdb->update($table,['expires'=>$expires],['owner_id'=>get_current_user_id(),'token'=>$dataset,'state'=>'source'])===false ||
+            !$wpdb->insert($table,['token'=>$lease,'owner_id'=>get_current_user_id(),'source_token'=>$dataset,'state'=>'lease','expires'=>$expires,'last_run'=>0])) {
+            throw new RuntimeException('Cannot retain the private upload for this session.',503);
+        }
+    }
+
+    public static function source_records(string $lease,string $dataset,int $count): Generator {
+        global $wpdb;
+        $link=self::state($lease);
+        if (($link['state']??'')!=='lease' || $link['source_token']!==$dataset || (int)$link['expires']<=time()) {
+            throw new RuntimeException('The private upload expired. Attach the source file again.',410);
+        }
+        $jobs=self::table('jobs');
+        $rows=self::table('rows');
+        // Each stored item is a bounded block of input rows. Fetch one block on demand.
+        for ($ordinal=0;$ordinal<$count;$ordinal++) {
+            $json=$wpdb->get_var($wpdb->prepare("SELECT r.payload FROM $jobs j JOIN $rows r ON r.token=j.row_token
+                WHERE j.token=%s AND j.owner_id=%d AND j.state='source' AND j.expires>%d AND r.ordinal=%d",$dataset,get_current_user_id(),time(),$ordinal));
+            if ($wpdb->last_error) throw new RuntimeException('Cannot read private source data.',503);
+            if ($json===null) throw new RuntimeException('A private source block is unavailable. Attach the file again.',410);
+            $block=json_decode($json,true,512,JSON_THROW_ON_ERROR);
+            if (!is_array($block) || !$block || count($block)>64 || array_keys($block)!==range(0,count($block)-1)) {
+                throw new RuntimeException('The private upload has an invalid source block. Attach the file again.',409);
+            }
+            foreach ($block as $record) yield $record;
+        }
     }
 
     public static function store_receipt(string $token,array $receipt): void {
@@ -200,7 +247,16 @@ final class RPI_Work {
 
     public static function remove(string $token): void {
         $state = self::state($token);
-        if ($state) self::clear_batch($token,$state['row_token']);
+        if (!$state) return;
+        self::clear_batch($token,$state['row_token']);
+        if ($state['state']==='lease') {
+            global $wpdb;
+            $table=self::table('jobs');
+            $dataset=$state['source_token'];
+            $leases=$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE owner_id=%d AND source_token=%s AND state='lease'",get_current_user_id(),$dataset));
+            if ($wpdb->last_error) throw new RuntimeException('Cannot check remaining upload sessions.',503);
+            if (!(int)$leases && (self::state($dataset)['state']??'')==='source') self::remove($dataset);
+        }
     }
 
     /** Keep the immutable suffix inert while the operator verifies a pending background import. */
@@ -214,9 +270,9 @@ final class RPI_Work {
         return true;
     }
 
-    private static function clear_batch(string $token,string $batch): void {
+    private static function clear_batch(string $token,string $batch,?int $owner=null): void {
         global $wpdb;
-        $guard = ['token'=>$token,'owner_id'=>get_current_user_id(),'row_token'=>$batch];
+        $guard = ['token'=>$token,'owner_id'=>$owner ?? get_current_user_id(),'row_token'=>$batch];
         // Existing version 1/2 jobs have an empty row_token and keep their original row keys.
         $row_key = $batch!=='' ? $batch : $token;
         if ($wpdb->update(self::table('jobs'),['state'=>'deleting','expires'=>time()],$guard)===false ||
@@ -258,6 +314,14 @@ final class RPI_Work {
                     RPI_Journal::locked(static function () use ($owner, $entry, $wpdb, $table) {
                         $token = $entry['token'];
                         if (get_current_user_id()!==$owner || !get_userdata($owner)) {
+                            // Unapproved input still expires if its uploader leaves the site.
+                            $source=$wpdb->get_row($wpdb->prepare("SELECT row_token FROM $table WHERE token=%s AND owner_id=%d
+                                AND (source_bytes>0 OR state='lease') AND expires>0 AND expires<=%d",$token,$owner,time()),ARRAY_A);
+                            if ($wpdb->last_error) throw new RuntimeException('Cannot verify expired source ownership.',503);
+                            if ($source) {
+                                self::clear_batch($token,$source['row_token'],$owner);
+                                return [];
+                            }
                             // Leave the owner's recovery journal intact. A missing account cannot run content jobs.
                             $changed = $wpdb->query($wpdb->prepare("UPDATE $table SET state='unowned', expires=0 WHERE token=%s AND owner_id=%d
                                 AND NOT EXISTS (SELECT ID FROM $wpdb->users WHERE ID=%d)",$token,$owner,$owner));

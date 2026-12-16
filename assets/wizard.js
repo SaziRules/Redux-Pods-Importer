@@ -106,7 +106,13 @@
     );
   }
 
-  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, workbook, setWorkbook, upload, fetchFeed, replace, next, sizeLimitLabel, advanced, modeControl }) {
+  function bytesLabel(bytes) {
+    return bytes >= 1048576
+      ? (bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' MiB'
+      : bytes.toLocaleString() + ' bytes';
+  }
+
+  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, workbook, setWorkbook, upload, fetchFeed, replace, next, limits, advanced, modeControl }) {
     const [over, setOver] = useState(false);
     const [connection,setConnection] = useState('');
     const feeds = window.RPI_CONFIG.system.remoteSources || [];
@@ -140,8 +146,11 @@
             h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break.' + (sourceFormats().includes('zip') ? ' A ZIP may contain one such file at its top level.' : '')),
             h('p', null, 'JSON accepts an array of flat records. JSON Lines accepts one object per line. Every record needs the same fields.' + (sourceFormats().includes('xml') ? ' XML uses a records root with record children and one element per field.' : '')),
             sourceFormats().includes('xlsx') && h('p',null,'XLSX imports one visible worksheet. Choose the header row and use literal values for formulas, formatted numbers and dates.'),
+            limits.streamFormats.length > 0 && h('p', null, limits.streamFormats.map(ext => ext.toUpperCase()).join(', ') +
+              ' accept up to ' + bytesLabel(limits.stream) + ', ' + limits.streamRows.toLocaleString() + ' rows and ' +
+              limits.streamCells.toLocaleString() + ' data cells. Limits for other formats follow.'),
             h('dl', null, [
-              ['File size', sizeLimitLabel], ['Rows', '1,000'], ['Columns', '200'], ['Data cells', '50,000']
+              ['File size', bytesLabel(limits.inline)], ['Rows', (limits.maxRows || 1000).toLocaleString()], ['Columns', (limits.maxColumns || 200).toLocaleString()], ['Data cells', (limits.maxCells || 50000).toLocaleString()]
             ].map(([name, limit]) => h('div', { key: name }, h('dt', null, name), h('dd', null, limit + ' max.')))),
             h('p', null, 'The sample uses the selected delimiter and two example records. Select a Pod and validate the rows before importing. New records start as drafts.')
           )
@@ -155,6 +164,7 @@
         h(Table, { name: 'CSV preview', headers: source.headers, className: 'rw-source' },
           h('tbody', null, source.sample.map((row, i) => h('tr', { key: i },
             source.headers.map(name => h('td', { key: name }, h('span', { className: 'rw-source-value' }, display(row[name])))))))),
+        source.sample_truncated && h('p', null, 'Long values are shortened in this sample. Validation uses the complete values.'),
         h(Actions, null, h(Button, { onClick: replace, disabled: busy }, 'Replace file'),
           h(Button, { onClick: next, primary: true, disabled: busy }, 'Continue to configuration'))
       ) : h(Fragment, null,
@@ -175,7 +185,7 @@
         },
         h('span', { className: 'rw-file-art', 'aria-hidden': true }, h('span', {className:'rw-file-page'}, h('b', null, 'CSV'))),
         h('strong', { className: 'rw-drop-title' }, file ? file.name : 'Drop a data file here'),
-        h('small', null, file ? file.size.toLocaleString() + ' bytes selected' : sourceFormats().map(ext => ext.toUpperCase()).join(' / ') + ' · Up to ' + sizeLimitLabel),
+        h('small', null, file ? file.size.toLocaleString() + ' bytes selected' : sourceFormats().map(ext => ext.toUpperCase()).join(' / ') + ' · Up to ' + bytesLabel(limits.stream)),
         h('input', {
           type: 'file', accept: sourceFormats().map(ext => '.' + ext).join(','), ref: chooser, hidden: true, disabled: busy, 'aria-label': 'CSV file',
           onChange: (event) => {
@@ -1315,12 +1325,9 @@
     historyUrl,
     editUrl
   }) {
-    const siteLimit = Number(window.RPI_CONFIG?.system?.maxUploadBytes);
-    const maxFileBytes = Math.min(4194304, siteLimit > 0 ? siteLimit : 4194304);
-    const sizeLimitLabel =
-      maxFileBytes >= 1048576
-        ? (maxFileBytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' MiB'
-        : maxFileBytes.toLocaleString() + ' bytes';
+    const system = window.RPI_CONFIG?.system || {};
+    const inline = Math.min(4194304, system.maxUploadBytes ?? 4194304);
+    const limits = { ...system, inline, stream: Math.min(67108864, system.streamUploadBytes ?? inline), streamFormats: system.streamFormats || [] };
     const [step, setStep] = useState(0);
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
@@ -1465,10 +1472,11 @@
       setFile(null);
       let issue = '';
       const extension = /\.([a-z0-9]+)$/i.exec(files[0].name)?.[1].toLowerCase();
+      const maxBytes = limits.streamFormats.includes(extension) ? limits.stream : limits.inline;
       if (files.length !== 1 || !sourceFormats().includes(extension)) issue = 'Choose one supported data file.';
       else if (!files[0].size) issue = 'The file is empty. Choose a file containing headers and records.';
-      else if (files[0].size > maxFileBytes)
-        issue = 'This file exceeds ' + sizeLimitLabel + '. Split the data into smaller files.';
+      else if (files[0].size > maxBytes)
+        issue = 'This file exceeds ' + bytesLabel(maxBytes) + ' for this format. Split the data into smaller files.';
       setError(issue);
       if (!issue) setFile(files[0]);
     }
@@ -1586,7 +1594,8 @@
     function validate() {
       run('Validating rows…', async () => {
         const config = configuration();
-        const stream = source.count>pageSize && typeof ReadableStream==='function' && typeof TextDecoder==='function' && typeof TextEncoder==='function';
+        const stream = (source.streamed_source || source.count>pageSize) && typeof ReadableStream==='function' && typeof TextDecoder==='function' && typeof TextEncoder==='function';
+        if (source.streamed_source && !stream) throw new Error('Review this file in a browser with streaming support, or split it into smaller files.');
         const plan = stream ? await streamReview(config) : await api('preflight', { body: { ...config, preview_only: true } });
         if (!plan.review_hash || !Array.isArray(plan.rows) || !plan.counts)
           throw new Error('Validation did not return a reviewable plan. Reload the importer and validate again.');
@@ -1799,7 +1808,7 @@
           workbook, setWorkbook, upload, fetchFeed,
           replace: resetSource,
           next: () => go(1),
-          sizeLimitLabel
+          limits
         });
         break;
       case 1:

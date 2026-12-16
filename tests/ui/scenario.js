@@ -166,6 +166,8 @@ window.testSection = async function testSection(section, calls, capture, measure
       () => calls.some((c) => c.route === 'pods') && root.textContent.includes('Connected'),
       'REST connection'
     );
+    const csvLimits = root.querySelector('table[aria-label="CSV limits"]');
+    assert(csvLimits && [8388608,20000,500000].every(n=>csvLimits.textContent.includes(n.toLocaleString())), 'Status omitted the effective CSV limits');
     await observe('system-status');
     await click('Run connection check');
     await wait(() => calls.filter((c) => c.route === 'pods').length === 2, 'repeat REST check');
@@ -483,6 +485,11 @@ window.testSection = async function testSection(section, calls, capture, measure
     Object.defineProperty(input, 'files', { configurable: true, value: [selected] });
     input.dispatchEvent(new Event('change', { bubbles: true }));
   };
+  const large = new Uint8Array(4194305);
+  setFile(new File([large], 'large.csv'));
+  await wait(() => !button('Upload and preview').disabled && root.textContent.includes('large.csv'), 'large CSV accepted');
+  setFile(new File([large], 'large.xlsx'));
+  await wait(() => button('Upload and preview').disabled && root.querySelector('[role=alert]')?.textContent.includes('4 MiB'), 'structured upload cap');
   setFile(file);
   await wait(() => !button('Upload and preview').disabled, 'valid file accepted');
   setFile(new File(['slug\ttitle\nrecord\tTitle'], 'records.tsv', { type:'text/tab-separated-values' }));

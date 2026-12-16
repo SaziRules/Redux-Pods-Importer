@@ -71,6 +71,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       maxRows: 1000,
       maxColumns: 200,
       maxCells: 50000,
+      streamUploadBytes: 8388608, streamFormats: ['csv','tsv','txt'], streamRows: 20000, streamCells: 500000,
       maxUploadBytes: 4194304
     }
   };

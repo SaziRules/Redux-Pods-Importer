@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.21` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.22` · Local development candidate
+
+Alpha.22 checks each configured physical relationship store during receipt audits. This covers ordered Media Library selections as well as parent relationships. The updated read-only command checked all 160 real parent links against three storage representations and matched the independent CSV audit.
 
 Alpha.21 adds **Import run** to Pods Explorer and saved export presets. The shared export service reads source receipts in bounded pages, selects successful records and checks current WordPress permissions and identity. WP-CLI uses the same selection.
 

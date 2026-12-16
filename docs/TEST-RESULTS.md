@@ -1,5 +1,9 @@
 # Test results
 
+## Alpha.22 · physical relationship verification
+
+Disposable WordPress 7.2 with Pods 3.3.9.2, Yoast 29.0 and SQLite exercised repeated ID metadata, the packed selection, and the Pods relationship table. Native reads detected a duplicate metadata entry, a conflicting packed parent and a selection changed by a table-only Pods save. Tests checked metadata-only, table-only and unavailable storage modes, and the order of single and multi-file selections. The read-only audit on the LocalWP database copy independently confirmed all 480 storage comparisons across 160 parent links. The original database hash and the preceding 96 receipt outcomes agreed. The 37-file ZIP has SHA-256 `302ea31ba8b92aa8791b5684671688c18f5fe7e535af70cbfcfd11dfbbff7a20`.
+
 ## Alpha.21 · exports scoped to an import run
 
 The installed ZIP passed a native WordPress 7.2 and SQLite export with saved filters, an empty first page, mixed created and updated receipts, original source ordering, rollback between pages, changed identity, cross-owner access and deleted history. Tests also covered a stopped historical journal with inline receipts and refused an incomplete legacy window. The existing five-format export regression passed.

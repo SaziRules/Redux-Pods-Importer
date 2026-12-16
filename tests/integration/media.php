@@ -10,6 +10,15 @@ if (($argv[1]??'')==='verify') {
     $native=pods(get_post_type($id),$id)->field(['name'=>'library_image','output'=>'ids','raw'=>true]);
     rpi_expect(array_map('intval',(array)$native)===array_map('intval',explode('|',$argv[3])) &&
         (int)get_post_meta($id,'_thumbnail_id',true)===(int)$argv[4],'Persisted selection or protected thumbnail differs.');
+    require_once WP_PLUGIN_DIR.'/redux-pods-importer/includes/reference-storage.php';
+    $layout=RPI_Reference_Storage::layout(get_post_type($id),'library_image');
+    $expected=array_map('intval',explode('|',$argv[3]));
+    $physical=RPI_Reference_Storage::compare($layout,$id,'library_image',$expected);
+    rpi_expect(count($physical['checked'])===3 && !$physical['different'],'Media storage disagreed with the native selection.');
+    if (count($expected)>1) {
+        $reverse=RPI_Reference_Storage::compare($layout,$id,'library_image',array_reverse($expected));
+        rpi_expect($reverse['different']===$physical['checked'],'An enabled media storage representation lost selection order.');
+    }
     exit;
 }
 function verify_media(int $id,array $expected,int $thumbnail): void {

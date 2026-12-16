@@ -1,6 +1,8 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
+require_once __DIR__.'/reference-storage.php';
+
 /** Compare a terminal import's private receipts with the fields WordPress serves now. */
 final class RPI_Receipt_Audit {
     public static function page(string $token, int $offset, int $limit): array {
@@ -13,6 +15,7 @@ final class RPI_Receipt_Audit {
             $schema = RPI_Engine::schema($type);
             $schema_hash = hash('sha256', serialize($schema));
             $rows = [];
+            $layouts = [];
             foreach (RPI_Journal::results($job, $offset, $limit) as $receipt) {
                 $result = ['row'=>$receipt['row'], 'receipt'=>$receipt['status']];
                 if ($receipt['status'] === 'skipped') $check = ['status'=>'skipped'];
@@ -20,7 +23,7 @@ final class RPI_Receipt_Audit {
                 else {
                     try {
                         $snapshot = RPI_Journal::snapshot($token, $receipt['row']);
-                        $check = self::check($type, $schema, $schema_hash, $receipt, $snapshot);
+                        $check = self::check($type, $schema, $schema_hash, $receipt, $snapshot, $layouts);
                     } catch (RuntimeException $error) {
                         $check = ['status'=>'unverified', 'reason'=>$error->getMessage()];
                     }
@@ -31,7 +34,7 @@ final class RPI_Receipt_Audit {
         });
     }
 
-    private static function check(string $type, array $schema, string $schema_hash, array $receipt, array $snapshot): array {
+    private static function check(string $type, array $schema, string $schema_hash, array $receipt, array $snapshot, array &$layouts): array {
         $id = (int)$receipt['id'];
         $created = $receipt['status'] === 'created';
         $restored = !empty($receipt['rolled_back']);
@@ -75,12 +78,17 @@ final class RPI_Receipt_Audit {
             throw new RuntimeException('The original storage snapshot does not cover the same fields.');
         }
         $differences = [];
+        $reference_storage = [];
         foreach ($values as $key=>$value) {
             if ($value !== $expected[$key]) $differences[$key][] = 'field value';
             if ($actual_storage !== null && array_key_exists($key,$actual_storage) && $actual_storage[$key] !== $physical[$key]) {
                 $differences[$key][] = 'metadata storage';
             }
             if (RPI_Engine::is_reference($schema[$key])) {
+                $layouts[$key] ??= RPI_Reference_Storage::layout($type, $key);
+                $storage = RPI_Reference_Storage::compare($layouts[$key], $id, $key, $expected[$key]);
+                $reference_storage[$key] = $storage['checked'];
+                foreach ($storage['different'] as $reason) $differences[$key][] = $reason;
                 // Pods can hide a trashed target in its native getter. Check the recorded IDs independently.
                 $references = ['recorded'=>$expected[$key]];
                 if ($value !== $expected[$key]) $references['current'] = $value;
@@ -98,7 +106,7 @@ final class RPI_Receipt_Audit {
         $same_schema = ($snapshot['schema_hash'] ?? '') === $schema_hash;
         return ['status'=>$differences ? 'different' : ($same_schema ? 'matched' : 'schema_changed'),
             'post_id'=>$id, 'basis'=>$image, 'fields_checked'=>count($values), 'storage_checked'=>$actual_storage !== null,
-            'schema_matches'=>$same_schema, 'differences'=>$differences,
+            'schema_matches'=>$same_schema, 'differences'=>$differences, 'reference_storage'=>$reference_storage,
             'seo_index_notice'=>RPI_SEO_Index::receipt('', $id, array_keys($item['seo']), $post->post_status)];
     }
 }

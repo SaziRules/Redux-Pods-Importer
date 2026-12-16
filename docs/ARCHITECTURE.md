@@ -90,3 +90,7 @@ An interrupted update can contain both original and imported values. A per-owner
 ## Exporting an import run
 
 An optional import filter resolves the signed-in owner’s terminal journal for the selected Pod. Each export request reads one indexed receipt window, merges the latest journaled receipt and applies WordPress query filters to at most one page of record IDs. A cursor records the last scanned source position so exclusively skipped or restored pages can still advance. The cursor signature includes the import token, committed row count and receipt revision. The importer lock keeps a receipt mutation from interleaving with that page. A later rollback invalidates the next page. Native field values and permissions are checked at read time. Deleting a selected import makes a dependent preset unavailable until the selection is changed.
+
+## Physical relationship audit
+
+The receipt reader resolves the actual Pods field and its configured save modes. For meta-backed selections it reads the individual ID entries in metadata insertion order and the packed ID list. For table-backed selections it reads the original Pod, field and item IDs ordered by relationship weight and row ID. Each comparison is bounded by the size of the recorded selection plus enough rows to detect an extra entry. Both integer IDs and their canonical decimal strings identify the same target. The audit reports which stores it checked for each relationship and file field. Independently, the native lookup still checks current target identity and permission.

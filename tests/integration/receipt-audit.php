@@ -7,6 +7,9 @@ require_once WP_PLUGIN_DIR.'/redux-pods-importer/includes/receipt-audit.php';
 
 if (($argv[1] ?? '') === 'inspect') {
     wp_set_current_user((int)$argv[2]);
+    $mode = $argv[6] ?? '';
+    if (in_array($mode,['meta-only','none'],true)) add_filter('pods_podsrel_enabled','__return_false');
+    if (in_array($mode,['table-only','none'],true)) add_filter('pods_relationship_meta_storage_enabled','__return_false');
     try {
         $page=RPI_Receipt_Audit::page($argv[3],(int)$argv[4],(int)$argv[5]);
         echo wp_json_encode(['rows'=>$page['rows']],JSON_THROW_ON_ERROR);
@@ -32,9 +35,9 @@ $token=$plan['token'];$cmd=['token'=>$token,'confirm'=>true];
 rpi_response(rpi_http('execute',$auth,$cmd+['cursor'=>0]),'Update fixture');
 $run=rpi_response(rpi_http('execute',$auth,$cmd+['cursor'=>1]),'Create fixture');
 $new=$run['results'][1]['id'];
-$read=static function(int $offset=0,int $limit=10) use ($token) {
+$read=static function(int $offset=0,int $limit=10,string $mode='') use ($token) {
     // Each CLI audit runs in a fresh WordPress process after any REST edit or rollback.
-    $cmd=[PHP_BINARY,__FILE__,'inspect',(string)get_current_user_id(),$token,(string)$offset,(string)$limit];
+    $cmd=[PHP_BINARY,__FILE__,'inspect',(string)get_current_user_id(),$token,(string)$offset,(string)$limit,$mode];
     $process=proc_open($cmd,[1=>['pipe','w'],2=>STDERR],$pipes);
     if (!is_resource($process)) throw new LogicException('Cannot start the read-only audit.');
     $raw=stream_get_contents($pipes[1]);fclose($pipes[1]);
@@ -57,6 +60,36 @@ rpi_expect(rpi_content_digest()===$original && $journal_digest()===$journal, 'Au
 wp_set_current_user((int)get_user_by('login','labadmin')->ID);
 try { $read(); throw new LogicException('Another administrator audited this owner’s history.'); } catch (RuntimeException $expected) {}
 wp_set_current_user($user);
+$labels=['individual metadata IDs','packed metadata IDs','Pods relationship table IDs'];
+rpi_expect($checked[0]['reference_storage']['parent_course']===$labels,'Audit omitted an enabled reference representation.');
+rpi_expect($read(0,1,'meta-only')[0]['reference_storage']['parent_course']===array_slice($labels,0,2),'Audit assumed a relationship table in metadata-only mode.');
+rpi_expect($read(0,1,'table-only')[0]['reference_storage']['parent_course']===[$labels[2]],'Audit assumed metadata in table-only mode.');
+rpi_expect($read(0,1,'none')[0]['status']==='unverified','A virtual-only reference was certified.');
+// WordPress metadata can drift independently of the canonical Pods getter.
+$extra=add_post_meta($id,'parent_course',$parent);
+rpi_expect($extra && in_array($labels[0],$read(0,1)[0]['differences']['parent_course']??[],true),'Duplicate individual metadata escaped detection.');
+delete_metadata_by_mid('post',$extra);
+update_post_meta($id,'_pods_parent_course',[$new]);
+rpi_expect(in_array($labels[1],$read(0,1)[0]['differences']['parent_course']??[],true),'Drift in packed reference storage escaped detection.');
+update_post_meta($id,'_pods_parent_course',[(string)$parent]);
+rpi_expect($read(0,1)[0]['status']==='matched','A canonical numeric-string ID was reported as a different target.');
+update_post_meta($id,'_pods_parent_course',['unexpected_key'=>$parent]);
+rpi_expect(in_array($labels[1],$read(0,1)[0]['differences']['parent_course']??[],true),'A malformed packed selection passed as an ID list.');
+update_post_meta($id,'_pods_parent_course',[$parent]);
+$other_parent=wp_insert_post(['post_type'=>'lab_course','post_status'=>'draft','post_name'=>$slug.'-other','post_title'=>'Other '.$slug],true);
+rpi_expect(!is_wp_error($other_parent),'Could not seed alternate parent.');
+// A native table-only save simulates a site that changed its storage configuration.
+add_filter('pods_relationship_meta_storage_enabled','__return_false');
+try {
+    $saved=pods('lab_offering',$id)->save(['parent_course'=>$other_parent]);
+    rpi_expect((int)$saved===$id,'Could not change native table selection.');
+} finally {
+    remove_filter('pods_relationship_meta_storage_enabled','__return_false');
+}
+$disagreement=$read(0,1)[0];
+rpi_expect(in_array($labels[2],$disagreement['differences']['parent_course']??[],true),'A mismatched Pods relationship table escaped detection.');
+pods('lab_offering',$id)->save(['parent_course'=>$parent]);
+rpi_expect($read(0,1)[0]['status']==='matched','Native rewrite failed to restore reference agreement.');
 update_post_meta($id,'attribute_02','Editor update');
 wp_trash_post($parent);
 $changed=$read();

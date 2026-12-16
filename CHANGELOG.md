@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.22
+
+- Check recorded relationship and media IDs against each storage representation enabled by Pods during a read-only receipt audit.
+- Identify the specific storage source containing an unexpected selection, duplicate or different order.
+
 ## 0.5.0-alpha.21
 
 - Export the current records from a selected import in source order through Pods Explorer or WP-CLI.

@@ -327,17 +327,30 @@ final class RPI_REST {
         }
         return RPI_Journal::locked(static function () use ($data) {
             $job = RPI_Journal::require_job($data['token'] ?? null);
-            if (!in_array($job['status'], ['completed', 'stopped'], true)) throw new RuntimeException('Complete or stop the import before restoring a row.', 409);
+            $verify = ($data['verify_restored'] ?? false) === true;
+            $pending = $job['pending'] ?? [];
+            $recovering = $job['status'] === 'interrupted' && $verify && ($pending['operation'] ?? '') === 'rollback'
+                && ($pending['row'] ?? null) === $data['row'];
+            if (!$recovering && !in_array($job['status'], ['completed', 'stopped'], true)) throw new RuntimeException('Complete or stop the import before restoring a row.', 409);
             $index = array_search($data['row'], array_column($job['results'], 'row'), true);
             if ($index === false) throw new RuntimeException('Completed row unavailable.', 404);
             $result = &$job['results'][$index];
             if ($result['rolled_back']) return $job;
             if (!$result['can_rollback']) throw new RuntimeException('This row requires manual recovery.', 409);
             $snapshot = RPI_Journal::snapshot($job['token'], $data['row']);
-            $restore = RPI_Recovery::prepare($job['pod'], $snapshot, ($data['allow_live'] ?? false) === true);
+            if ($verify && !$recovering) throw new RuntimeException('There is no interrupted restore for this row.', 409);
+            $restore = RPI_Recovery::prepare($job['pod'], $snapshot, ($data['allow_live'] ?? false) === true, $verify);
+            if ($recovering) {
+                $result['rolled_back'] = true;
+                $result['can_rollback'] = false;
+                $job['status'] = ($pending['previous_status'] ?? '') === 'completed' ? 'completed' : 'stopped';
+                $job['pending'] = null;
+                RPI_Journal::save($job);
+                return $job;
+            }
             $prior_status = $job['status'];
             $job['status'] = 'interrupted';
-            $job['pending'] = ['row' => $data['row'], 'id' => $result['id'], 'slug' => $result['slug'], 'operation' => 'rollback'];
+            $job['pending'] = ['row' => $data['row'], 'id' => $result['id'], 'slug' => $result['slug'], 'operation' => 'rollback', 'previous_status' => $prior_status];
             RPI_Journal::save($job);
             try {
                 RPI_Recovery::restore($job['pod'], $snapshot, $restore);

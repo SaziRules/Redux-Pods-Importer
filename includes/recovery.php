@@ -46,7 +46,7 @@ final class RPI_Recovery {
     }
 
     /** All validation happens before the recovery write-intent checkpoint. */
-    public static function prepare(string $type, array $snap, bool $allow_live): array {
+    public static function prepare(string $type, array $snap, bool $allow_live, bool $verify_restored = false): array {
         $schema = RPI_Engine::schema($type);
         if (hash('sha256', serialize($schema)) !== $snap['schema_hash'] || !self::supported($snap, $schema)) {
             throw new RuntimeException('Schema changed or the row needs manual recovery.', 409);
@@ -60,7 +60,11 @@ final class RPI_Recovery {
         foreach ($snap['fields'] as $group => $keys) {
             $restore[$group] = array_intersect_key($snap['before'], array_flip($keys));
         }
-        if (RPI_Engine::values($type, $snap['id'], $restore) !== $snap['after']) {
+        $current = RPI_Engine::values($type, $snap['id'], $restore);
+        if ($verify_restored && $current !== $snap['before']) {
+            throw new RuntimeException('Current values differ from the before image. Inspect the record before reconciling the rollback.', 409);
+        }
+        if (!$verify_restored && $current !== $snap['after']) {
             throw new RuntimeException('Mapped values changed since import. Review the snapshot manually.', 409);
         }
         return $restore;

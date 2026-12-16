@@ -48,3 +48,5 @@ The installed Free 9.3.4 readme identifies manual imports, supported field plugi
 | Product feeds, maintenance, compatibility | Merchant/Meta feeds and database tools in Pro | Planned. Expand diagnostics, capability matrix, feed adapters and evidence-based maintenance after core migration. | E/G: validate feed against target format and restore in isolated environment |
 
 Update this file with each delivered workflow. Record test runs in [test results](TEST-RESULTS.md) and milestone exit conditions in [roadmap](ROADMAP.md). New sources must feed the same review and recovery path. Keep unavailable operations out of the UI.
+
+Interrupted rollback now has an owner-confirmed verification action in Import History. It can close the pending restore after all mapped values agree with the before image. Crash coverage uses separate PHP workers on the disposable database. [Recovery behavior](RECOVERY.md)

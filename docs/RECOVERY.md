@@ -34,3 +34,7 @@ The local PHP state-machine checks exercise consent, ownership, retries, stale p
 ## Upgrading to 0.4.0-alpha.1
 
 Previously staged plans without a review signature cannot advance. Inspect the saved history and any pending intent first. If earlier rows already ran, resolve their status from receipts and native values, then upload only the remaining rows and validate again. Loading an exported mapping restores assignments; an operator still reviews current values and separately approves any live updates.
+
+## Reconciling an interrupted restore
+
+Import History can verify a manually restored row. Open its pending rollback, compare each mapped field with the before image, then choose **Verify restored row**. WordPress checks the owner, record identity, permissions, schema and every saved value before marking the restore complete. The check writes only the journal. If any field differs, the operation stays interrupted. Import requests for an uncertain create or update remain stopped with their original intent for inspection.

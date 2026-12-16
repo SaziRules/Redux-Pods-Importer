@@ -100,9 +100,9 @@
         setSelectedRow({...job, selected_row: number});
       });
     }
-    function rollback(number) {
-      run('Restoring row…', async () => {
-        await api('rollback', {body: {token: detail.token, row: number, confirm: true, allow_live: allowLive}});
+    function rollback(number, verifyRestored = false) {
+      run(verifyRestored ? 'Verifying restored fields…' : 'Restoring row…', async () => {
+        await api('rollback', {body: {token: detail.token, row: number, confirm: true, allow_live: allowLive, verify_restored: verifyRestored}});
         await refresh(detail.token);
       });
     }
@@ -151,6 +151,9 @@
             [...new Set([...Object.keys(snapshot.before || {}), ...Object.keys(snapshot.intended || {}), ...Object.keys(snapshot.after || {})])].map(key =>
               row(key, code(key), format(snapshot.before?.[key]), format(snapshot.intended?.[key]), format(snapshot.after?.[key]))))
             : note('There is no saved field snapshot for this row.'),
+          detail.pending?.operation === 'rollback' && detail.pending.row === number && h(Fragment, null,
+            checkbox('Compare the saved record with its before-import values.', confirmed, setConfirmed, busy), approveLive,
+            button('Verify restored row', () => rollback(number, true), busy || !confirmed || (needsLive && !allowLive))),
           terminal && record?.can_rollback && !record.rolled_back && h(Fragment, null,
             checkbox('Restore this row to its recorded values.', confirmed, setConfirmed, busy), approveLive,
             button('Restore row', () => rollback(number), busy || !confirmed || (needsLive && !allowLive)))),

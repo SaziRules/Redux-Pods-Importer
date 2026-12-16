@@ -67,3 +67,5 @@ The 0.5.0-alpha.4 package reopened five pre-existing private staging history ent
 The 0.5.0-alpha.5 archive reopened the same five histories and re-reviewed the five matched services, ten areas and seventy approved children on the private backup. All 85 outcomes were skips. The review reported zero blocked rows and proposed zero writes.
 
 The 0.5.0-alpha.6 ZIP reopened five existing histories and again found all 85 approved staging records current. A read-only recovery review inspected all 88 historic receipts. The five old service update receipts require individual recovery, and none of the 88 qualified for automatic restore. Across these checks, digests of the complete posts, post metadata and Pods relationship tables matched their starting values. No client restore was executed.
+
+The 0.5.0-alpha.7 archive repeated the five-history, 85-record import and 88-receipt recovery reviews. Complete posts, metadata and Pods relationship digests again matched across the run.

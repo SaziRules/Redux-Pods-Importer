@@ -509,7 +509,12 @@ window.testSection = async function testSection(section, calls, capture, measure
   disclosure('Field rules').click();
   await click('Add rule');
   await choose('Column for rule 1','alternative');
-  await choose('Operation for rule 1','trim');
+  await choose('Operation for rule 1','date_format');
+  await choose('Input date format for rule 1','m/d/Y');
+  await choose('Output date format for rule 1','Ymd');
+  await choose('Operation for rule 1','join_column');
+  await choose('Other column for rule 1','headline');
+  await choose('Join separator for rule 1',' / ');
   disclosure('Saved presets').click();
   await wait(() => calls.some(call=>call.route==='presets' && call.json.action==='list'), 'owner presets listed');
   await choose('Preset name','Repeat import');
@@ -517,6 +522,7 @@ window.testSection = async function testSection(section, calls, capture, measure
   await click('Remove rule');
   await click('Apply preset');
   await wait(() => byLabel('Column for rule 1')?.value === 'alternative', 'preset restored rule and source column');
+  assert(byLabel('Other column for rule 1')?.value==='headline' && byLabel('Join separator for rule 1')?.value===' / ','Preset lost its second source column or join separator');
   await click('Remove preset');
   await click('Confirm removal');
   await click('Remove rule');

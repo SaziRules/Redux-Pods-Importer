@@ -723,18 +723,26 @@
   function ColumnRules({headers, rules, change, busy}) {
     const operations = [
       ['trim','Trim surrounding spaces'], ['upper','Uppercase'], ['lower','Lowercase'], ['prefix','Add prefix'], ['suffix','Add suffix'],
-      ['replace','Replace literal text'], ['equals','Include if equal'], ['not_equals','Include if different'],
+      ['replace','Replace literal text'], ['date_format','Format calendar date'], ['fill_column','Fill blank from another column'],
+      ['join_column','Join another column'], ['equals','Include if equal'], ['not_equals','Include if different'],
       ['contains','Include if containing'], ['not_empty','Include if populated']
     ];
+    const formats=[['Y-m-d','YYYY-MM-DD'],['Y/m/d','YYYY/MM/DD'],['d/m/Y','DD/MM/YYYY'],['m/d/Y','MM/DD/YYYY'],['d.m.Y','DD.MM.YYYY'],['Ymd','YYYYMMDD']];
     const edit = (index, patch) => change(rules.map((rule,i) => i === index ? {...rule,...patch} : rule));
     return h('details', {className:'rw-format-help'}, h('summary',null,'Field rules'),
       h('div',{className:'rw-format-body'},
         h('p',null,'Apply rules in order. Validation shows the resulting values and any excluded rows.'),
         rules.map((rule,i) => h('fieldset',{key:i,disabled:busy},
           h('legend',null,'Rule ' + (i+1)),
-          h(Field,{name:'Source column'},h(Select,{name:'Column for rule ' + (i+1),value:rule.column,options:headers.map(x=>[x,x]),onChange:column=>edit(i,{column})})),
-          h(Field,{name:'Operation'},h(Select,{name:'Operation for rule ' + (i+1),value:rule.op,options:operations,onChange:op=>edit(i,{op})})),
-          !['trim','upper','lower','not_empty'].includes(rule.op) && h(Field,{name:'Value'},h('input',{value:rule.value,maxLength:512,onChange:e=>edit(i,{value:e.target.value})})),
+          h(Field,{name:'Source column'},h(Select,{name:'Column for rule ' + (i+1),value:rule.column,options:headers.map(x=>[x,x]),onChange:column=>edit(i,{column,...(['fill_column','join_column'].includes(rule.op) && column===rule.value ? {value:''}:{})})})),
+          h(Field,{name:'Operation'},h(Select,{name:'Operation for rule ' + (i+1),value:rule.op,options:operations,onChange:op=>edit(i,{op,
+            value:op==='date_format'?'d/m/Y':(['fill_column','join_column'].includes(op)?headers.find(key=>key!==rule.column) || '':''),
+            replacement:op==='date_format'?'Y-m-d':(op==='join_column'?' ':'')})})),
+          rule.op==='date_format' && h(Field,{name:'Input format'},h(Select,{name:'Input date format for rule '+(i+1),value:rule.value,options:formats,onChange:value=>edit(i,{value})})),
+          rule.op==='date_format' && h(Field,{name:'Output format'},h(Select,{name:'Output date format for rule '+(i+1),value:rule.replacement,options:formats,onChange:replacement=>edit(i,{replacement})})),
+          ['fill_column','join_column'].includes(rule.op) && h(Field,{name:'Other source column'},h(Select,{name:'Other column for rule '+(i+1),value:rule.value,options:[['','Choose a column'],...headers.filter(key=>key!==rule.column).map(key=>[key,key])],onChange:value=>edit(i,{value})})),
+          rule.op==='join_column' && h(Field,{name:'Separator'},h('input',{'aria-label':'Join separator for rule '+(i+1),value:rule.replacement,maxLength:512,onChange:e=>edit(i,{replacement:e.target.value})})),
+          !['trim','upper','lower','not_empty','date_format','fill_column','join_column'].includes(rule.op) && h(Field,{name:'Value'},h('input',{value:rule.value,maxLength:512,onChange:e=>edit(i,{value:e.target.value})})),
           rule.op === 'replace' && h(Field,{name:'Replacement'},h('input',{value:rule.replacement,maxLength:512,onChange:e=>edit(i,{replacement:e.target.value})})),
           h(Button,{onClick:()=>change(rules.filter((_,j)=>j!==i))},'Remove rule'))),
         h(Button,{disabled:busy || rules.length>=32,onClick:()=>change([...rules,{column:headers[0],op:'trim',value:'',replacement:''}])},'Add rule')));

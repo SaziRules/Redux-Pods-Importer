@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.7 · 2026-12-16
+
+- Convert explicitly formatted calendar dates, join two source columns and fill blanks from a fallback column. Invalid dates identify the row and rule in validation. Named presets retain the selected formats, secondary column and separator.
+
 ## 0.5.0-alpha.6 · 2026-12-16
 
 - Review up to 50 import receipts together and restore selected updates. Each row carries its own approval, live-record confirmation and fresh conflict check. Completed restores remain visible if a later row stops the batch.

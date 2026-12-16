@@ -190,7 +190,13 @@ final class RPI_Engine {
         $seen = $slugs = $titles = $unique_values = [];
         $pt = get_post_type_object($type);
         foreach ($csv['rows'] as $index => $row) {
-            $excluded = $rules ? RPI_Rules::apply($row, $rules) : '';
+            $excluded = '';
+            $rule_error = null;
+            try {
+                if ($rules) $excluded = RPI_Rules::apply($row,$rules);
+            } catch (UnexpectedValueException $error) {
+                $rule_error = $error->getMessage();
+            }
             if ($rules) {
                 $processed_bytes += array_sum(array_map('strlen', $row));
                 if ($processed_bytes > $max_bytes) throw new RuntimeException('Transformed rows exceed the source size limit.');
@@ -200,6 +206,11 @@ final class RPI_Engine {
             $item = ['row'=>$index + 2, 'slug'=>$slug, 'id'=>0, 'action'=>'', 'errors'=>[], 'warnings'=>[],
                 'core'=>[], 'data'=>[], 'seo'=>[], 'changes'=>[], 'relationships'=>[],
                 'required_checks'=>[], 'identity'=>['key'=>$match, 'value'=>$identity], 'schema_hash'=>$hash, 'delimiter'=>$delimiter];
+            if ($rule_error!==null) {
+                $item['errors'][]=$rule_error;
+                yield $item;
+                continue;
+            }
             if ($excluded !== '') {
                 $item['action'] = 'skip';
                 $item['reason'] = $excluded;

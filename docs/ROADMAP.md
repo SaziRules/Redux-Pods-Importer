@@ -35,7 +35,7 @@ Prioritize the Import Workspace, Pods Explorer and recovery history. Keep additi
 | --- | --- | --- |
 | Staging and crash recovery | Installed from ZIP, ran independent WordPress processes through forced termination during create, update and restore, and verified the approved private backup population. | Current MariaDB and authenticated Chromium run, hosted Elementor placement, safe recovery of newly created drafts and mixed writes. |
 | Processing and history | Durable indexed plans and receipts, scheduled starts, pause and resume, large delimited WP-CLI review, editing and deleting individual imports, conflict-checked multi-row rollback. | Larger browser intake, progressive review and unattended whole-job rollback. |
-| Mapping and sources | Named import and export presets, ordered field transformations and predicates, flat JSON, JSON Lines, XML, and XLSX worksheet and header selection. | Nested record paths, binary XLS, date and cross-column transformations. |
+| Mapping and sources | Named import and export presets, ordered field transformations and predicates, flat JSON, JSON Lines, XML, XLSX worksheet and header selection, exact calendar date conversion and cross-column joins and fallbacks. | Nested record paths, binary XLS and more complex expressions. |
 | Export, remote data and media | Filtered, paged CSV, TSV and JSON Lines downloads, provisioned HTTPS feeds and reuse of existing Media Library attachments. | Live transport qualification, recurring feed refresh, export delivery, new media acquisition and additional source providers. |
 
 The [implementation report](IMPLEMENTATION-REPORT.md) links to the release evidence. The [feature-parity register](FEATURE-PARITY.md) tracks individual benchmark capabilities.

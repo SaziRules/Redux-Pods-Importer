@@ -188,3 +188,19 @@ try {
 $drop_write = false;
 $permit = false;
 denied(fn()=>RPI_Engine::write('course',$plan,false), 'Revoked target capability stops execution');
+
+$dates=['Y-m-d'=>'2000-02-29','Y/m/d'=>'2000/02/29','d/m/Y'=>'29/02/2000','m/d/Y'=>'02/29/2000','d.m.Y'=>'29.02.2000','Ymd'=>'20000229'];
+foreach ($dates as $from=>$input) {
+    foreach ($dates as $to=>$output) {
+        $record=['date'=>$input];
+        $rules=RPI_Rules::validate([['op'=>'date_format','column'=>'date','value'=>$from,'replacement'=>$to]],['date']);
+        RPI_Rules::apply($record,$rules);
+        if ($record['date']!==$output) throw new LogicException('Calendar date round trip failed.');
+    }
+}
+check(true,'All 36 explicit calendar format combinations retain leap day');
+denied(static function () {
+    $row=['date'=>'29/02/1900'];
+    RPI_Rules::apply($row,RPI_Rules::validate([['column'=>'date','op'=>'date_format','value'=>'d/m/Y','replacement'=>'Y-m-d']],['date']));
+},'Invalid century leap day rejected');
+denied(fn()=>RPI_Rules::validate([['column'=>'same','op'=>'join_column','value'=>'same']],['same']),'Self-referential column join rejected');

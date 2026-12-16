@@ -406,11 +406,11 @@ final class RPI_REST {
             'row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'status' => 'skipped',
             'message' => $item['reason'] ?? '', 'can_rollback' => false, 'rolled_back' => false,
         ];
-        $job['pending'] = ['row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'operation' => 'import'];
-        $job['status'] = 'interrupted';
-        RPI_Journal::save($job);
-        try {
-            if ($item['action'] !== 'skip') {
+        if ($item['action'] !== 'skip') {
+            $job['pending'] = ['row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'operation' => 'import'];
+            $job['status'] = 'interrupted';
+            RPI_Journal::save($job);
+            try {
                 // Record the before image durably before entering any content-writing API.
                 $snapshot = RPI_Recovery::capture($job['pod'], $item);
                 RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
@@ -424,15 +424,15 @@ final class RPI_REST {
                 RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
                 $result['can_rollback'] = RPI_Recovery::supported($snapshot, RPI_Engine::schema($job['pod']));
                 $result['status'] = $item['action'] === 'create' ? 'created' : 'updated';
+            } catch (Throwable $error) {
+                if ($error instanceof RPI_Row_Write_Error && isset($snapshot)) {
+                    $result['id'] = $error->record_id;
+                    $snapshot['record_id'] = $error->record_id;
+                    RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
+                }
+                $result['status'] = 'error';
+                $result['message'] = $error instanceof RuntimeException ? $error->getMessage() : 'Unexpected row failure. Review the record and saved snapshot.';
             }
-        } catch (Throwable $error) {
-            if ($error instanceof RPI_Row_Write_Error && isset($snapshot)) {
-                $result['id'] = $error->record_id;
-                $snapshot['record_id'] = $error->record_id;
-                RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
-            }
-            $result['status'] = 'error';
-            $result['message'] = $error instanceof RuntimeException ? $error->getMessage() : 'Unexpected row failure. Review the record and saved snapshot.';
         }
         RPI_Journal::record($job,$result);
         $job['cursor']++;

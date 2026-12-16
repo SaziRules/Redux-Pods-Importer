@@ -69,3 +69,5 @@ The 0.5.0-alpha.5 archive reopened the same five histories and re-reviewed the f
 The 0.5.0-alpha.6 ZIP reopened five existing histories and again found all 85 approved staging records current. A read-only recovery review inspected all 88 historic receipts. The five old service update receipts require individual recovery, and none of the 88 qualified for automatic restore. Across these checks, digests of the complete posts, post metadata and Pods relationship tables matched their starting values. No client restore was executed.
 
 The 0.5.0-alpha.7 archive repeated the five-history, 85-record import and 88-receipt recovery reviews. Complete posts, metadata and Pods relationship digests again matched across the run.
+
+The 0.5.0-alpha.8 package repeated the five-history, 85-record and 88-receipt reviews on the same private backup. It proposed zero writes, and all three content-table digests matched.

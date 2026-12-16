@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.8 · 2026-12-16
+
+- A worker killed while acknowledging a skipped record resumes from its last committed cursor. Filtered or already-current records never open a content write intent.
+
 ## 0.5.0-alpha.7 · 2026-12-16
 
 - Convert explicitly formatted calendar dates, join two source columns and fill blanks from a fallback column. Invalid dates identify the row and rule in validation. Named presets retain the selected formats, secondary column and separator.

@@ -55,9 +55,14 @@ rpi_expect($stored['configuration']['mapping']['attribute_02']==='first','Saved 
 rpi_expect(rpi_http('preflight',$owner,['source'=>$columns['token'],'pod'=>'lab_campus','mapping'=>$save['mapping'],'options'=>$save['options']])[0]===409,'Column names passed execution review without row data.');
 clean_post_cache($id);
 rpi_expect(get_post_meta($id,'attribute_02',true)==='Revised value','Editing a historic configuration changed content.');
+rpi_response(rpi_http('forget',$other,['token'=>$token,'confirm'=>true]),'Ignore deletion of another owner’s import');
+rpi_expect(rpi_http('history',$owner,null,null,['token'=>$token])[0]===200,'Another owner removed the import.');
 rpi_expect(rpi_http('forget',$owner,['token'=>$token])[0]>=400,'Unconfirmed deletion succeeded.');
 rpi_response(rpi_http('forget',$owner,['token'=>$token,'confirm'=>true]),'Delete selected import');
 rpi_expect(!RPI_Journal::setup($token) && rpi_http('history',$owner,null,null,['token'=>$token])[0]===404,'Deleted job retained private settings.');
+rpi_expect(rpi_response(rpi_http('forget',$owner,['token'=>$token,'confirm'=>true]),'Retry history deletion')['forgotten'],'Delete retry did not confirm completion.');
+$surviving=rpi_response(rpi_http('history',$owner,null,null,['token'=>$revision['token']]),'Open surviving revision');
+rpi_expect($surviving['revision_of']===$token && $surviving['results']===$revised['results'],'Deleting an import erased or changed the revision.');
 clean_post_cache($id);
 rpi_expect(get_post_meta($id,'attribute_02',true)==='Revised value' && get_post_field('post_content',$id,'raw')==='Keep this body','Import deletion changed content.');
 $legacy=bin2hex(random_bytes(20));

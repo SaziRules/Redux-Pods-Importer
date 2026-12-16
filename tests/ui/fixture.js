@@ -302,6 +302,16 @@ window.installFixture = function installFixture(root, section, advanced = false)
       Object.assign(interrupted,{pending:null,status:'stopped',cursor:1,results:[{...record,message:'Mapped values verified after interruption.'}]});
       return ok(interrupted);
     }
+    if (route==='rollback-run') {
+      if (json.token!==saved) throw Error('Unexpected rollback owner');
+      if (json.action==='review') return ok({total:3,next:3,page:{offset:0,kinds:'LID',digest:'fixture',seal:'signed',expires:4999999999}});
+      if (json.action==='start' && json.pages?.[0]?.seal==='signed' && json.confirm && json.trash_drafts && !json.allow_live) {
+        job.rollback_run={state:'queued',id:'run',selected:1,restored:0,inspection:1};
+      } else if (json.action==='stop' && json.id==='run' && json.confirm) {
+        job.rollback_run.state='stopped';
+      } else throw Error('Invalid background rollback consent');
+      return ok(job.rollback_run);
+    }
     if (route==='rollback-review') {
       if (json.token!==saved || json.offset!==0 || json.limit!==50) throw Error('Unexpected rollback page');
       return ok({offset:0,expires:4999999999,rows:[

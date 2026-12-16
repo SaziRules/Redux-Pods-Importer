@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.23` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.24` · Local development candidate
+
+Alpha.24 adds whole-import rollback to History. WordPress checks each receipt during review, keeps the signed selection after the browser closes, and restores selected rows in reverse source order. Live updates and moving eligible created drafts to Trash require separate consent. An editor conflict or uncertain native write stops the worker. [Recovery guide](RECOVERY.md#roll-back-an-entire-import)
 
 Alpha.23 extends interrupted update recovery to coherent one-way relationship and Media Library selections. An interruption within a single relationship can split its storage representations. That row remains available for inspection. The native preflight on a write-blocked copy of the LocalWP database confirmed both parent selections for all 80 area services. All rows required zero updates.
 

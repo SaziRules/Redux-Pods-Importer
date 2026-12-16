@@ -250,7 +250,7 @@ final class RPI_Work {
         try {
             for ($n=0; $n<20 && microtime(true)<$deadline; $n++) {
                 $entry = $wpdb->get_row($wpdb->prepare("SELECT token, owner_id FROM $table
-                    WHERE (state='queued' AND available_at<=%d) OR (expires>0 AND expires<=%d) ORDER BY last_run, token LIMIT 1", time(), time()), ARRAY_A);
+                    WHERE (state IN ('queued','rollback') AND available_at<=%d) OR (expires>0 AND expires<=%d) ORDER BY last_run, token LIMIT 1", time(), time()), ARRAY_A);
                 if (!$entry) break;
                 $owner = (int)$entry['owner_id'];
                 wp_set_current_user($owner);
@@ -268,6 +268,11 @@ final class RPI_Work {
                         if (!$state) return [];
                         if ($state['expires'] && (int)$state['expires'] <= time()) {
                             self::remove($token);
+                            return [];
+                        }
+                        if ($state['state'] === 'rollback') {
+                            RPI_Rollback_Run::advance($token,$state['source_token']);
+                            $wpdb->update($table,['last_run'=>(int)floor(microtime(true)*1000)],['token'=>$token,'state'=>'rollback']);
                             return [];
                         }
                         if ($state['state'] !== 'queued' || (int)$state['available_at']>time()) return [];

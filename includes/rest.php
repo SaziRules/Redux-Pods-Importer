@@ -5,13 +5,14 @@ require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/journal.php';
 require_once __DIR__ . '/recovery.php';
 require_once __DIR__ . '/seo-index.php';
+require_once __DIR__ . '/rollback-run.php';
 
 final class RPI_REST {
     public static function routes(): void {
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
             'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'export-presets'=>['POST','export_presets'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
-            'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'edit-import'=>['POST','edit_import'], 'partial-review'=>['POST','partial_review'], 'partial-restore'=>['POST','partial_restore'], 'rollback-review'=>['POST','rollback_review'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
+            'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'edit-import'=>['POST','edit_import'], 'partial-review'=>['POST','partial_review'], 'partial-restore'=>['POST','partial_restore'], 'rollback-run'=>['POST','rollback_run'], 'rollback-review'=>['POST','rollback_review'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
             register_rest_route('redux-importer/v1', '/' . $path, [
@@ -517,6 +518,7 @@ final class RPI_REST {
     }
 
     private static function history_detail(array $job,int $offset=0,int $limit=RPI_Engine::MAX_ROWS): array {
+        RPI_Rollback_Run::redact($job);
         $job['name'] = RPI_Journal::setup($job['token'])['name']??'';
         $job['results'] = RPI_Journal::results($job,$offset,$limit);
         $job['result_offset'] = $offset;
@@ -618,6 +620,7 @@ final class RPI_REST {
         if (!is_int($row) || $row < 2 || ($data['confirm'] ?? false) !== true) throw new RuntimeException('Review and confirm this row.');
         return RPI_Journal::locked(static function () use ($data, $row) {
             $job = RPI_Journal::require_job($data['token'] ?? null);
+            if (RPI_Rollback_Run::active($job)) throw new RuntimeException('Stop the background rollback before recovering an individual row.',409);
             $token = $job['token'];
             $receipt = RPI_Journal::results($job, $row - 2, 1)[0] ?? [];
             if (!empty($receipt['partial_recovery']) && !empty($receipt['rolled_back'])) return self::history_detail($job);
@@ -685,32 +688,47 @@ final class RPI_REST {
             $schema=null;
             $until=time()+HOUR_IN_SECONDS;
             foreach (RPI_Journal::results($job,$offset,$limit) as $result) {
-                $row=['row'=>$result['row'],'slug'=>$result['slug'],'status'=>$result['status']];
-                if (!empty($result['rolled_back'])) {
-                    $row['message']='Already restored.';
-                } elseif (empty($result['can_rollback'])) {
-                    $row['message']=$result['status']==='skipped' ? 'No imported change.' : 'Individual recovery required.';
-                } else {
-                    try {
-                        $snapshot=RPI_Recovery::receipt_snapshot($job['token'],$result);
-                        $schema ??= RPI_Engine::schema($job['pod']);
-                        if ($result['status'] === 'created') {
-                            self::check_created_draft($job['pod'], $snapshot, $schema, false);
-                        } else {
-                            RPI_Recovery::prepare($job['pod'],$snapshot,true,false,$schema);
-                        }
-                        $row['fields']=count($snapshot['before']);
-                        $row['live']=in_array($snapshot['status'],RPI_Engine::LIVE_STATUSES,true);
-                        $row['approval']=self::rollback_digest($job['token'],$result['row'],$snapshot,$until);
-                    } catch (RuntimeException $error) {
-                        if ($error->getCode()===503) throw $error;
-                        $row['message']=$error->getMessage();
-                    }
+                $row=self::inspect_rollback($job,$result,$schema,$snapshot);
+                if (!empty($row['eligible'])) {
+                    unset($row['eligible']);
+                    $row['approval']=self::rollback_digest($job['token'],$result['row'],$snapshot,$until);
                 }
                 $rows[]=$row;
             }
             return ['offset'=>$offset,'expires'=>$until,'rows'=>$rows];
         });
+    }
+
+    /** Shared read-only eligibility check for a receipt. */
+    public static function inspect_rollback(array $job,array $result,?array &$schema,?array &$snapshot): array {
+        $snapshot=null;
+        $row=['row'=>$result['row'],'slug'=>$result['slug'],'status'=>$result['status']];
+        if (!empty($result['rolled_back'])) {
+            $row['message']='Already restored.';
+        } elseif (empty($result['can_rollback'])) {
+            $row['message']=$result['status']==='skipped' ? 'No imported change.' : 'Individual recovery required.';
+        } else {
+            try {
+                $snapshot=RPI_Recovery::receipt_snapshot($job['token'],$result);
+                $schema ??= RPI_Engine::schema($job['pod']);
+                if ($result['status'] === 'created') {
+                    self::check_created_draft($job['pod'], $snapshot, $schema, false);
+                } else {
+                    RPI_Recovery::prepare($job['pod'],$snapshot,true,false,$schema);
+                }
+                $row['fields']=count($snapshot['before']);
+                $row['live']=in_array($snapshot['status'],RPI_Engine::LIVE_STATUSES,true);
+                $row['eligible']=true;
+            } catch (RuntimeException $error) {
+                if ($error->getCode()===503) throw $error;
+                $row['message']=$error->getMessage();
+            }
+        }
+        return $row;
+    }
+
+    public static function rollback_run($request): array {
+        return RPI_Rollback_Run::request($request->get_json_params());
     }
 
     private static function check_created_draft(string $type, array $snapshot, array $schema, bool $trashed): void {
@@ -723,63 +741,73 @@ final class RPI_REST {
         if (($data['confirm'] ?? false) !== true || !is_int($data['row'] ?? null)) {
             throw new RuntimeException('Confirm the rollback and specify a CSV record number.');
         }
-        return RPI_Journal::locked(static function () use ($data) {
-            $job = RPI_Journal::require_job($data['token'] ?? null);
-            $verify = ($data['verify_restored'] ?? false) === true;
-            $pending = $job['pending'] ?? [];
-            $retry_trash = ($data['retry_trash'] ?? false) === true && !empty($pending['trash_draft']);
-            $recovering = $job['status'] === 'interrupted' && ($verify || $retry_trash) && ($pending['operation'] ?? '') === 'rollback'
-                && ($pending['row'] ?? null) === $data['row'];
-            if (!$recovering && !in_array($job['status'], ['completed', 'stopped'], true)) throw new RuntimeException('Complete or stop the import before restoring a row.', 409);
-            $offset = $data['row']-2;
-            $result = $offset>=0 ? (RPI_Journal::results($job,$offset,1)[0]??null) : null;
-            if (!$result || $result['row']!==$data['row']) throw new RuntimeException('Completed row unavailable.',404);
-            $batch=array_key_exists('approval',$data);
-            if ($result['rolled_back']) return $batch ? ['row'=>$result['row'],'rolled_back'=>true] : self::history_detail($job);
-            if (!$result['can_rollback']) throw new RuntimeException('This row requires manual recovery.', 409);
-            $snapshot = RPI_Recovery::receipt_snapshot($job['token'],$result);
-            if ($batch && ($verify || !is_int($data['expires']??null) || $data['expires']<=time() ||
-                !is_string($data['approval']) || !hash_equals(self::rollback_digest($job['token'],$data['row'],$snapshot,$data['expires']),$data['approval']))) {
-                throw new RuntimeException('Review this rollback page again before restoring its rows.',409);
-            }
-            if ($verify && !$recovering) throw new RuntimeException('There is no interrupted restore for this row.', 409);
-            $created = $result['status'] === 'created';
-            if ($created) {
-                if (($data['trash_draft'] ?? false) !== true) throw new RuntimeException('Confirm moving this imported draft to WordPress Trash.', 403);
-                self::check_created_draft($job['pod'], $snapshot, RPI_Engine::schema($job['pod']), $verify);
-            } else {
-                $restore = RPI_Recovery::prepare($job['pod'], $snapshot, ($data['allow_live'] ?? false) === true, $verify);
-            }
-            RPI_Journal::flush_receipt($job);
-            if ($recovering && $verify) {
-                $result['rolled_back'] = true;
-                $result['can_rollback'] = false;
-                if (!$created) $result['message'] = RPI_SEO_Index::receipt('Mapped fields restored.', $result['id'], $snapshot['fields']['seo'] ?? [], $snapshot['status'] ?? null);
-                $job['status'] = ($pending['previous_status'] ?? '') === 'completed' ? 'completed' : 'stopped';
-                $job['pending'] = null;
-                RPI_Journal::record($job,$result);
-                RPI_Journal::save($job);
-                return self::history_detail($job);
-            }
-            $prior_status = $recovering ? $pending['previous_status'] : $job['status'];
-            $job['status'] = 'interrupted';
-            $job['pending'] = ['row' => $data['row'], 'id' => $result['id'], 'slug' => $result['slug'], 'operation' => 'rollback', 'previous_status' => $prior_status, 'trash_draft' => $created];
-            RPI_Journal::save($job);
-            try {
-                if ($created) RPI_Draft_Recovery::trash($job['pod'], $snapshot);
-                else RPI_Recovery::restore($job['pod'], $snapshot, $restore);
-            } catch (Throwable $error) {
-                throw new RuntimeException('Rollback stopped. Inspect the partial result against its saved snapshot.', 409);
-            }
+        return RPI_Journal::locked(static fn() => self::rollback_locked($data));
+    }
+
+    /** Invoke under the site writer lock. Commit the background position with its receipt. */
+    public static function rollback_locked(array $data, ?string $run_key=null): array {
+        $job = RPI_Journal::require_job($data['token'] ?? null);
+        if (RPI_Rollback_Run::active($job) && $run_key !== $job['rollback_run']['key']) {
+            throw new RuntimeException('Stop the background rollback before restoring an individual row.',409);
+        }
+        $verify = ($data['verify_restored'] ?? false) === true;
+        $pending = $job['pending'] ?? [];
+        $retry_trash = ($data['retry_trash'] ?? false) === true && !empty($pending['trash_draft']);
+        $recovering = $job['status'] === 'interrupted' && ($verify || $retry_trash) && ($pending['operation'] ?? '') === 'rollback'
+            && ($pending['row'] ?? null) === $data['row'];
+        if (!$recovering && !in_array($job['status'], ['completed', 'stopped'], true)) throw new RuntimeException('Complete or stop the import before restoring a row.', 409);
+        $offset = $data['row']-2;
+        $result = $offset>=0 ? (RPI_Journal::results($job,$offset,1)[0]??null) : null;
+        if (!$result || $result['row']!==$data['row']) throw new RuntimeException('Completed row unavailable.',404);
+        $batch=array_key_exists('approval',$data);
+        if ($result['rolled_back']) return $batch ? ['row'=>$result['row'],'rolled_back'=>true] : self::history_detail($job);
+        if (!$result['can_rollback']) throw new RuntimeException('This row requires manual recovery.', 409);
+        $snapshot = RPI_Recovery::receipt_snapshot($job['token'],$result);
+        if ($batch && ($verify || !is_int($data['expires']??null) || $data['expires']<=time() ||
+            !is_string($data['approval']) || !hash_equals(self::rollback_digest($job['token'],$data['row'],$snapshot,$data['expires']),$data['approval']))) {
+            throw new RuntimeException('Review this rollback page again before restoring its rows.',409);
+        }
+        if ($verify && !$recovering) throw new RuntimeException('There is no interrupted restore for this row.', 409);
+        $created = $result['status'] === 'created';
+        if ($created) {
+            if (($data['trash_draft'] ?? false) !== true) throw new RuntimeException('Confirm moving this imported draft to WordPress Trash.', 403);
+            self::check_created_draft($job['pod'], $snapshot, RPI_Engine::schema($job['pod']), $verify);
+        } else {
+            $restore = RPI_Recovery::prepare($job['pod'], $snapshot, ($data['allow_live'] ?? false) === true, $verify);
+        }
+        RPI_Journal::flush_receipt($job);
+        if ($recovering && $verify) {
             $result['rolled_back'] = true;
             $result['can_rollback'] = false;
             if (!$created) $result['message'] = RPI_SEO_Index::receipt('Mapped fields restored.', $result['id'], $snapshot['fields']['seo'] ?? [], $snapshot['status'] ?? null);
-            $job['status'] = $prior_status;
+            $job['status'] = ($pending['previous_status'] ?? '') === 'completed' ? 'completed' : 'stopped';
             $job['pending'] = null;
             RPI_Journal::record($job,$result);
             RPI_Journal::save($job);
-            return $batch ? ['row'=>$result['row'],'rolled_back'=>true] : self::history_detail($job);
-        });
+            return self::history_detail($job);
+        }
+        $prior_status = $recovering ? $pending['previous_status'] : $job['status'];
+        $job['status'] = 'interrupted';
+        $job['pending'] = ['row' => $data['row'], 'id' => $result['id'], 'slug' => $result['slug'], 'operation' => 'rollback', 'previous_status' => $prior_status, 'trash_draft' => $created];
+        RPI_Journal::save($job);
+        try {
+            if ($created) RPI_Draft_Recovery::trash($job['pod'], $snapshot);
+            else RPI_Recovery::restore($job['pod'], $snapshot, $restore);
+        } catch (Throwable $error) {
+            throw new RuntimeException('Rollback stopped. Inspect the partial result against its saved snapshot.', 409);
+        }
+        $result['rolled_back'] = true;
+        $result['can_rollback'] = false;
+        if (!$created) $result['message'] = RPI_SEO_Index::receipt('Mapped fields restored.', $result['id'], $snapshot['fields']['seo'] ?? [], $snapshot['status'] ?? null);
+        $job['status'] = $prior_status;
+        $job['pending'] = null;
+        RPI_Journal::record($job,$result);
+        if ($run_key !== null) {
+            --$job['rollback_run']['remaining'];
+            ++$job['rollback_run']['restored'];
+        }
+        RPI_Journal::save($job);
+        return ($batch || $run_key !== null) ? ['row'=>$result['row'],'rolled_back'=>true] : self::history_detail($job);
     }
 
     public static function forget($request): array {
@@ -788,6 +816,7 @@ final class RPI_REST {
         return RPI_Journal::locked(static function () use ($data) {
             $job = RPI_Journal::find($data['token'] ?? null);
             if (!$job) return ['forgotten' => true];
+            if (RPI_Rollback_Run::active($job)) throw new RuntimeException('Stop the background rollback before deleting this import.',409);
             if ($job['status']==='running' && ($data['stop_running']??false)!==true) throw new RuntimeException('Confirm stopping this running import before deleting it.',409);
             // Revoking the plan first prevents an old execute request from recreating the job.
             self::revoke_session($job['token']);

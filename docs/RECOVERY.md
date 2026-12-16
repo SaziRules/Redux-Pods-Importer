@@ -16,6 +16,14 @@ Open Import History and select the import. A completed row has its CSV row numbe
 
 The importer records each row's intent and before image before invoking any content writer. An interrupted journal identifies the row and operation whose outcome is uncertain. Inspect the saved snapshot, actual WordPress fields and native Pods values. Re-run preflight on remaining rows only after establishing which values were persisted. An import that fails while creating a draft may leave a draft identifiable by its requested slug or by the post ID in the error message. Retain that record for review.
 
+## Roll back an entire import
+
+In **History**, inspect a completed or stopped import and choose **Review entire import for rollback**. The review covers every committed receipt, including earlier pages. It counts eligible updates, live updates, created drafts, receipts that require individual inspection and rows with no remaining change. The original import cursor determines the last committed receipt on a stopped import.
+
+Choose whether to include live updates or move eligible imported drafts to WordPress Trash. Review the final selected count and confirm **Start background rollback**. WordPress cron processes selected rows in reverse source order after the browser closes. **Refresh history** shows the confirmed count. **Stop background rollback** keeps completed restorations and cancels further work. A new review can select the remaining eligible rows.
+
+Each restore repeats the native permission, identity, storage and dependency checks. A new conflict stops the run. An uncertain native save leaves a pending row for inspection and verification. Previously excluded receipts require a new review before a worker can act on them. Individual and page actions remain available after the background rollback stops. Existing safeguards apply to all three workflows.
+
 ## Recover a partially updated record
 
 In **Import History**, inspect the pending row and choose **Review interrupted fields**. The table shows the current native value of each mapped field and whether it matches the original value, matches the reviewed import or conflicts with both. Review is available for an existing record interrupted during import or rollback. The original identity, schema and edit permissions must still match.

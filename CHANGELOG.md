@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.24
+
+- Review every receipt in an import from History and queue a background rollback. Published updates and moving eligible created drafts to Trash require separate opt-ins.
+- Process selected rows in reverse source order under the original owner. A changed record or interrupted save stops the run and keeps its existing receipts available for recovery.
+
 ## 0.5.0-alpha.23
 
 - Verify relationship storage before a mapped update and retain the original field and Pod configuration.

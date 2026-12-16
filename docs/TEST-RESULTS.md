@@ -1,5 +1,13 @@
 # Test results
 
+## Alpha.24 · whole-import rollback
+
+On disposable WordPress 7.2 with Pods 3.3.9.2, Yoast 29.0 and SQLite, an import of 28 source rows spanned two review windows. Tests exercised reverse restoration, an intervening editor change, explicit live and Trash consent, another owner's access, cancellation and delayed retries. A separate PHP worker died during a native save. The following worker stopped at its durable intent. Another process verified the original mapped value before the remaining rows were reviewed and restored. The original body and both editors’ changes survived.
+
+The packaged History screen passed WebKit fixtures at 375, 820 and 1280 pixels. An independent native WordPress admin run queued a live restoration and a draft Trash operation through seven authenticated REST dispatches. After the browser closed, cron verified both receipts and the protected body. The final 38-file ZIP has SHA-256 `579b94340c69094b4aed0c45d18d32e5d757b4710baf598ffd0d94a760868bcc`.
+
+A query-only copy of the actual LocalWP database returned 96 review outcomes. Five updates were eligible with live consent. The 91 created drafts lacked the original creation fingerprints required for automated Trash. The database SHA-256 was identical after reviewing the three imports.
+
 ## Alpha.23 · crash recovery for native relationships
 
 Two WordPress 7.2 workers were killed during real Pods 3.3.9.2 saves on a disposable SQLite database. After all stores contained the new parent, the owner could restore the original parent. A fresh process verified all three representations and the protected body. When the worker died after Pods deleted individual ID metadata, the review identified a conflict and refused to write. Additional checks covered a duplicate starting value, a stale approval and a legacy snapshot without the original physical evidence. Standalone engine and recovery checks passed on PHP 8.2.29. On the installed ZIP, native regression tests also passed for gallery selection order, file bytes, attachment parents and featured images, receipt auditing, unavailable targets, exact currency restoration and absent or empty metadata.
@@ -20,7 +28,7 @@ Real WP-CLI scanned a retained 1,005-receipt import from an older installation u
 
 A native WordPress save hook on a disposable published record failed after the Pods and title writes and before the Yoast write. The importer recorded the error and stopped. The test killed recovery after the first restored native field and again after the last content write. The original error message, cursor, single receipt, GUID, dates, body and unrelated Elementor fixture survived. An independent receipt audit matched the original mapped fields. The same native scenarios for interrupted imports and rollbacks also passed. The database was SQLite with WordPress 7.2, Pods 3.3.9.2 and Yoast 29.0.
 
-The final package passed a native WebKit admin run through eight authenticated WordPress REST dispatches. A separate process verified the original error and recovered field values. History fixtures also covered live consent and the restored error at 375, 820 and 1280 pixels. ZIP SHA-256 is `b618ab43f8b85e7bf84c23cd1a55790f1c00c4c7656c9ee29fb48d6ac65c68fe`.
+The final alpha.20 ZIP passed all 33 stages of a fresh WordPress and SQLite installation. The package also passed a native WebKit admin run through eight authenticated WordPress REST dispatches. A separate process verified the original error and recovered field values. History fixtures also covered live consent and the restored error at 375, 820 and 1280 pixels. ZIP SHA-256 is `b618ab43f8b85e7bf84c23cd1a55790f1c00c4c7656c9ee29fb48d6ac65c68fe`.
 
 ## Alpha.19 · interrupted field recovery
 

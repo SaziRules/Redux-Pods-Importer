@@ -94,3 +94,9 @@ An optional import filter resolves the signed-in owner’s terminal journal for 
 ## Physical relationship audit
 
 The receipt reader resolves the actual Pods field and its configured save modes. For meta-backed selections it reads the individual ID entries in metadata insertion order and the packed ID list. For table-backed selections it reads the original Pod, field and item IDs ordered by relationship weight and row ID. Each comparison is bounded by the size of the recorded selection plus enough rows to detect an extra entry. Both integer IDs and their canonical decimal strings identify the same target. The audit reports which stores it checked for each relationship and file field. Independently, the native lookup still checks current target identity and permission.
+
+## Background rollback
+
+A read-only request reviews 25 consecutive receipts and signs the offset, category of each row, digest of the eligible snapshots and expiry against the current site, owner, import, receipt revision and prior rollback ID. Confirmation requires the entire contiguous sequence. Each immutable work row stores one compact page. The import journal keeps the chosen scope, reverse cursor, confirmed count and snapshot hashes for at most one current page.
+
+The existing WordPress queue acquires the site writer lock, restores the original user context and repeats native row checks. It commits each restored receipt and rollback cursor together. A worker that dies after saving an intent leaves work stopped at that row for explicit recovery. A worker that dies after the terminal receipt continues at the next remaining row. A severed queue admission with no journal binding gets cleaned up without touching content. Retrying the same confirmed request returns the prior run status.

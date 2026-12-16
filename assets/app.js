@@ -116,6 +116,8 @@
     const [selectedRow, setSelectedRow] = useState(null);
     const [deleting,setDeleting] = useState(false);
     const [batch,setBatch] = useState(null);
+    const [whole,setWhole] = useState(null);
+    const [trashDrafts,setTrashDrafts] = useState(false);
     const [chosen,setChosen] = useState([]);
     const [partial,setPartial] = useState(null);
     const [allowLive, setAllowLive] = useState(false);
@@ -126,6 +128,8 @@
       setPartial(null);
       setBatch(null);
       setChosen([]);
+      setWhole(null);
+      setTrashDrafts(false);
       setDeleting(false);
       setConfirmed(false);
       setAllowLive(false);
@@ -200,6 +204,30 @@
         setChosen(result.rows.filter(row=>row.approval && row.status!=='created').map(row=>row.row));
       });
     }
+    function reviewWholeImport() {
+      run('Reviewing all import receipts…', async () => {
+        resetSelection();
+        const pages = [];
+        const counts = {U:0,L:0,D:0,I:0,S:0};
+        let offset = 0;
+        while (offset < detail.cursor) {
+          const review = await api('rollback-run',{body:{token:detail.token,action:'review',offset}});
+          if (review.total !== detail.cursor || review.page.offset !== offset || review.next <= offset ||
+              review.next !== offset+review.page.kinds.length) throw new Error('The review changed. Refresh this import.');
+          pages.push(review.page);
+          for (const kind of review.page.kinds) counts[kind]++;
+          offset = review.next;
+        }
+        setWhole({pages,counts});
+      });
+    }
+    function controlWholeImport(action) {
+      run(action === 'start' ? 'Queuing rollback…' : 'Stopping rollback…', async () => {
+        await api('rollback-run',{body:{token:detail.token,action,confirm:true,
+          ...(action === 'start' ? {pages:whole.pages,allow_live:allowLive,trash_drafts:trashDrafts} : {id:detail.rollback_run.id})}});
+        await refresh(detail.token,detail.result_offset || 0);
+      });
+    }
     function restoreChosen() {
       run('Restoring selected rows…',async()=>{
         let restored=0;
@@ -266,6 +294,9 @@
         await refresh();
       });
     }
+    const rollbackRun = detail?.rollback_run;
+    const rollingBack = rollbackRun?.state === 'queued';
+    const wholeSelected = whole ? whole.counts.U+(allowLive ? whole.counts.L : 0)+(trashDrafts ? whole.counts.D : 0) : 0;
     const terminal = ['completed', 'stopped'].includes(detail?.status);
     const mayResume = !detail?.background && detail?.status === 'running' && detail.cursor < detail.total && !detail.pending;
     const snapshot = selectedRow?.snapshot;
@@ -306,7 +337,24 @@
           button('Previous receipts',()=>page(detail.result_offset-50),busy || !detail.result_offset,true),
           h('span',null,(detail.result_offset+1)+'–'+(detail.result_offset+detail.results.length)+' of '+detail.cursor),
           button('Next receipts',()=>page(detail.result_offset+50),busy || detail.result_offset+50>=detail.cursor,true)),
-        terminal && !selectedRow && !deleting && !batch && detail.results?.some(row=>row.can_rollback && !row.rolled_back) &&
+        rollbackRun && !selectedRow && h('section',{className:'rpi-section','aria-label':'Background rollback'},
+          h('h3',null,'Background rollback'),
+          h('p',{role:'status'},rollbackRun.restored+' of '+rollbackRun.selected+' selected rows restored · '+rollbackRun.state),
+          rollbackRun.inspection>0 && note(rollbackRun.inspection+' receipts required individual inspection at review.'),
+          rollbackRun.message && note((rollbackRun.stopped_row ? 'Row '+rollbackRun.stopped_row+' · ' : '')+rollbackRun.message),
+          rollingBack && actions(button('Stop background rollback',()=>controlWholeImport('stop'),busy,true))),
+        terminal && detail.cursor>0 && !rollingBack && !selectedRow && !deleting && !batch && !whole &&
+          button('Review entire import for rollback',reviewWholeImport,busy,true),
+        whole && h('section',{className:'rpi-section','aria-label':'Entire import rollback'},
+          h('h3',null,'Rollback for the entire import'),
+          h('p',null,whole.counts.U+' draft or pending updates · '+whole.counts.L+' live updates · '+whole.counts.D+' created drafts'),
+          note(whole.counts.I+' require individual inspection. '+whole.counts.S+' have no remaining change.'),
+          whole.counts.L>0 && checkbox('Include the '+whole.counts.L+' published, private or scheduled updates.',allowLive,value=>{setAllowLive(value); setConfirmed(false);},busy),
+          whole.counts.D>0 && checkbox('Move the '+whole.counts.D+' eligible imported draft'+(whole.counts.D===1?'':'s')+' to WordPress Trash.',trashDrafts,value=>{setTrashDrafts(value); setConfirmed(false);},busy),
+          wholeSelected>0 && checkbox('Restore '+wholeSelected+' selected row'+(wholeSelected===1?'':'s')+' in reverse source order. Stop if a record changes.',confirmed,setConfirmed,busy),
+          actions(button('Start background rollback',()=>controlWholeImport('start'),busy || !confirmed || !wholeSelected),
+            button('Cancel review',resetSelection,busy,true))),
+        terminal && !rollingBack && !whole && !selectedRow && !deleting && !batch && detail.results?.some(row=>row.can_rollback && !row.rolled_back) &&
           button('Review rollback for this page',reviewRollback,busy,true),
         batch && h('section',{className:'rpi-section','aria-label':'Review rollback'},
           h('h3',null,'Review rollback'),
@@ -348,7 +396,7 @@
               actions(button('Refresh field comparison',reviewPartial,busy,true),
                 button('Close field comparison',()=>{setPartial(null); setConfirmed(false); setAllowLive(false);},busy,true)))
             : button(failedUpdate ? 'Review failed update' : 'Review interrupted fields',reviewPartial,busy,true)),
-          terminal && record?.can_rollback && !record.rolled_back && h(Fragment, null,
+          terminal && !rollingBack && record?.can_rollback && !record.rolled_back && h(Fragment, null,
             checkbox(createdRow ? 'Move this imported draft to WordPress Trash.' : 'Restore this row to its recorded values.', confirmed, setConfirmed, busy), !createdRow && approveLive,
             button(createdRow ? 'Move draft to Trash' : 'Restore row', () => rollback(number), busy || !confirmed || (!createdRow && needsLive && !allowLive)))),
         detail.background && detail.status === 'running' && !selectedRow && h(Fragment, null,

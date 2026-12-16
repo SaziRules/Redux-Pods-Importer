@@ -278,6 +278,20 @@ window.testSection = async function testSection(section, calls, capture, measure
     await observe('history');
     await click('Inspect import');
     if (window.fixtureRollbackPage) {
+      await click('Review entire import for rollback');
+      await wait(()=>root.querySelector('[aria-label="Entire import rollback"]'),'entire import review');
+      assert(button('Start background rollback')?.disabled,'Sensitive rows were selected by default');
+      await check('Include the 1 published');
+      await check('Restore 1 selected row');
+      await check('Move the 1 eligible imported draft');
+      assert(button('Start background rollback')?.disabled,'Changing whole-import scope kept old consent');
+      await check('Include the 1 published');
+      await check('Restore 1 selected row');
+      await click('Start background rollback');
+      await wait(()=>button('Stop background rollback'),'durable rollback status');
+      assert(!button('Review rollback for this page'),'Competing rollback action remained enabled');
+      await click('Stop background rollback');
+      await wait(()=>button('Review rollback for this page'),'stopped background rollback');
       await click('Review rollback for this page');
       await wait(()=>root.textContent.includes('Mapped values changed since import.'),'conflicting record');
       assert(byLabel('Move imported draft on row 4 to Trash')?.checked===false,'A new draft was selected for Trash by default');

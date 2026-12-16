@@ -163,6 +163,7 @@ final class RPI_Journal {
             $job = self::find($token);
             if (!$job) continue;
             unset($job['results'], $job['pending'], $job['latest_receipt']);
+            if (isset($job['rollback_run'])) RPI_Rollback_Run::redact($job);
             $job['name'] = self::setup($token)['name']??'';
             $jobs[] = $job;
         }

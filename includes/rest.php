@@ -427,13 +427,15 @@ final class RPI_REST {
             'message' => $item['reason'] ?? '', 'can_rollback' => false, 'rolled_back' => false,
         ];
         if ($item['action'] !== 'skip') {
-            $job['pending'] = ['row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'operation' => 'import'];
-            $job['status'] = 'interrupted';
-            RPI_Journal::save($job);
+            $intent_saved = false;
             try {
-                // Record the before image durably before entering any content-writing API.
+                // Until both checkpoints are durable a worker may repeat preparation without touching content.
                 $snapshot = RPI_Recovery::capture($job['pod'], $item);
                 RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
+                $job['pending'] = ['row'=>$item['row'], 'slug'=>$item['slug'], 'id'=>$item['id'], 'operation'=>'import'];
+                $job['status'] = 'interrupted';
+                RPI_Journal::save($job);
+                $intent_saved = true;
                 $result['id'] = $item['action'] === 'create'
                     ? RPI_Draft_Recovery::create($job, $item, $snapshot, $allow_live)
                     : RPI_Engine::write($job['pod'], $item, $allow_live);
@@ -451,6 +453,13 @@ final class RPI_REST {
                 $result['status'] = $item['action'] === 'create' ? 'created' : 'updated';
                 $result['message'] = RPI_SEO_Index::receipt($result['message'], $result['id'], array_keys($item['seo']), $item['status'] ?? null);
             } catch (Throwable $error) {
+                if (!isset($snapshot)) {
+                    // An edit can invalidate a before-image left behind by an earlier worker.
+                    RPI_Journal::discard_unstarted_snapshot($job['token'], $item['row']);
+                } elseif (!$intent_saved) {
+                    // A storage failure while preparing the checkpoint must not advance the cursor.
+                    throw $error;
+                }
                 if ($error instanceof RPI_Row_Write_Error && isset($snapshot)) {
                     $result['id'] = $error->record_id;
                     $snapshot['record_id'] = $error->record_id;
@@ -519,6 +528,9 @@ final class RPI_REST {
         if ($row !== null) {
             if ($job['status'] === 'forgetting') throw new RuntimeException('History removal is in progress.', 409);
             if ((!is_string($row) && !is_int($row)) || !ctype_digit((string)$row)) throw new RuntimeException('Invalid row number.');
+            if ((int)$row > $job['cursor'] + 1 && (int)$row !== ($job['pending']['row'] ?? 0)) {
+                throw new RuntimeException('No committed snapshot for this row.', 404);
+            }
             $snap = RPI_Journal::snapshot($token, (int)$row);
             $pt = get_post_type_object($job['pod']);
             $id = $snap['record_id'];

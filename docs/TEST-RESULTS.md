@@ -1,5 +1,9 @@
 # Test results
 
+## Alpha.16 · recovery before the first content write
+
+On WordPress 7.2, PHP 8.2.29 and a separate SQLite database, four forced worker terminations covered both sides of the initial recovery-snapshot save. Alpha.14 reproduced a false interruption before any content API ran. Alpha.16 kept the prior cursor, single receipt, queue and native content intact. A fresh process completed the unchanged row exactly once. A separately edited row stopped with an error and retained the editor’s value. History removed the abandoned snapshot. The test used the installed distribution and independent WordPress processes.
+
 ## Alpha.15 · native identity and published SEO
 
 WordPress 7.2, PHP 8.2.29, Pods 3.3.9.2 and Yoast 29.0 on a disposable SQLite database reproduced raw GUID changes with the alpha.14 package. The new shared identity guard passed published and floating-draft updates and rollback, preserving dates, native permalinks, bodies and a separate page’s stored Elementor fixture. With Yoast indexing disabled, the receipt check identified stale metadata and the refresh refused to override site policy. With indexing enabled, targeted refresh passed post-row and full metadata preservation. Tests also cover the wrong post type, unauthorized access and stale review signatures. The earlier alpha.14 completed its full fresh WordPress and SQLite suite. Hosted template placement and the current candidate’s MariaDB/browser run remain open.

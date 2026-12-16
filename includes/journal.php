@@ -146,6 +146,10 @@ final class RPI_Journal {
         self::save_option(self::key($token) . '_row_' . $row, $snapshot);
     }
 
+    public static function discard_unstarted_snapshot(string $token, int $row): void {
+        self::remove_option(self::key($token) . '_row_' . $row);
+    }
+
     public static function snapshot(string $token, int $row): array {
         $snapshot = get_option(self::key($token) . '_row_' . $row);
         if (!is_array($snapshot)) throw new RuntimeException('No saved snapshot for this row.', 404);

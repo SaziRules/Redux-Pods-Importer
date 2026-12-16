@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.16
+
+Resume rows interrupted during snapshot preparation, preserve earlier receipts and repeat freshness checks before entering any content writer. Keep uncommitted snapshots private and discard them when an intervening edit invalidates the reviewed row.
+
 ## 0.5.0-alpha.15
 
 Preserve the stored WordPress GUID and original publication dates through Pods, WordPress, rollback and draft Trash writes. Published SEO receipts flag missing or differing Yoast index entries. Administrators can inspect a single published Pods record with WP-CLI and request a reviewed native refresh when the site enables Yoast indexing.

@@ -1,6 +1,6 @@
 # Functional parity register
 
-The benchmark began at `fea40c5`, version 0.3.0-alpha.4. The current local candidate is 0.5.0-alpha.15. This register tracks operator workflows and the evidence required to ship them. “Implemented” means wired through the shipping application. The test ledger identifies which paths were exercised against native codecs, browser fixtures or an actual database. “Partial” identifies the usable boundary. “Planned” has no user-facing control.
+The benchmark began at `fea40c5`, version 0.3.0-alpha.4. The current local candidate is 0.5.0-alpha.16. Pre-write snapshot interruptions can resume automatically with fresh validation. This register tracks operator workflows and the evidence required to ship them. “Implemented” means wired through the shipping application. The test ledger identifies which paths were exercised against native codecs, browser fixtures or an actual database. “Partial” identifies the usable boundary. “Planned” has no user-facing control.
 
 ## Reference evidence
 

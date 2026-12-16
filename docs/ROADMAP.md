@@ -42,7 +42,7 @@ Filtered content export now ships in Pods Explorer. The server binds each cursor
 
 Flat JSON, JSON Lines and XML source readers now share the import review, queue and recovery contracts. Spreadsheets, selectable XML record paths and nested data transforms remain open.
 
-The backed-up client-shaped staging run verified 70 child drafts and 140 parent IDs. The remaining ten depend on one source-to-service identity decision. Native Elementor tag and rendered Yoast checks appear in [release acceptance](RELEASE-ACCEPTANCE.md). An unchanged published service template binding is still needed for visual placement acceptance.
+The backed-up client-shaped staging run verified 70 child drafts and 140 parent IDs. The operator excluded the ten rows with the unmatched parent. All eligible child relationships passed. Native Elementor tag and rendered Yoast checks appear in [release acceptance](RELEASE-ACCEPTANCE.md). An unchanged published service template binding is still needed for visual placement acceptance.
 
 Server-provisioned HTTPS feeds now enter the existing review and execution workflow. Live transport qualification, interactive connection management, scheduled polling and cloud-provider adapters remain open.
 

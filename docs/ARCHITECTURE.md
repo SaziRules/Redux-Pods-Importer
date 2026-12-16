@@ -61,3 +61,5 @@ The WP-CLI path reads delimited records in fixed-size buffers, signs each origin
 Each admission attempt owns a distinct private namespace for its approved rows. A reservation publishes only rows from its own generation. Inserts check the current owner, job token and build generation in the database statement. Expired writers can clean up their own payloads without mutating a replacement approved under the same public job token. Upgraded version 1 and 2 jobs retain their original row keys.
 
 A skipped row needs only a receipt and cursor commit. If the process stops before acknowledgment, the durable worker can reread the same immutable row. If it stops afterward, the next process reads the advanced cursor. Content writes still require a separate durable intent and snapshot.
+
+Plan admission buffers at most 50 encoded rows with a combined 256 KiB target. A larger individual row is stored on its own. Each SQL insert selects from the owner's current building reservation and includes its generation. A stopped builder cannot add rows to a replacement job. All expected ordinals must be contiguous, and publication follows the final successful batch.

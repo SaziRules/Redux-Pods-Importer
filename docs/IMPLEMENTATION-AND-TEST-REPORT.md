@@ -4,6 +4,8 @@
 
 The development ZIP passed an end-to-end import on a fresh WordPress installation. It updated six existing published records, created 90 drafts, and preserved the six original post IDs. A separate PHP process read back 4,292 Pods field values, including all 160 expected parent links. Signed-in Chromium users also completed the import and downloaded its report at desktop and phone widths. Production sign-off remains open for cross-process crash recovery and a backed-up staging run. [Packaged acceptance run](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/48886549115) · [Release criteria](RELEASE-ACCEPTANCE.md)
 
+The [current implementation and test report](IMPLEMENTATION-REPORT.md) covers subsequent milestones and the private staging run.
+
 ## What an administrator can do
 
 | Stage | Implemented behavior |

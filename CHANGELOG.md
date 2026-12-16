@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.9 · 2026-12-16
+
+- Save approved plans in SQL batches bounded by row count and encoded size. Each statement verifies the owner and active reservation generation before inserting any rows.
+
 ## 0.5.0-alpha.8 · 2026-12-16
 
 - A worker killed while acknowledging a skipped record resumes from its last committed cursor. Filtered or already-current records never open a content write intent.

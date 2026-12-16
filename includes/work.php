@@ -65,12 +65,36 @@ final class RPI_Work {
         self::schedule();
     }
 
+    /** Only the current building reservation can insert these immutable ordinals. */
+    private static function append_rows(string $token,int $owner,string $batch,array $records): void {
+        global $wpdb;
+        $rows=self::table('rows');
+        $jobs=self::table('jobs');
+        $selects=[];
+        $values=[];
+        foreach ($records as $ordinal=>$payload) {
+            $selects[]=$selects ? 'SELECT %d,%s' : 'SELECT %d AS ordinal,%s AS payload';
+            $values[]=$ordinal;
+            $values[]=$payload;
+        }
+        $incoming=implode(' UNION ALL ',$selects);
+        $sql="INSERT INTO $rows (token,ordinal,payload)
+            SELECT j.row_token, incoming.ordinal, incoming.payload FROM $jobs j
+            CROSS JOIN ($incoming) incoming
+            WHERE j.token=%s AND j.owner_id=%d AND j.state='building' AND j.row_token=%s";
+        $values[]=$token;
+        $values[]=$owner;
+        $values[]=$batch;
+        if ($wpdb->query($wpdb->prepare($sql,$values))!==count($records)) {
+            throw new RuntimeException('Cannot store approved rows for this reservation.',503);
+        }
+    }
+
     public static function stage(string $token, string $source, iterable $items): void {
         if (!self::installed()) throw new RuntimeException('Open the importer in WordPress admin to upgrade its job storage.', 503);
         self::schedule();
         global $wpdb;
         $jobs = self::table('jobs');
-        $rows = self::table('rows');
         // Every reservation has its own row namespace, including retries of a deterministic CLI job token.
         $batch = bin2hex(random_bytes(20));
         $owner = get_current_user_id();
@@ -78,19 +102,28 @@ final class RPI_Work {
                 'state'=>'building','expires'=>time()+HOUR_IN_SECONDS,'last_run'=>0])) {
             throw new RuntimeException('Cannot store the approved job.', 503);
         }
+        $records=[];
+        $bytes=0;
+        $next=0;
         try {
             foreach ($items as $ordinal=>$item) {
+                if ($ordinal!==$next++) throw new RuntimeException('Approved rows must use consecutive ordinals.',503);
                 if ($ordinal>0 && $ordinal%200===0 && $wpdb->update($jobs,['expires'=>time()+HOUR_IN_SECONDS],
                     ['token'=>$token,'owner_id'=>$owner,'state'=>'building','row_token'=>$batch])===false) {
                     throw new RuntimeException('Cannot renew the private plan while preparing rows.',503);
                 }
                 $payload = wp_json_encode($item, JSON_UNESCAPED_UNICODE);
-                if ($payload === false || $wpdb->query($wpdb->prepare("INSERT INTO $rows (token,ordinal,payload)
-                    SELECT row_token,%d,%s FROM $jobs WHERE token=%s AND owner_id=%d AND state='building' AND row_token=%s",
-                    $ordinal,$payload,$token,$owner,$batch))!==1) {
-                    throw new RuntimeException('Cannot store an approved row.', 503);
+                if ($payload===false) throw new RuntimeException('Cannot encode the approved row.',503);
+                $size=strlen($payload);
+                if ($records && (count($records)>=50 || $bytes+$size>262144)) {
+                    self::append_rows($token,$owner,$batch,$records);
+                    $records=[];
+                    $bytes=0;
                 }
+                $records[$ordinal]=$payload;
+                $bytes+=$size;
             }
+            if ($records) self::append_rows($token,$owner,$batch,$records);
             if ($wpdb->update($jobs, ['state'=>'foreground'], ['token'=>$token,'owner_id'=>$owner,'state'=>'building','row_token'=>$batch]) !== 1) {
                 throw new RuntimeException('Cannot publish the completed plan.', 503);
             }

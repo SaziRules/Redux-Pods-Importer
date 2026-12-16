@@ -1,8 +1,12 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Local development branch
+16 December 2026 · Version `0.5.0-alpha.9` · Local `develop`
 
 The approved private staging population passed. All six original published service identities survived. The importer updated five matched services and created ten draft areas and seventy draft children. The operator excluded the unmatched service source row and all ten children that referenced it. The public site received no test writes. [Staging evidence](RELEASE-ACCEPTANCE.md)
+
+## Managing an existing import
+
+Open **Redux Pods Importer → Import History**. **Edit import** reopens the saved configuration. You can rename the job, save mapping and rule changes, and supply a new file for a separately reviewed run. **Delete import** removes that job’s receipts and recovery snapshots after confirmation. Its WordPress records and separate revision histories remain available. [Recovery and retention](RECOVERY.md)
 
 ## Operator evidence
 

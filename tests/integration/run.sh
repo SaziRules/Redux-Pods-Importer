@@ -9,7 +9,9 @@ RPI_TEST_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(24))')
 RPI_TEST_PACKAGES="$scratch"
 export RPI_TEST_PASSWORD RPI_TEST_PACKAGES
 compose() { docker compose -f tests/integration/compose.yml -p "$project" "$@"; }
+destination() { docker compose -f tests/integration/compose.yml -p "$project-destination" "$@"; }
 cleanup() {
+    destination down --volumes --remove-orphans
     compose down --volumes --remove-orphans
     rm -rf -- "$scratch"
 }
@@ -33,14 +35,17 @@ else
 fi
 chmod 755 "$scratch"
 chmod 644 "$scratch"/*.zip
-compose up -d wordpress
-# Apache becomes available after the image entry point has populated wp-config.php.
-tries=0
-until compose exec -T wordpress php -r 'exit(is_file("/var/www/html/wp-config.php") && @fsockopen("127.0.0.1", 80) ? 0 : 1);'; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 60 ] || exit 1
-    sleep 1
-done
+start_site() {
+    "$1" up -d wordpress
+    # Apache becomes available after the entry point has populated wp-config.php.
+    tries=0
+    until "$1" exec -T wordpress php -r 'exit(is_file("/var/www/html/wp-config.php") && @fsockopen("127.0.0.1", 80) ? 0 : 1);'; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 60 ] || return 1
+        sleep 1
+    done
+}
+start_site compose
 for step in core plugins lifecycle admin-menu admin-announcements schemas constraints verify readback review-stream browser-intake transfer crash queue presets export export-run structured seo-index post-identity typed-recovery remote media stream-queue stream-json-lines receipt-audit retention workbook edit-import reservation scheduled rollback-page rollback-run column-rules skip-recovery draft-recovery queue-continuation preparation-crash package; do
     compose exec -T -u www-data wordpress php "/rpi-tests/$step.php"
 done
@@ -55,3 +60,13 @@ if [ "${RPI_BROWSER:-0}" = 1 ]; then
           -v "$scratch/browser/node_modules:/rpi-modules:ro" -v "$PWD/tests/integration:/rpi-tests:ro" \
           -e NODE_PATH=/rpi-modules "mcr.microsoft.com/playwright:v$browser_version-noble" node /rpi-tests/browser.cjs
 fi
+
+# Re-upload the source site's actual package against a separate database with no Pods.
+compose exec -T -u www-data wordpress php /rpi-tests/package.php source /tmp/roundtrip.pods.zip
+compose cp wordpress:/tmp/roundtrip.pods.zip "$scratch/roundtrip.pods.zip"
+chmod 644 "$scratch/roundtrip.pods.zip"
+start_site destination
+for step in core plugins lifecycle; do
+    destination exec -T -u www-data wordpress php "/rpi-tests/$step.php"
+done
+destination exec -T -u www-data wordpress php /rpi-tests/package.php destination /rpi-packages/roundtrip.pods.zip

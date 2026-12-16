@@ -319,12 +319,14 @@ final class RPI_Bundle {
 
     /** Native Pods JSON and combined archives share the same destination checks and confirmation. */
     public static function from_json(string $path): ?array {
-        $limit=RPI_Browser_Source::byte_limit('json');
-        if (file_get_contents($path,false,null,0,1)==='[') return null;
+        $site_limit=RPI_Browser_Source::byte_limit('json');
+        if (filesize($path)>$site_limit) throw new RuntimeException('The JSON file exceeds the site upload limit.');
+        if (!RPI_Structured::is_object_file($path,$site_limit)) return null;
+        $limit=min($site_limit,RPI_Engine::MAX_BYTES);
         $input=file_get_contents($path,false,null,0,$limit+1);
-        if ($input===false || $input==='' || strlen($input)>$limit) throw new RuntimeException('The JSON file is empty or exceeds the site upload limit.');
+        if ($input===false || $input==='' || strlen($input)>$limit) throw new RuntimeException('Native Pods definitions must fit within 4 MiB and the site upload limit.');
         if (str_starts_with($input,"\xef\xbb\xbf")) $input=substr($input,3);
-        if (!str_starts_with(ltrim($input," \r\t\n"),'{')) return null;
+
         self::permissions();
         $native=json_decode($input,true,64);
         $definitions=self::validate_definitions($native);

@@ -35,7 +35,30 @@ try {
         try { $read(strlen($input),10,100); } catch (RuntimeException $error) { continue; }
         throw new RuntimeException('An invalid streaming source was accepted.');
     }
-    $bad=['[{"a":"x","\u0061":"y"}]','[{"a":[]}]','[{"a":1},{"b":1}]','[{"a":01}]','[{"a":"\u0000"}]','[{"a":1}] extra','[{}]','[]','[{"a":"\x01"}]'];
+    $record=json_encode(['value'=>"café } ], { [ \" slash \\ newline\nend"],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+    $framed="\xef\xbb\xbf \t[\n".$record." , \r".$record."\n]\t";
+    $wanted=array_fill(0,2,json_decode($record,true));
+    for ($width=1;$width<=strlen($framed);++$width) {
+        $array=RPI_Structured::json_table(str_split($framed,$width),'json',strlen($framed),2,2);
+        check_records(iterator_to_array($array['rows'],false)===$wanted);
+    }
+    try {
+        $oversized='[{"value":"'.str_repeat('x',RPI_Engine::MAX_BYTES).'"}]';
+        $table=RPI_Structured::json_table(str_split($oversized,65536),'json',strlen($oversized),1,1);
+        iterator_to_array($table['rows']);
+        throw new LogicException('Oversized individual JSON record was accepted.');
+    } catch (RuntimeException $error) {
+        check_records(str_contains($error->getMessage(),'row size limit'));
+    }
+    $limits=[[strlen($framed)-1,2,2],[strlen($framed),1,2],[strlen($framed),2,1]];
+    foreach ($limits as [$max_bytes,$max_rows,$max_cells]) {
+        try {
+            $array=RPI_Structured::json_table(str_split($framed,5),'json',$max_bytes,$max_rows,$max_cells);
+            iterator_to_array($array['rows']);
+        } catch (RuntimeException $error) {continue;}
+        throw new RuntimeException('JSON array limit was ignored.');
+    }
+    $bad=['[{"x":1},]','[{"x":1} {"x":1}]',' [{"x":1}',"[{\"x\":\"\xff\"}]", '[{"a":"x","\u0061":"y"}]','[{"a":[]}]','[{"a":1},{"b":1}]','[{"a":01}]','[{"a":"\u0000"}]','[{"a":1}] extra','[{}]','[]','[{"a":"\x01"}]'];
     foreach ($bad as $input) {
         try {read_records('json',$input);} catch (RuntimeException $e) {continue;}
         throw new RuntimeException('Malformed or ambiguous JSON accepted.');

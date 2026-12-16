@@ -34,6 +34,7 @@ services:
         define('FS_METHOD', 'direct');
     volumes:
       - .:/rpi-tests:ro
+      - ./upload-limits.ini:/usr/local/etc/php/conf.d/rpi-test-uploads.ini:ro
       - ${RPI_TEST_PACKAGES:?runner required}:/rpi-packages:ro
     networks: [lab]
 

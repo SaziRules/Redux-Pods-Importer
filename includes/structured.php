@@ -7,11 +7,11 @@ final class RPI_Structured {
     private array $rows = [];
 
     public static function read(string $path, string $format): array {
-        if (in_array($format, ['jsonl','ndjson'], true)) {
+        if (in_array($format, ['json','jsonl','ndjson'], true)) {
             $stream = fopen($path, 'rb');
-            if (!$stream) throw new RuntimeException('Cannot open the JSON Lines source.');
+            if (!$stream) throw new RuntimeException('Cannot open the JSON source.');
             try {
-                $table = self::json_lines($stream, RPI_Engine::MAX_BYTES, RPI_Engine::MAX_ROWS, RPI_Engine::MAX_CELLS);
+                $table = self::json_table($stream, $format, RPI_Engine::MAX_BYTES, RPI_Engine::MAX_ROWS, RPI_Engine::MAX_CELLS);
                 return ['headers'=>$table['headers'], 'rows'=>iterator_to_array($table['rows'], false)];
             } finally {
                 fclose($stream);
@@ -25,14 +25,6 @@ final class RPI_Structured {
         $reader = new self();
         if ($format==='xml') {
             $reader->xml($input);
-        } elseif ($format==='json') {
-            $pos = 0;
-            self::expect($input,$pos,'[');
-            do {
-                $reader->record(self::object($input,$pos));
-            } while (self::consume($input,$pos,','));
-            self::expect($input,$pos,']');
-            self::end($input,$pos);
         } else {
             throw new RuntimeException('Unsupported structured source.');
         }
@@ -41,7 +33,11 @@ final class RPI_Structured {
     }
 
     public static function json_lines($stream, int $max_bytes, int $max_rows, int $max_cells): array {
-        $records = self::line_records($stream, $max_bytes);
+        return self::json_table($stream,'ndjson',$max_bytes,$max_rows,$max_cells);
+    }
+
+    public static function json_table($stream,string $format,int $max_bytes,int $max_rows,int $max_cells): array {
+        $records = $format==='json' ? self::array_records($stream,$max_bytes) : self::line_records($stream,$max_bytes);
         $first = $records->current();
         if ($first === null) throw new RuntimeException('No source records found.');
         $headers = array_map('strval', array_keys($first));
@@ -51,6 +47,85 @@ final class RPI_Structured {
             }
         };
         return ['headers'=>$headers, 'rows'=>$rows()];
+    }
+
+    /** Strip a leading UTF-8 BOM even when a transport block splits its bytes. */
+    private static function json_chunks($stream,int $limit): Generator {
+        $size=0;
+        $start='';
+        foreach (RPI_Input::chunks($stream) as $chunk) {
+            $size+=strlen($chunk);
+            if ($size>$limit) throw new RuntimeException('JSON source exceeds the size limit.');
+            if ($start!==null) {
+                $start.=$chunk;
+                if (strlen($start)<3) continue;
+                $chunk=str_starts_with($start,"\xef\xbb\xbf") ? substr($start,3) : $start;
+                $start=null;
+            }
+            if ($chunk!=='') yield $chunk;
+        }
+        if ($start!==null && $start!=='') yield $start;
+    }
+
+    /** Inspect the envelope without materializing a data array or a large whitespace prefix. */
+    public static function is_object_file(string $path,int $limit): bool {
+        $stream=fopen($path,'rb');
+        if (!$stream) throw new RuntimeException('Cannot open the JSON file.');
+        try {
+            foreach (self::json_chunks($stream,$limit) as $chunk) {
+                $i=strspn($chunk," \t\r\n");
+                if (isset($chunk[$i])) return $chunk[$i]==='{';
+            }
+            return false;
+        } finally { fclose($stream); }
+    }
+
+    /** Frame individual objects across input chunks. The existing flat-object parser validates each complete record. */
+    private static function array_records($stream,int $limit): Generator {
+        $state='array';
+        $object='';
+        $quoted=false;
+        $escaped=false;
+        foreach (self::json_chunks($stream,$limit) as $chunk) {
+            $length=strlen($chunk);
+            $i=0;
+            while ($i<$length) {
+                if ($state!=='object') {
+                    $i+=strspn($chunk," \t\r\n",$i);
+                    if ($i===$length) break;
+                    $token=$chunk[$i++];
+                    if ($state==='array' && $token==='[') $state='record';
+                    elseif ($state==='record' && $token==='{') { $state='object';$object='{'; }
+                    elseif ($state==='separator' && $token===',') $state='record';
+                    elseif ($state==='separator' && $token===']') $state='end';
+                    else throw new RuntimeException('Use a JSON array of flat, nonempty records.');
+                    continue;
+                }
+
+                $start=$i;
+                $complete=false;
+                while ($i<$length) {
+                    if ($escaped) { ++$i;$escaped=false;continue; }
+                    $i+=strcspn($chunk,$quoted ? '"\\' : '"}',$i);
+                    if ($i===$length) break;
+                    $token=$chunk[$i++];
+                    if ($token==='"') $quoted=!$quoted;
+                    elseif ($token==='\\') $escaped=true;
+                    else { $complete=true;break; }
+                }
+                if (strlen($object)+$i-$start>RPI_Engine::MAX_BYTES) throw new RuntimeException('A JSON record exceeds the row size limit.');
+                $object.=substr($chunk,$start,$i-$start);
+                if ($complete) {
+                    $pos=0;
+                    $fields=self::object($object,$pos);
+                    self::end($object,$pos);
+                    $object='';
+                    $state='separator';
+                    yield $fields;
+                }
+            }
+        }
+        if ($state!=='end') throw new RuntimeException('Incomplete JSON record array.');
     }
 
     private static function line_records($stream, int $max_bytes): Generator {

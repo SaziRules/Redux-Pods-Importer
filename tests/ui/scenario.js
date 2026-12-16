@@ -413,8 +413,15 @@ window.testSection = async function testSection(section, calls, capture, measure
 
   if (window.fixtureNativePackage) {
     const input=await wait(()=>root.querySelector('input[type=file]'),'definition upload');
-    Object.defineProperty(input,'files',{configurable:true,value:[new File(['{}'],'native.json',{type:'application/json'})]});
-    input.dispatchEvent(new Event('change',{bubbles:true}));
+    function selectDefinitions(size) {
+      Object.defineProperty(input,'files',{configurable:true,value:[new File(['\uFEFF',' '.repeat(size),'{}'],'native.json',{type:'application/json'})]});
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    selectDefinitions(4194304);
+    await click('Upload and preview');
+    await wait(()=>root.textContent.includes('native Pods JSON definition must fit'),'reject oversized definitions');
+    assert(!calls.some(c=>['upload','upload-begin'].includes(c.route)),'Oversized definitions were sent to WordPress');
+    selectDefinitions(270000);
     await click('Upload and preview');
     await wait(()=>root.textContent.includes('This file contains Pod definitions only.'),'definition preview');
     assert(root.textContent.includes('unused_field') && !calls.some(c=>c.route==='prepare-package'),'Incomplete preview or unconfirmed setup');

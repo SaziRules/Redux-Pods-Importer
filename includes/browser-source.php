@@ -7,7 +7,7 @@ final class RPI_Browser_Source {
     const MAX_ROWS = 20000;
     const MAX_CELLS = 500000;
     const OWNER_BYTES = 268435456;
-    const FORMATS = ['csv','tsv','txt','jsonl','ndjson'];
+    const FORMATS = ['csv','tsv','txt','json','jsonl','ndjson'];
 
     public static function byte_limit(string $format): int {
         return min(wp_max_upload_size(), in_array($format,self::FORMATS,true) ? self::MAX_BYTES : RPI_Engine::MAX_BYTES);
@@ -24,13 +24,13 @@ final class RPI_Browser_Source {
     }
 
     public static function delimiter(string $format,string $delimiter): ?string {
-        if (in_array($format,['jsonl','ndjson'],true)) return null;
+        if (in_array($format,['json','jsonl','ndjson'],true)) return null;
         return $format==='tsv' ? "\t" : $delimiter;
     }
 
     public static function table($input,string $format,?string $delimiter): array {
-        return in_array($format,['ndjson','jsonl'],true)
-            ? RPI_Structured::json_lines($input,self::MAX_BYTES,self::MAX_ROWS,self::MAX_CELLS)
+        return in_array($format,['json','ndjson','jsonl'],true)
+            ? RPI_Structured::json_table($input,$format,self::MAX_BYTES,self::MAX_ROWS,self::MAX_CELLS)
             : RPI_Delimited::table($input,$delimiter,self::MAX_BYTES,self::MAX_ROWS,self::MAX_CELLS);
     }
 

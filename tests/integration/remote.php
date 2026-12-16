@@ -12,7 +12,7 @@ $code=200;
 $length=strlen($body);
 $requests=0;
 $temp_path='';
-$parser_limit=RPI_Engine::MAX_BYTES;
+$parser_limit=RPI_Browser_Source::MAX_BYTES;
 add_filter('pre_http_request',static function($prior,$args,$url) use (&$body,&$feed,&$code,&$length,&$requests,&$temp_path,&$parser_limit) {
     if ($url!==$feed['url']) return $prior;
     rpi_expect($args['reject_unsafe_urls'] && $args['redirection']===0 && $args['sslverify'] &&
@@ -83,6 +83,17 @@ add_filter('upload_size_limit',$narrow,20);
 rpi_expect(remote_request(['connection'=>'lab'])[0]===400 && !file_exists($temp_path),'Connected source exceeded the site byte limit.');
 remove_filter('upload_size_limit',$narrow,20);
 $feed['format']='json';
+rpi_expect(remote_request(['connection'=>'lab'])[0]===400,'JSON Lines was accepted as a JSON array.');
+$body='['.implode(",\n",explode("\n",rtrim($body,"\n"))).']';
+$length=strlen($body);
+$feed['sha256']=hash('sha256',$body);
+$array=rpi_response(remote_request(['connection'=>'lab']),'Fetch large record array');
+rpi_expect($array['streamed_source'] && $array['count']===5 && $array['format']==='json' && $array['sha256']===$feed['sha256'] && !file_exists($temp_path),
+    'Connected JSON array did not retain its source and digest.');
+$array_review=stream_review($owner,['source'=>$array['token']]+$config);
+$array_summary=end($array_review)['summary'];
+rpi_expect($array_summary['counts']===$summary['counts'] && !$array_summary['blocked'],'Connected JSON array lost reviewed values.');
+$feed['format']='xml';
 $parser_limit=RPI_Engine::MAX_BYTES;
 rpi_expect(remote_request(['connection'=>'lab'])[0]===400 && !file_exists($temp_path),'Structured format exceeded the smaller decoder limit.');
 remove_filter('upload_size_limit',$cap);

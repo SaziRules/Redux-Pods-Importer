@@ -37,3 +37,5 @@ The Compose runner also opens a second, independently installed WordPress databa
 The media package fixture transfers three generated PNG originals between installations, exercises filename collisions, kills a PHP worker after native attachment insertion, and verifies the gallery and its rollback in fresh processes. Run the responsive consent workflow with `RPI_WP_ROOT=/path/to/wordpress RPI_TEST_SECTION=import RPI_TEST_PACKAGE_MEDIA=1 node tests/ui/run.cjs --webkit`.
 
 The native JSON fixture exports two new Pods through the installed Migrate Packages component, uploads that document to the other database and compares a fresh native export. It also checks empty record sets and conflict preservation.
+
+The JSON array fixture uploads an export larger than 4 MiB, reopens its interrupted byte transfer, compares both browser reviews, and runs an approved job after removing its source. The disposable Compose PHP limits allow an 8 MiB file and a 10 MiB request. Connected JSON feed tests use the WordPress HTTP transport fixture. The live provider gate is separate.

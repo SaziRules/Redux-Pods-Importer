@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.35` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.36` · Local development candidate
+
+Alpha.36 adds flat JSON arrays to the streaming browser, WP-CLI and connected-feed readers. Large data arrays support resumable uploads and durable background imports. The native Pods JSON definition workflow stays available in the same file picker. [Large-file acceptance](TEST-RESULTS.md)
 
 Alpha.35 lets an operator resume a disconnected validation in the same tab. The server revalidates the prefix, compares its signed checkpoint and sends the remaining rows. A final whole-source review signature still controls admission. [Native and browser tests](TEST-RESULTS.md)
 

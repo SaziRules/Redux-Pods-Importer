@@ -42,7 +42,7 @@ final class RPI_Transfer {
         if (!is_string($name) || $name==='' || strlen($name)>255) throw new RuntimeException('Choose a file with a valid name.');
         $format=strtolower(pathinfo($name,PATHINFO_EXTENSION));
         $delimiter=$data['delimiter']??',';
-        if (!in_array($format,RPI_Browser_Source::FORMATS,true) || !in_array($delimiter,[',',";","\t"],true)) throw new RuntimeException('Choose a supported delimited or JSON Lines file.');
+        if (!in_array($format,RPI_Browser_Source::FORMATS,true) || !in_array($delimiter,[',',";","\t"],true)) throw new RuntimeException('Choose a supported delimited or JSON record file.');
         $parts=$data['parts']??null;
         $required=(int)ceil($bytes/self::PART_BYTES);
         if (!is_array($parts) || count($parts)!==$required || array_keys($parts)!==range(0,$required-1)) throw new RuntimeException('The file requires a complete ordered part list.');

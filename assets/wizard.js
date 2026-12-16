@@ -184,7 +184,7 @@
         h('details', { className: 'rw-format-help' },
           h('summary', null, 'File requirements'),
           h('div', { className: 'rw-format-body' },
-            h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break. A native Pods JSON export contains Pod definitions.' + (sourceFormats().includes('zip') ? ' A Pods package (.pods.zip) contains definitions and records. Other ZIP files contain one delimited table.' : '')),
+            h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break. A native Pods JSON export contains Pod definitions and has a 4 MiB limit.' + (sourceFormats().includes('zip') ? ' A Pods package (.pods.zip) contains definitions and records. Other ZIP files contain one delimited table.' : '')),
             h('p', null, 'JSON accepts an array of flat records. JSON Lines accepts one object per line. Every record needs the same fields.' + (sourceFormats().includes('xml') ? ' XML uses a records root with record children and one element per field.' : '')),
             sourceFormats().includes('xlsx') && h('p',null,'XLSX imports one visible worksheet. Choose the header row and use literal values for formulas, formatted numbers and dates.'),
             limits.streamFormats.length > 0 && h('p', null, limits.streamFormats.map(ext => ext.toUpperCase()).join(', ') +
@@ -1613,10 +1613,23 @@
       uploadAttempts.current.delete(key);
       try { sessionStorage.removeItem(key); } catch (_) {}
     }
+    async function isDefinitionFile(file) {
+      for (let offset=0;offset<file.size;offset+=65536) {
+        const bytes=new Uint8Array(await file.slice(offset,offset+65536).arrayBuffer());
+        const start=offset===0 && bytes[0]===239 && bytes[1]===187 && bytes[2]===191 ? 3 : 0;
+        for (let i=start;i<bytes.length;i++) {
+          if (![9,10,13,32].includes(bytes[i])) return bytes[i]===123;
+        }
+      }
+      return false;
+    }
     function upload() {
       run('Reading source file…', async () => {
         const extension=file.name.split('.').pop().toLowerCase();
-        if (system.uploadPartBytes>0 && file.size>system.uploadPartBytes && limits.streamFormats.includes(extension)) {
+        const canTransfer=system.uploadPartBytes>0 && file.size>system.uploadPartBytes && limits.streamFormats.includes(extension);
+        const definition=canTransfer && extension==='json' && await isDefinitionFile(file);
+        if (definition && file.size>limits.inline) throw new Error('A native Pods JSON definition must fit within '+bytesLabel(limits.inline)+'.');
+        if (canTransfer && !definition) {
           try { await transferFile(system.uploadPartBytes); }
           catch (problem) {
             if (problem.status===400 || problem.status===403) throw problem;

@@ -1,5 +1,13 @@
 # Test results
 
+## Alpha.36 · streaming JSON record arrays
+
+On WordPress 7.2, Pods 3.3.9.2 and SQLite, a 4,232,437-byte JSON array entered the importer through the ordinary upload handler and a 17-part transfer. Reopening the transfer after two parts resumed at the third. Both previews and full row comparisons agreed. The durable job completed after the source file was removed. The final native field retained the exact decimal token `12345678901234567890.0010`. Row rollback restored the original value and preserved the post body. Unexpected bytes after the final bracket prevented admission. A real five-page Pods Explorer JSON file larger than 4 MiB also round-tripped through the reader with every post ID and text fingerprint intact.
+
+The installed WP-CLI binary reviewed a 61,908,893-byte array with 20,000 filtered records under a 128 MiB PHP memory limit. This measurement covers parsing and read-only review. Codec regressions covered every block split of a UTF-8 fixture with escaped quotes, backslashes, delimiters within strings and a BOM. Limits apply to input bytes, individual record size, record count and cell count.
+
+In WebKit with a native WordPress request bridge, a records array used two verified upload parts. A separate native Pods JSON object above 256 KiB used definition preview and created its two empty Pods. Responsive fixtures at 375, 820 and 1280 pixels exercised the native definition size limit and multipart selection. A WordPress HTTP transport fixture checked large JSON arrays from configured feeds, alongside the existing JSON Lines, digest, site size and rollback tests. The 1,005-row JSON Lines job also completed after source removal, and the upload finalizer recovered after a worker was killed. WebKit passed all six workspace screens at the three tested widths. Hosted MariaDB, Chromium and live HTTPS provider qualification remain open.
+
 ## Alpha.35 · resumed validation
 
 On an independent WordPress 7.2 installation with Pods 3.3.9.2, Yoast 29.0 and a file-backed SQLite database, a PHP REST worker was killed after returning a checkpoint for row 50 of 1,005. A second request returned the remaining 955 comparisons. The combined rows and final approval matched uninterrupted validation. Two other tests covered a duplicate identity spanning an inline-source checkpoint and a lost summary after its last row.

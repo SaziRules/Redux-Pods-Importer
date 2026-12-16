@@ -22,7 +22,7 @@ final class RPI_CLI {
         if (!current_user_can('manage_options')) throw new RuntimeException('Select an authorized administrator with --user.');
         $path = self::local($args[0]??'');
         $ext = strtolower(pathinfo($path,PATHINFO_EXTENSION));
-        if (!in_array($ext,['csv','tsv','txt','ndjson','jsonl'],true)) throw new RuntimeException('Streaming imports accept CSV, TSV, delimited TXT or JSON Lines.');
+        if (!in_array($ext,RPI_Browser_Source::FORMATS,true)) throw new RuntimeException('Streaming imports accept CSV, TSV, delimited TXT, a JSON record array or JSON Lines.');
         $origin = $assoc['from-import']??null;
         if (isset($assoc['config']) === ($origin!==null)) throw new RuntimeException('Choose one configuration with --config or --from-import.');
         if ($origin!==null) {
@@ -54,6 +54,7 @@ final class RPI_CLI {
             $config['setup_revision']=$setup['revision'];
         }
         if (in_array($ext, ['jsonl','ndjson'], true)) $config['format'] = 'ndjson';
+        if ($ext==='json') $config['format']='json';
         ksort($config['mapping']);
         ksort($config['options']);
         return [$path,$config];
@@ -186,9 +187,7 @@ final class RPI_CLI {
         $stream = fopen($path,'rb');
         if (!$stream) throw new RuntimeException('Cannot open the source file.');
         try {
-            $table = ($config['format'] ?? '') === 'ndjson'
-                ? RPI_Structured::json_lines($stream, RPI_Browser_Source::MAX_BYTES, RPI_Browser_Source::MAX_ROWS, RPI_Browser_Source::MAX_CELLS)
-                : RPI_Delimited::table($stream, $config['delimiter'], RPI_Browser_Source::MAX_BYTES, RPI_Browser_Source::MAX_ROWS, RPI_Browser_Source::MAX_CELLS);
+            $table = RPI_Browser_Source::table($stream,$config['format']??'csv',$config['delimiter']);
             $digest = hash_init('sha256',HASH_HMAC,wp_salt('nonce'));
             hash_update($digest,serialize(['rpi-cli-review-v1',get_current_blog_id(),get_current_user_id(),$config,$table['headers']]));
             $records = $table['rows'];
@@ -218,7 +217,7 @@ final class RPI_CLI {
      * ## OPTIONS
      *
      * <source>
-     * : Local CSV, TSV, delimited TXT or JSON Lines file.
+     * : Local CSV, TSV, delimited TXT, JSON record array or JSON Lines file.
      *
      * [--config=<path>]
      * : Local JSON file with pod, mapping, options and optional delimiter.

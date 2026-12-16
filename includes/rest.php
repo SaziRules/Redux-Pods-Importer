@@ -10,7 +10,7 @@ final class RPI_REST {
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
             'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
-            'history' => ['GET', 'history'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
+            'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
             register_rest_route('redux-importer/v1', '/' . $path, [
@@ -405,6 +405,35 @@ final class RPI_REST {
         if (!is_scalar($offset) || !is_scalar($limit) || !ctype_digit((string)$offset) || !ctype_digit((string)$limit) ||
             (int)$limit<1 || (int)$limit>RPI_Engine::MAX_ROWS) throw new RuntimeException('Invalid history page.');
         return self::history_detail($job,(int)$offset,(int)$limit);
+    }
+
+    /** Confirm native mapped values on an interrupted update. Never replay the content writer. */
+    public static function reconcile($request): array {
+        $data = $request->get_json_params();
+        if (($data['confirm']??false)!==true || !is_int($data['row']??null) || $data['row']<2) throw new RuntimeException('Confirm the inspected record and its source row.');
+        return RPI_Journal::locked(static function () use ($data) {
+            $job = RPI_Journal::require_job($data['token']??null);
+            $row = $data['row'];
+            if ($row<$job['cursor']+2) {
+                $receipt = RPI_Journal::results($job,$row-2,1)[0]??[];
+                if (!empty($receipt['reconciled'])) return self::history_detail($job);
+            }
+            $pending = $job['pending']??[];
+            if ($job['status']!=='interrupted' || ($pending['operation']??'')!=='import' || ($pending['row']??0)!==$row
+                || $row!==$job['cursor']+2 || empty($pending['id'])) throw new RuntimeException('Only the pending update of a known existing record can be verified.',409);
+            $snapshot = RPI_Journal::snapshot($job['token'],$row);
+            if ($snapshot['id']!==$pending['id'] || $snapshot['slug']!==$pending['slug']) throw new RuntimeException('The pending identity and recovery snapshot differ.',409);
+            $snapshot = RPI_Schema::read_only(static fn()=>RPI_Recovery::verify_update($job['pod'],$snapshot,($data['allow_live']??false)===true));
+            $can_restore = RPI_Schema::read_only(static fn()=>RPI_Recovery::supported($snapshot,RPI_Engine::schema($job['pod'])));
+            RPI_Journal::save_snapshot($job['token'],$row,$snapshot);
+            RPI_Journal::record($job,['row'=>$row,'slug'=>$snapshot['slug'],'id'=>$snapshot['id'],'status'=>'updated','reconciled'=>true,
+                'rolled_back'=>false,'can_rollback'=>$can_restore,'message'=>'Mapped values verified after interruption. Check any external save hooks separately.']);
+            $job['cursor']++;
+            $job['pending'] = null;
+            $job['status'] = 'stopped';
+            RPI_Journal::save($job);
+            return self::history_detail($job);
+        });
     }
 
     public static function rollback($request): array {

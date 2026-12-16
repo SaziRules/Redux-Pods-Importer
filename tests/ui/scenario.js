@@ -206,6 +206,15 @@ window.testSection = async function testSection(section, calls, capture, measure
     await check('Allow changes to published');
     await click('Restore row');
     await wait(() => root.textContent.includes('Restored'), 'restored status');
+    await click('Back to history');
+    const pending=await wait(()=>[...root.querySelectorAll('tr')].find(el=>/interrupted/i.test(el.textContent)),'interrupted update');
+    pending.querySelector('button').click();
+    await click('Inspect pending row');
+    await check('Verify this existing update');
+    assert(button('Verify updated row')?.disabled,'Missing live-record consent for verification');
+    await check('Allow changes to published');
+    await click('Verify updated row');
+    await wait(()=>root.textContent.includes('Mapped values verified after interruption.'),'verified update receipt');
     return;
   }
 

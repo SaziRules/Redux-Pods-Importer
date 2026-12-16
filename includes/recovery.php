@@ -12,8 +12,11 @@ final class RPI_Recovery {
         }
         $storage = $item['id'] ? RPI_Engine::storage($item['id'],$item,RPI_Engine::schema($type)) : [];
         if (isset($item['before_storage']) && $storage!==$item['before_storage']) throw new RuntimeException('Field storage changed after review.',409);
+        $expected = [];
+        foreach ($item['changes'] as $key=>$change) $expected[$key] = $change['after'];
+        ksort($expected);
         return [
-            'before_storage'=>$storage,
+            'expected_after'=>$expected,'before_storage'=>$storage,
             'id' => $item['id'], 'record_id' => $item['id'], 'slug' => $item['slug'], 'status' => $item['status'] ?? null,
             'schema_hash' => $item['schema_hash'] ?? null, 'before' => $before,
             'intended' => $fields['core'] + $fields['data'] + $fields['seo'], 'after' => null,
@@ -52,6 +55,32 @@ final class RPI_Recovery {
         if (!$post || $post->post_type !== $type || $post->post_name !== $snap['slug'] || $post->post_status !== $snap['status']) {
             throw new RuntimeException('Post identity or status has changed. Review the snapshot manually.', 409);
         }
+    }
+
+    public static function verify_update(string $type,array $snapshot,bool $allow_live): array {
+        if (empty($snapshot['id']) || empty($snapshot['expected_after']) || !isset($snapshot['before_storage'])) {
+            throw new RuntimeException('A reviewed existing-record update with its saved expected values is required.',409);
+        }
+        self::identity($type,$snapshot);
+        if (!current_user_can('edit_post',$snapshot['id'])) throw new RuntimeException('Edit permission required.',403);
+        if (in_array($snapshot['status'],RPI_Engine::LIVE_STATUSES,true) && !$allow_live) throw new RuntimeException('Confirm inspection of this live update.',403);
+        $schema = RPI_Engine::schema($type);
+        if (hash('sha256',serialize($schema))!==$snapshot['schema_hash']) throw new RuntimeException('The reviewed schema has changed.',409);
+        $item = [];
+        foreach ($snapshot['fields'] as $group=>$keys) $item[$group] = array_fill_keys($keys,true);
+        $values = RPI_Engine::values($type,$snapshot['id'],$item,$schema);
+        if ($values!==$snapshot['expected_after']) throw new RuntimeException('Some mapped values differ from the reviewed outcome. Inspect the partial record.',409);
+        $storage = RPI_Engine::storage($snapshot['id'],$item,$schema);
+        if (isset($snapshot['after_storage']) && $storage!==$snapshot['after_storage']) throw new RuntimeException('Physical field storage changed after the saved verification.',409);
+        foreach ($item['data'] as $key=>$_) {
+            $value = $values[$key];
+            if (RPI_Engine::is_reference($schema[$key]) && $value && RPI_Engine::relationship($schema[$key],implode('|',(array)$value),'|')!==$value) {
+                throw new RuntimeException('A mapped reference no longer matches its reviewed target.',409);
+            }
+        }
+        $snapshot['after'] = $values;
+        $snapshot['after_storage'] = $storage;
+        return $snapshot;
     }
 
     /** All validation happens before the recovery write-intent checkpoint. */

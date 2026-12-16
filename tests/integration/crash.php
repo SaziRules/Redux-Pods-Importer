@@ -91,6 +91,20 @@ foreach (['create', 'update', 'rollback'] as $case) {
     } else {
         $progress = rpi_response(rpi_http('execute', $owner, $execute), 'Retry interrupted import');
         rpi_expect($progress['stopped'] && $progress['cursor'] === 0 && !$progress['results'], 'Unexpected receipt for uncertain write.');
+        if ($case==='create') {
+            rpi_expect(rpi_http('reconcile',$owner,$rollback)[0]===409,'An unproven new draft was attributed to the job.');
+        } else {
+            rpi_expect($digest===rpi_content_digest(),'Interrupted import replay changed content.');
+            update_post_meta($id,'_yoast_wpseo_metadesc','Independently edited');
+            $partial = rpi_content_digest();
+            rpi_expect(rpi_http('reconcile',$owner,$rollback)[0]===409 && $partial===rpi_content_digest(),'A mismatched update was certified or overwritten.');
+            update_post_meta($id,'_yoast_wpseo_metadesc','Imported SEO');
+            $digest = rpi_content_digest();
+            $confirmed = rpi_response(rpi_http('reconcile',$owner,$rollback),'Verify native fields');
+            rpi_expect($confirmed['status']==='stopped' && $confirmed['cursor']===1 && $confirmed['results'][0]['reconciled'] && $confirmed['results'][0]['can_rollback'],'Verified update lost its receipt or snapshot.');
+            $retry = rpi_response(rpi_http('reconcile',$owner,$rollback),'Retry verification');
+            rpi_expect($retry['results']===$confirmed['results'],'Verification retry changed the receipt.');
+        }
     }
     rpi_expect($digest === rpi_content_digest(), 'A replay or receipt verification changed content.');
     if ($case !== 'create') rpi_expect(get_post_field('post_content', $id, 'raw') === 'Protected original', 'Unmapped body changed.');

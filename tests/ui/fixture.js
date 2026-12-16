@@ -95,6 +95,8 @@ window.installFixture = function installFixture(root, section, advanced = false)
     results: [record],
     pending: null
   };
+  const interrupted = {...job,token:'pending-update',status:'interrupted',cursor:0,results:[],
+    pending:{operation:'import',row:2,id:record.id,slug:record.slug}};
   const suggestions = { post_name: 'slug', heading: 'headline' };
   const details = {
     post_name: { column: 'slug', confidence: 'suggested', reason: 'Recognized alias.' },
@@ -200,17 +202,23 @@ window.installFixture = function installFixture(root, section, advanced = false)
       return ok({ done: json.cursor === 1, stopped: false, cursor: json.cursor + 1, total: 2, results });
     }
     if (route === 'history') {
-      if (!url.searchParams.has('token')) return ok({ jobs: [job] });
+      if (!url.searchParams.has('token')) return ok({ jobs: [job,interrupted] });
+      const detail=url.searchParams.get('token')===interrupted.token ? interrupted : job;
       if (url.searchParams.has('row'))
         return ok({
-          ...job,
-          snapshot: {
+          ...detail,
+          snapshot: {id:record.id, expected_after:{heading:'Studio practice'},
             before: { heading: 'Original heading' },
             intended: { heading: 'Studio practice' },
             after: { heading: 'Studio practice' }
           }
         });
-      return ok(job);
+      return ok(detail);
+    }
+    if (route==='reconcile') {
+      if (json.token!==interrupted.token || json.row!==2 || !json.confirm || !json.allow_live) throw Error('Missing live verification confirmation');
+      Object.assign(interrupted,{pending:null,status:'stopped',cursor:1,results:[{...record,message:'Mapped values verified after interruption.'}]});
+      return ok(interrupted);
     }
     if (route === 'rollback') {
       if (json.row !== 2 || json.token !== saved || !json.confirm || !json.allow_live)

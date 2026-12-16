@@ -148,6 +148,9 @@ class RPI_Work {
     public static function receipts($token,$first,$last) {
         return array_filter(self::$receipts[RPI_Journal::key($token)]??[],fn($n)=>$n>=$first && $n<=$last,ARRAY_FILTER_USE_KEY);
     }
+    public static function snapshot_keys($prefix, $limit) {
+        return array_slice(array_values(array_filter(array_keys($GLOBALS['options']),fn($key)=>str_starts_with($key,$prefix))),0,$limit);
+    }
     public static function clear_receipts($token) { unset(self::$receipts[RPI_Journal::key($token)]); }
 
     private static $plans = [];

@@ -42,3 +42,5 @@ Import History can verify a manually restored row. Open its pending rollback, co
 On file-backed WordPress SQLite, the importer holds an OS file lock alongside the database for the duration of the operation. A second worker returns a conflict immediately. Process death releases the file descriptor. All workers must share the same database file and lock-capable volume. On MySQL and MariaDB the importer uses the existing database connection lock.
 
 The background worker quarantines a pending job when its WordPress user no longer exists and leaves the private recovery records in place. Other owners continue processing. If execution stops between recording background consent and queueing the first row, Import History exposes the start action again.
+
+Confirmed history removal revokes execution first and marks the journal as being removed. Each request clears up to 128 existing snapshot options for the selected owner and job. The history screen requests subsequent batches automatically. If the browser closes, reopen the entry and confirm removal to finish it. Content restoration is disabled during removal.

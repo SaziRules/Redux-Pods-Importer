@@ -117,6 +117,7 @@ final class RPI_Journal {
     }
 
     public static function results(array $job,int $offset,int $limit): array {
+        if ($job['status'] === 'forgetting') return [];
         $count = min($limit,max(0,$job['cursor']-$offset));
         if (!$count) return [];
         if (empty($job['paged_receipts'])) return array_slice($job['results'],$offset,$count);
@@ -152,19 +153,24 @@ final class RPI_Journal {
         return ['jobs' => $jobs];
     }
 
-    public static function forget(array $job): void {
+    /** Erase one bounded batch after the executable plan has been revoked. */
+    public static function forget(array $job): bool {
         $token = $job['token'];
-        if (!empty($job['paged_receipts'])) {
-            for ($row=2;$row<$job['cursor']+2;$row++) self::remove_option(self::key($token).'_row_'.$row);
-            RPI_Work::clear_receipts($token);
-        } else {
-            foreach (array_column($job['results'],'row') as $row) self::remove_option(self::key($token).'_row_'.$row);
+        if ($job['status'] !== 'forgetting') {
+            $job['status'] = 'forgetting';
+            $job['pending'] = null;
+            unset($job['latest_receipt'], $job['results']);
+            self::save($job);
         }
-        if ($job['pending']) self::remove_option(self::key($token).'_row_'.$job['pending']['row']);
-        // Keep the entry reachable until every recovery snapshot has been removed.
+        $prefix = self::key($token) . '_row_';
+        $keys = RPI_Work::snapshot_keys($prefix, 129);
+        foreach (array_slice($keys, 0, 128) as $key) self::remove_option($key);
+        if (count($keys) > 128) return false;
+        if (!empty($job['paged_receipts'])) RPI_Work::clear_receipts($token);
         self::remove_option(self::key($token) . '_log');
         $index = array_values(array_diff(get_option(self::index_key(), []), [$token]));
         self::save_option(self::index_key(), $index);
+        return true;
     }
 
     private static function remove_option(string $key): void {

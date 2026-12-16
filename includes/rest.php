@@ -189,7 +189,7 @@ final class RPI_REST {
     private static function progress(array $job,bool $compact=false): array {
         $offset = $compact ? max(0,$job['cursor']-1) : max(0,$job['cursor']-RPI_Engine::MAX_ROWS);
         return [
-            'done' => $job['status'] === 'completed', 'stopped' => in_array($job['status'], ['stopped', 'interrupted'], true),
+            'done' => $job['status'] === 'completed', 'stopped' => in_array($job['status'], ['stopped', 'interrupted', 'forgetting'], true),
             'cursor' => $job['cursor'], 'total' => $job['total'], 'result_offset'=>$offset, 'results' => RPI_Journal::results($job,$offset,$compact?1:RPI_Engine::MAX_ROWS), 'pending' => $job['pending'],
         ];
     }
@@ -380,6 +380,7 @@ final class RPI_REST {
         $job = RPI_Journal::require_job($token);
         $row = $request->get_param('row');
         if ($row !== null) {
+            if ($job['status'] === 'forgetting') throw new RuntimeException('History removal is in progress.', 409);
             if ((!is_string($row) && !is_int($row)) || !ctype_digit((string)$row)) throw new RuntimeException('Invalid row number.');
             $snap = RPI_Journal::snapshot($token, (int)$row);
             $pt = get_post_type_object($job['pod']);
@@ -455,13 +456,13 @@ final class RPI_REST {
         $data = $request->get_json_params();
         if (($data['confirm'] ?? false) !== true) throw new RuntimeException('Explicit confirmation required to forget history.');
         return RPI_Journal::locked(static function () use ($data) {
-            $job = RPI_Journal::require_job($data['token'] ?? null);
+            $job = RPI_Journal::find($data['token'] ?? null);
+            if (!$job) return ['forgotten' => true];
             if ($job['status'] === 'running') throw new RuntimeException('Stop the import before forgetting history.', 409);
             // Revoking the plan first prevents an old execute request from recreating the job.
             self::revoke_session($job['token']);
             RPI_Work::remove($job['token']);
-            RPI_Journal::forget($job);
-            return ['forgotten' => true];
+            return ['forgotten' => RPI_Journal::forget($job)];
         });
     }
 }

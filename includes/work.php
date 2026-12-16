@@ -134,6 +134,14 @@ final class RPI_Work {
         return $records;
     }
 
+    public static function snapshot_keys(string $prefix, int $limit): array {
+        global $wpdb;
+        $keys = $wpdb->get_col($wpdb->prepare("SELECT option_name FROM $wpdb->options
+            WHERE option_name LIKE %s ORDER BY option_name LIMIT %d", $wpdb->esc_like($prefix).'%', $limit));
+        if ($wpdb->last_error) throw new RuntimeException('Cannot enumerate recovery snapshots.', 503);
+        return $keys;
+    }
+
     public static function clear_receipts(string $token): void {
         global $wpdb;
         if ($wpdb->delete(self::table('receipts'),['owner_id'=>get_current_user_id(),'token'=>$token])===false) throw new RuntimeException('Cannot clear row receipts.',503);

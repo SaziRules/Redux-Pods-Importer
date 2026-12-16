@@ -41,7 +41,7 @@ until compose exec -T wordpress php -r 'exit(is_file("/var/www/html/wp-config.ph
     [ "$tries" -lt 60 ] || exit 1
     sleep 1
 done
-for step in core plugins lifecycle admin-menu admin-announcements schemas constraints verify readback crash queue presets export structured seo-index post-identity typed-recovery remote media stream-queue retention workbook edit-import reservation scheduled rollback-page column-rules skip-recovery draft-recovery queue-continuation preparation-crash; do
+for step in core plugins lifecycle admin-menu admin-announcements schemas constraints verify readback crash queue presets export structured seo-index post-identity typed-recovery remote media stream-queue stream-json-lines retention workbook edit-import reservation scheduled rollback-page column-rules skip-recovery draft-recovery queue-continuation preparation-crash; do
     compose exec -T -u www-data wordpress php "/rpi-tests/$step.php"
 done
 

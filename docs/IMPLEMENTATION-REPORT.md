@@ -1,10 +1,12 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.16` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.17` · Local development candidate
 
 The approved private staging population passed. All six original published service identities survived. The importer updated five matched services and created ten draft areas and seventy draft children. The operator excluded the unmatched service source row and all ten children that referenced it. The public site received no test writes. [Staging evidence](RELEASE-ACCEPTANCE.md)
 
 The separate read-only LocalWP audit covers all 96 source rows and the user’s actual three completed imports. All 160 native parent links matched. The report records differences in editorial identity, stored GUIDs, rendered SEO, source coverage and one Elementor entry. Alpha.15 adds raw post identity preservation and per-record Yoast index review and refresh. [LocalWP evidence](RELEASE-ACCEPTANCE.md)
+
+Large-file WP-CLI review and background admission now accept flat JSON Lines. A native test imported the one included row from 1,005 records after removing the source. A separate WP-CLI binary run reviewed 20,000 excluded records in a 61,797,780-byte file under a 128 MiB PHP memory limit. [Qualification results](TEST-RESULTS.md)
 
 ## Managing an existing import
 

@@ -24,7 +24,7 @@ final class RPI_CLI {
         if (!current_user_can('manage_options')) throw new RuntimeException('Select an authorized administrator with --user.');
         $path = self::local($args[0]??'');
         $ext = strtolower(pathinfo($path,PATHINFO_EXTENSION));
-        if (!in_array($ext,['csv','tsv','txt'],true)) throw new RuntimeException('Streaming imports accept CSV, TSV or delimited TXT.');
+        if (!in_array($ext,['csv','tsv','txt','ndjson','jsonl'],true)) throw new RuntimeException('Streaming imports accept CSV, TSV, delimited TXT or JSON Lines.');
         $origin = $assoc['from-import']??null;
         if (isset($assoc['config']) === ($origin!==null)) throw new RuntimeException('Choose one configuration with --config or --from-import.');
         if ($origin!==null) {
@@ -55,6 +55,7 @@ final class RPI_CLI {
             $config['revision_of']=$origin;
             $config['setup_revision']=$setup['revision'];
         }
+        if (in_array($ext, ['jsonl','ndjson'], true)) $config['format'] = 'ndjson';
         ksort($config['mapping']);
         ksort($config['options']);
         return [$path,$config];
@@ -143,7 +144,9 @@ final class RPI_CLI {
         $stream = fopen($path,'rb');
         if (!$stream) throw new RuntimeException('Cannot open the source file.');
         try {
-            $table = RPI_Delimited::table($stream,$config['delimiter'],self::MAX_BYTES,self::MAX_ROWS,self::MAX_CELLS);
+            $table = ($config['format'] ?? '') === 'ndjson'
+                ? RPI_Structured::json_lines($stream, self::MAX_BYTES, self::MAX_ROWS, self::MAX_CELLS)
+                : RPI_Delimited::table($stream, $config['delimiter'], self::MAX_BYTES, self::MAX_ROWS, self::MAX_CELLS);
             $digest = hash_init('sha256',HASH_HMAC,wp_salt('nonce'));
             hash_update($digest,serialize(['rpi-cli-review-v1',get_current_blog_id(),get_current_user_id(),$config,$table['headers']]));
             $records = $table['rows'];
@@ -173,7 +176,7 @@ final class RPI_CLI {
      * ## OPTIONS
      *
      * <source>
-     * : Local CSV, TSV or delimited TXT file.
+     * : Local CSV, TSV, delimited TXT or JSON Lines file.
      *
      * [--config=<path>]
      * : Local JSON file with pod, mapping, options and optional delimiter.

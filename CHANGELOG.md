@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.17
+
+Stream flat JSON Lines into WP-CLI review and durable execution using the same field and precision rules as file upload. Both `.jsonl` and `.ndjson` support up to 64 MiB, 20,000 records and 500,000 source cells. The worker continues from its approved rows after the source file is removed.
+
 ## 0.5.0-alpha.16
 
 Resume rows interrupted during snapshot preparation, preserve earlier receipts and repeat freshness checks before entering any content writer. Keep uncommitted snapshots private and discard them when an intervening edit invalidates the reviewed row.

@@ -1,5 +1,9 @@
 # Test results
 
+## Alpha.17 · streaming JSON Lines
+
+On WordPress 7.2, Pods 3.3.9.2, PHP 8.2.29 and a disposable SQLite database, the installed ZIP reviewed 1,005 records above 4 MiB. The fixture rejected a changed final record during queue admission, verified that no executable job or content survived the failure, restored the source, queued the approved rows and deleted the file. The final receipt identified the new WordPress draft and Pods preserved the exact long decimal text. A separate WP-CLI binary run consumed a 61,797,780-byte JSON Lines file with 20,000 filtered rows under a 128 MiB PHP memory limit. This separately measures read-only parser and review capacity. Codec tests cover reordered fields, BOM, empty lines, malformed UTF-8, source/row/cell limits and incomplete or inconsistent records.
+
 ## Alpha.16 · recovery before the first content write
 
 On WordPress 7.2, PHP 8.2.29 and a separate SQLite database, four forced worker terminations covered both sides of the initial recovery-snapshot save. Alpha.14 reproduced a false interruption before any content API ran. Alpha.16 kept the prior cursor, single receipt, queue and native content intact. A fresh process completed the unchanged row exactly once. A separately edited row stopped with an error and retained the editor’s value. History removed the abandoned snapshot. The test used the installed distribution and independent WordPress processes.

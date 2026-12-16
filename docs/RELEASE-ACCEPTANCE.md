@@ -63,3 +63,5 @@ The updated workspace ships in a reproducible 21-file WordPress ZIP. All six scr
 The review can proceed on implementation, test coverage and packaging. Promotion depends on passing the recorded gates. [Test results](TEST-RESULTS.md) · [Prioritized backlog](ROADMAP.md) · [Staging acceptance sequence](ACCEPTANCE.md)
 
 The 0.5.0-alpha.4 package reopened five pre-existing private staging history entries with their original destinations. Its update-only re-review of the approved population returned 5, 10 and 70 unchanged records, with no proposed writes or blocked rows.
+
+The 0.5.0-alpha.5 archive reopened the same five histories and re-reviewed the five matched services, ten areas and seventy approved children on the private backup. All 85 outcomes were skips. The review reported zero blocked rows and proposed zero writes.

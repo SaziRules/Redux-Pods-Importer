@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.5 · 2026-12-16
+
+- Edit saved field assignments after the source expires. Use the same settings from WP-CLI with a new local file and retain the link to the original import.
+- Schedule a reviewed job in the wizard or WP-CLI. The durable worker enforces its start time across pauses, restarts and source expiry.
+
 ## 0.5.0-alpha.4 · 2026-12-16
 
 - Isolate approved rows by admission attempt so an expired builder cannot affect a replacement job.

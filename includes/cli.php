@@ -177,6 +177,9 @@ final class RPI_CLI {
             $job = RPI_Journal::locked(static function () use ($token,$config,$summary,$live,$path,$at) {
                 $state = RPI_Work::state($token);
                 $job = RPI_Journal::find($token);
+                if ($job && $at!==null && isset($job['background']) && $at!==($job['scheduled_for']??0)) {
+                    throw new RuntimeException('This job already has a different start time.');
+                }
                 if ($job && ($job['status']!=='running' || ($state['state']??'')==='queued')) return $job;
                 if (!$state || $state['state']!=='foreground' || (int)$state['expires']<=time()) throw new RuntimeException('The queued review has expired. Review again.');
                 $origin=$config['revision_of']??null;

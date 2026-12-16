@@ -48,7 +48,7 @@ try {
     rpi_expect($setup['headers']===['slug','title','include','text'],'Streaming import omitted reusable columns.');
     $stream=fopen($file,'wb');
     fputcsv($stream,$setup['headers'],',','"','');
-    fputcsv($stream,[$prefix.'-revision','Revised source','yes','Second run'],',','"','');
+    fputcsv($stream,[$prefix.'-revision','Revised source '.$prefix,'yes','Second run'],',','"','');
     fclose($stream);
     $recipe=['from-import'=>$token];
     $cli->review([$file],$recipe);

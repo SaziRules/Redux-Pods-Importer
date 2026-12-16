@@ -1,5 +1,7 @@
 # Agent operating instructions
 
+Read the [project handoff](HANDOFF.md) for the latest verified release, the paused acceptance run and its restart instructions.
+
 Read PRD.md, README.md, docs/ARCHITECTURE.md and docs/ACCEPTANCE.md before changing code. Treat README limitations as real blockers, not features. The repository contains an executable development alpha, not a production-certified product.
 
 ## Rules

@@ -24,7 +24,7 @@ if (($argv[1] ?? '') === 'worker') {
 }
 
 function rpi_kill_during_save(array $owner, string $route, array $payload, string $slug, string $title): void {
-    $worker = proc_open([PHP_BINARY, __FILE__, 'worker'], [0=>['pipe','r'], 1=>['pipe','w'], 2=>STDERR], $pipes);
+    $worker = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', __FILE__, 'worker'], [0=>['pipe','r'], 1=>['pipe','w'], 2=>STDERR], $pipes);
     rpi_expect(is_resource($worker), 'Could not start independent WordPress worker.');
     try {
         fwrite($pipes[0], wp_json_encode([$route, $payload, $slug, $title]) . "\n");
@@ -32,7 +32,7 @@ function rpi_kill_during_save(array $owner, string $route, array $payload, strin
         stream_set_timeout($pipes[1], 30);
         rpi_expect(trim((string) fgets($pipes[1])) === 'persisted', 'Worker did not reach its checkpoint.');
         [$status, $error] = rpi_http($route, $owner, $payload);
-        rpi_expect($status === 409 && str_contains($error['message'], 'holds the write lock'), 'Concurrent writer failed to observe lock contention.');
+        rpi_expect($status === 409 && str_contains($error['message'], 'Another importer request is active'), 'Concurrent writer failed to observe lock contention.');
     } finally {
         proc_terminate($worker, 9);
         foreach ($pipes as $pipe) fclose($pipe);
@@ -42,9 +42,9 @@ function rpi_kill_during_save(array $owner, string $route, array $payload, strin
 
 $owner = rpi_session((int) get_user_by('login', 'labadmin')->ID);
 foreach (['create', 'update', 'rollback'] as $case) {
-    $slug = 'crash-' . $case;
-    $before = 'Prior ' . $case;
-    $after = 'Imported ' . $case;
+    $slug = 'crash-' . $case . '-' . bin2hex(random_bytes(4));
+    $before = 'Prior ' . $slug;
+    $after = 'Imported ' . $slug;
     if ($case !== 'create') {
         $id = wp_insert_post(['post_type'=>'lab_campus', 'post_name'=>$slug, 'post_title'=>$before, 'post_status'=>'draft',
             'post_content'=>'Protected original'], true);
@@ -90,3 +90,4 @@ foreach (['create', 'update', 'rollback'] as $case) {
     rpi_expect(get_option(RPI_Journal::key($token) . '_row_2') === false, 'Forgotten snapshot retained.');
     echo "PASS separate-process $case interruption, lock release, replay and journal cleanup\n";
 }
+echo "PASS all three crash scenarios completed on independent WordPress connections\n";

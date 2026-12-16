@@ -22,19 +22,40 @@ final class RPI_Journal {
         }
     }
 
-    /** Connection-scoped mutex releases on database disconnect, including PHP process death. */
+    private static function run_locked(callable $operation): array {
+        if (get_option('rpi_execution_lock') !== false) {
+            throw new RuntimeException('A legacy import lock exists. Inspect the previous import before clearing it.', 409);
+        }
+        return $operation();
+    }
+
+    /** Use a process-owned lock on the database volume for a file-backed WordPress SQLite installation. */
+    private static function sqlite_locked(callable $operation): array {
+        $database = defined('FQDB') ? realpath(FQDB) : false;
+        if (!$database || !is_file($database)) throw new RuntimeException('The SQLite database path is unavailable.', 503);
+        $handle = fopen($database . '.rpi-lock', 'c');
+        if (!$handle) throw new RuntimeException('The importer lock file is unavailable.', 503);
+        try {
+            if (!flock($handle, LOCK_EX | LOCK_NB, $busy)) {
+                throw new RuntimeException($busy ? 'Another importer request is active. Retry the same request.' : 'Cannot lock the database volume.', $busy ? 409 : 503);
+            }
+            return self::run_locked($operation);
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /** The OS or database releases the mutex when the owning worker dies. */
     public static function locked(callable $operation): array {
         global $wpdb;
+        if ($wpdb instanceof WP_SQLite_DB) return self::sqlite_locked($operation);
         $name = 'rpi_' . substr(hash('sha256', DB_NAME . '/' . $wpdb->prefix), 0, 58);
         $acquired = $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $name));
         if ((string)$acquired !== '1') {
             throw new RuntimeException($acquired === null ? 'Database import locking is unavailable.' : 'Another importer request is active. Retry the same request.', $acquired === null ? 503 : 409);
         }
         try {
-            if (get_option('rpi_execution_lock') !== false) {
-                throw new RuntimeException('An earlier alpha execution lock exists. Inspect the previous import before clearing it.', 409);
-            }
-            return $operation();
+            return self::run_locked($operation);
         } finally {
             $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $name));
         }

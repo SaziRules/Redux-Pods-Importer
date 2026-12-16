@@ -111,3 +111,9 @@ RPI_PLUGIN_ZIP="$PWD/dist/redux-pods-importer-0.2.0-alpha.1.zip" \
 ```
 
 The expected native evidence includes 4,292 post-import field checks via Pods, 160 resolved parent IDs, six preserved pre-existing IDs, protected metadata checks and dry-run content snapshots. This remains an outstanding gate. [Disposable suite](../tests/integration/README.md) · [Isolated UI tests](../tests/ui/README.md)
+
+## Independent crash qualification · 16 December 2026
+
+A newly installed WordPress 7.2 site with PHP 8.2.29, Pods 3.3.9.2, Yoast 29.0 and the WordPress SQLite integration 3.0.0 completed three forced process terminations. Each worker held the importer lock inside a native post-save hook. A concurrent request received HTTP status 409 from the REST dispatcher. After termination, a new process observed one draft with the expected identity and preserved the pending intent. Replaying interrupted imports left the content digest unchanged. For an interrupted rollback, verification rejected partially restored SEO metadata, accepted a manual repair to the saved before-value, and replayed without a content write. Forgetting each job removed its snapshot.
+
+The SQLite lab used separate PHP processes against an on-disk database. It seeded the owner-bound source using the shipping file decoder. The Apache/MariaDB workflow separately exercises real multipart HTTP. The new MySQL/MariaDB process-death checks and backed-up client staging run await execution.

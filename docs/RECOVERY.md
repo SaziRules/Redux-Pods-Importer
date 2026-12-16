@@ -38,3 +38,5 @@ Previously staged plans without a review signature cannot advance. Inspect the s
 ## Reconciling an interrupted restore
 
 Import History can verify a manually restored row. Open its pending rollback, compare each mapped field with the before image, then choose **Verify restored row**. WordPress checks the owner, record identity, permissions, schema and every saved value before marking the restore complete. The check writes only the journal. If any field differs, the operation stays interrupted. Import requests for an uncertain create or update remain stopped with their original intent for inspection.
+
+On file-backed WordPress SQLite, the importer holds an OS file lock alongside the database for the duration of the operation. A second worker returns a conflict immediately. Process death releases the file descriptor. All workers must share the same database file and lock-capable volume. On MySQL and MariaDB the importer uses the existing database connection lock.

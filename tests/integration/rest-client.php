@@ -12,6 +12,16 @@ function rpi_session(int $user_id): array {
 }
 
 function rpi_http(string $path, array $auth, ?array $json = null, ?string $csv = null, array $query = [], string $filename = 'synthetic.csv'): array {
+    if (getenv('RPI_DISPOSABLE_SQLITE')) {
+        $child = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', __DIR__ . '/sqlite-request.php'], [0=>['pipe','r'], 1=>['pipe','w'], 2=>STDERR], $pipes);
+        if (!is_resource($child)) throw new RuntimeException('Cannot start fresh WordPress request.');
+        fwrite($pipes[0], json_encode([$path, $auth, $json, $csv === null ? null : base64_encode($csv), $query, $filename], JSON_THROW_ON_ERROR));
+        fclose($pipes[0]);
+        $body = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        if (proc_close($child) !== 0) throw new RuntimeException('WordPress request failed for ' . $path);
+        return json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+    }
     $url = 'http://127.0.0.1/?' . http_build_query(['rest_route' => '/redux-importer/v1/' . $path] + $query);
     $headers = [];
     if (isset($auth['nonce'])) $headers[] = 'X-WP-Nonce: ' . $auth['nonce'];

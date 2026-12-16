@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.4 · 2026-12-16
+
+- Expose Edit import and Delete import in History. Rename an import, change and save its reusable configuration, and run a separately reviewed revision. Deletion removes its private job and recovery data while retaining WordPress records.
+
 ## 0.5.0-alpha.3 · 2026-12-16
 
 - Suppress WordPress announcements and third-party promotions on the six importer screens. Keep the native navigation, session dialog and importer feedback.

@@ -2,6 +2,14 @@
 
 Each administrator has a private history on each site. WordPress stores the journal in non-autoloaded site options. Raw CSV and executable preflight plans expire after one hour. History holds up to 20 started imports per owner until explicitly forgotten. A full history blocks the next import before it writes. Each history entry can include sensitive mapped values. Restrict access to site database backups accordingly.
 
+## Edit or delete an import
+
+Choose **Edit import** in History to rename a job or reopen its setup. New jobs retain typed field assignments and options. A cached source opens as an independent editing copy. After expiry, attach a file and review the columns again. Earlier jobs can be renamed and configured from their destination and a replacement source. A running job can be renamed immediately. Choose **Stop job and edit configuration** to stop remaining rows before changing its setup.
+
+Use **Save import settings** in Field mapping to retain changes without writing to posts. A separately reviewed execution creates a new job linked to the original. Revision checks prevent one editor from silently replacing another editor’s settings. Editing preserves prior receipts and recovery snapshots.
+
+Choose **Delete import** in the list or details, read the confirmation, then choose **Confirm delete**. For a running job the confirmation also stops remaining work. Deletion removes the selected job, its private setup, execution plan, receipts and snapshots. WordPress records and independently reviewed revisions remain available. Temporary source sessions follow their existing one-hour retention.
+
 ## When the browser disconnects
 
 Open Import History and select the import. A completed row has its CSV row number, post ID, slug and outcome. Resume a running job from its saved cursor while its source and plan are available. Submitting an older cursor returns the latest saved progress. A future cursor is rejected. Approving a replacement plan on the same source revokes its earlier plan, and clearing a session stops remaining work while preserving history.

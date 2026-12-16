@@ -88,8 +88,18 @@ final class RPI_Journal {
             'live' => $plan['live'], 'cursor' => 0, 'total' => $plan['row_count'] ?? count($plan['plan']),
             'pending' => null, 'paged_receipts' => true,
         ];
+        if (!empty($plan['revision_of'])) $job['revision_of'] = $plan['revision_of'];
         self::save($job);
+        if (isset($plan['setup'])) self::save_setup($token,$plan['setup']);
         return $job;
+    }
+
+    public static function setup(string $token): array {
+        return get_option(self::key($token).'_setup',[]);
+    }
+
+    public static function save_setup(string $token,array $setup): void {
+        self::save_option(self::key($token).'_setup',$setup);
     }
 
     public static function save(array &$job): void {
@@ -148,6 +158,7 @@ final class RPI_Journal {
             $job = self::find($token);
             if (!$job) continue;
             unset($job['results'], $job['pending'], $job['latest_receipt']);
+            $job['name'] = self::setup($token)['name']??'';
             $jobs[] = $job;
         }
         return ['jobs' => $jobs];
@@ -167,6 +178,7 @@ final class RPI_Journal {
         foreach (array_slice($keys, 0, 128) as $key) self::remove_option($key);
         if (count($keys) > 128) return false;
         if (!empty($job['paged_receipts'])) RPI_Work::clear_receipts($token);
+        self::remove_option(self::key($token).'_setup');
         self::remove_option(self::key($token) . '_log');
         $index = array_values(array_diff(get_option(self::index_key(), []), [$token]));
         self::save_option(self::index_key(), $index);

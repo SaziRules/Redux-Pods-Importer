@@ -103,11 +103,13 @@ final class RPI_Admin {
         }
         wp_enqueue_script('rpi-ui', RPI_PLUGIN_URL . 'assets/app.js', $deps, RPI_VERSION, true);
         $target = $_GET['target'] ?? '';
+        $edit = $_GET['edit_import'] ?? '';
         wp_localize_script('rpi-ui', 'RPI_CONFIG', [
             'root' => rest_url('redux-importer/v1/'), 'nonce' => wp_create_nonce('wp_rest'),
             'logo' => RPI_PLUGIN_URL . 'assets/icon-128.png', 'version' => RPI_VERSION,
             'section' => $section, 'urls' => $urls, 'adminEdit' => admin_url('post.php'),
             'wpAdmin' => admin_url('index.php'),
+            'editImport' => is_string($edit) && preg_match('/^[a-f0-9]{40}$/D',$edit) ? $edit : '',
             'initialPod' => is_string($target) ? sanitize_key(wp_unslash($target)) : '',
             'preferences' => self::preferences(),
             'system' => [

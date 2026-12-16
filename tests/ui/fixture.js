@@ -54,6 +54,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
     root,
     version: window.fixtureVersion,
     section,
+    editImport: window.fixtureEditImport ? saved : '',
     urls,
     wpAdmin: location.origin + '/wp-admin/',
     adminEdit: location.origin + '/wp-admin/post.php',
@@ -115,6 +116,9 @@ window.installFixture = function installFixture(root, section, advanced = false)
   const fail = (status, message) => ({ ok: false, status, json: async () => ({ message }) });
   let savedPreset = null;
   let exportPreset = null;
+  let deletedJob=false;
+  let editRevision=1;
+  let editedName='Original import';
   window.fetch = async (value, opts) => {
     const url = new URL(value, location.href);
     if (
@@ -133,6 +137,22 @@ window.installFixture = function installFixture(root, section, advanced = false)
       if (url.searchParams.has('source'))
         return ok({ schema: fields, mapping: suggestions, mapping_details: details });
       return ok(url.searchParams.get('pod') === 'lab_course' ? fields : [fields[0]]);
+    }
+    if (route==='edit-import') {
+      if (json.token!==saved) throw Error('Wrong import editor');
+      const configuration={mapping:{post_name:'slug',heading:'alternative'},types:{post_name:['Core','slug','',false],heading:['Pods','text','',false]},
+        options:{mode:'update',match_by:'post_name',preserve_blank:true,relationship_delimiter:'|',rules:[]}};
+      if (json.action==='open') return ok({name:editedName,revision:editRevision,pod:'lab_course',configuration,status:'completed',
+        source:{token:source,name:'courses.csv',headers:Object.keys(sample[0]),sample,count:2}});
+      if (json.revision!==editRevision) throw Error('Stale import settings');
+      if (json.action==='save' && (json.mapping.post_name!=='slug' || json.mapping.heading!=='alternative' || json.options.mode!=='update')) throw Error('Lost saved settings');
+      editedName=json.name;
+      return ok({revision:++editRevision,name:editedName,configuration});
+    }
+    if (route==='forget') {
+      if (!json.confirm || json.token!==saved) throw Error('Incorrect delete request');
+      deletedJob=true;
+      return ok({forgotten:true});
     }
     if (route==='export-presets') {
       if (json.action==='save') exportPreset={id:'export-preset',revision:1,name:json.name,columns:json.columns,filter:json.filter,format:json.format};
@@ -212,7 +232,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       return ok({ done: json.cursor === 1, stopped: false, cursor: json.cursor + 1, total: 2, results });
     }
     if (route === 'history') {
-      if (!url.searchParams.has('token')) return ok({ jobs: section==='history' ? [job,interrupted] : [job] });
+      if (!url.searchParams.has('token')) return ok({ jobs: section==='history' ? (deletedJob?[interrupted]:[job,interrupted]) : [job] });
       const detail=url.searchParams.get('token')===interrupted.token ? interrupted : job;
       if (url.searchParams.has('row'))
         return ok({

@@ -10,7 +10,7 @@ final class RPI_REST {
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
             'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'export-presets'=>['POST','export_presets'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
-            'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
+            'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'edit-import'=>['POST','edit_import'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
             register_rest_route('redux-importer/v1', '/' . $path, [
@@ -108,13 +108,61 @@ final class RPI_REST {
         RPI_Work::install();
         $csv = $source['csv'];
         $token = bin2hex(random_bytes(20));
-        self::store($token, ['kind' => 'csv', 'csv' => $csv]);
-        return [
-            'token' => $token, 'name' => sanitize_file_name($name), 'headers' => $csv['headers'],
-            'count' => count($csv['rows']), 'sample' => array_slice($csv['rows'], 0, 2),
-            'format' => $source['format'], 'delimiter' => $source['delimiter'],
-            'member' => isset($source['member']) ? sanitize_file_name($source['member']) : null,
-        ] + array_intersect_key($source,['worksheet'=>true,'header_row'=>true]);
+        $info = ['name'=>sanitize_file_name($name),'format'=>$source['format'],'delimiter'=>$source['delimiter'],
+            'member'=>isset($source['member']) ? sanitize_file_name($source['member']) : null]
+            + array_intersect_key($source,['worksheet'=>true,'header_row'=>true]);
+        self::store($token,['kind'=>'csv','csv'=>$csv,'info'=>$info]);
+        return self::source_preview($token,$csv,$info);
+    }
+
+    private static function source_preview(string $token,array $csv,array $info): array {
+        return ['token'=>$token,'headers'=>$csv['headers'],'count'=>count($csv['rows']),'sample'=>array_slice($csv['rows'],0,2)]+$info;
+    }
+
+    public static function edit_import($request): array {
+        $data = $request->get_json_params();
+        $token = $data['token']??null;
+        return RPI_Journal::locked(static function () use ($data,$token) {
+            $job = RPI_Journal::require_job($token);
+            if ($job['status']==='forgetting') throw new RuntimeException('This import is being deleted.',409);
+            $setup = RPI_Journal::setup($token);
+            $revision = $setup['revision']??0;
+            $action = $data['action']??'';
+            if ($action==='open') {
+                $source = $setup['source']??null;
+                if (!$source) {
+                    $plan = get_transient(RPI_Journal::key($token));
+                    $source = $plan['source']??null;
+                }
+                $cached = $source ? get_transient(RPI_Journal::key($source)) : false;
+                $preview = null;
+                if ($job['status']!=='running' && ($cached['kind']??'')==='csv') {
+                    $fork = bin2hex(random_bytes(20));
+                    $info = $cached['info']??['name'=>$setup['name']??'Previous source','format'=>'','delimiter'=>null];
+                    self::store($fork,['kind'=>'csv','csv'=>$cached['csv'],'info'=>$info]);
+                    $preview = self::source_preview($fork,$cached['csv'],$info);
+                }
+                return ['name'=>$setup['name']??'','pod'=>$setup['pod']??$job['pod'],'revision'=>$revision,
+                    'configuration'=>$setup['configuration']??null,'status'=>$job['status'],'source'=>$preview];
+            }
+            if (!in_array($action,['rename','save'],true)) throw new RuntimeException('Unknown import edit action.');
+            if (($data['revision']??null)!==$revision) throw new RuntimeException('Another change was saved. Reopen the import before editing.',409);
+            $name = $data['name']??'';
+            if (!is_string($name) || strlen($name)>160 || $name!==sanitize_text_field($name) || ($action==='rename' && $name==='')) throw new RuntimeException('Enter a short plain-text import name.');
+            if ($action==='save') {
+                if ($job['status']==='running') throw new RuntimeException('Stop the active import before changing its setup.',409);
+                $source = self::source($data['source']??null);
+                $pod = $data['pod']??null;
+                if (!is_string($pod)) throw new RuntimeException('Choose a destination.');
+                $setup['configuration'] = RPI_Presets::configuration($data,RPI_Engine::schema($pod),$source['csv']['headers']);
+                $setup['pod'] = $pod;
+                $setup['source'] = $data['source'];
+            }
+            $setup['name'] = $name;
+            $setup['revision'] = $revision+1;
+            RPI_Journal::save_setup($token,$setup);
+            return ['revision'=>$setup['revision'],'name'=>$name,'configuration'=>$setup['configuration']??null];
+        });
     }
 
     public static function preflight($request): array {
@@ -161,12 +209,19 @@ final class RPI_REST {
             $public[] = array_intersect_key($item, array_flip(['row', 'slug', 'id', 'action', 'status', 'errors', 'warnings', 'changes']));
         }
         $summary = ['rows' => $public, 'counts' => $counts, 'blocked' => $blocked, 'live' => $live];
+        $origin = $data['revision_of']??null;
+        if ($origin!==null) {
+            $original = RPI_Journal::require_job($origin);
+            if (in_array($original['status'],['running','forgetting'],true)) throw new RuntimeException('Stop the original import before reviewing a revision.',409);
+            if (($data['setup_revision']??null)!==(RPI_Journal::setup($origin)['revision']??0)) throw new RuntimeException('The import configuration changed. Reopen the editor.',409);
+        }
         $prior = $source['active_plan'] ?? null;
         // The server signs its own plan. Row-at-a-time hashing avoids copying the entire batch.
         ksort($mapping);
         ksort($options);
         $digest = hash_init('sha256', HASH_HMAC, wp_salt('nonce'));
         hash_update($digest, serialize([get_current_blog_id(), get_current_user_id(), $data['source'], $prior, $type, $mapping, $options]));
+        if ($origin!==null) hash_update($digest,serialize([$origin,$data['setup_revision']]));
         foreach ($plan as $item) hash_update($digest, serialize($item));
         $hash = hash_final($digest);
         if ($preview) return ['review_hash' => $hash] + $summary;
@@ -178,7 +233,9 @@ final class RPI_REST {
         $token = bin2hex(random_bytes(20));
         RPI_Work::stage($token, $data['source'], $plan);
         try {
-            self::store($token, ['kind'=>'plan','review_hash'=>$hash,'source'=>$data['source'],'pod'=>$type,
+            $setup = ['revision'=>1,'name'=>$source['info']['name']??'','pod'=>$type,'source'=>$data['source'],
+                'configuration'=>self::saved_configuration($type,$mapping,$options)];
+            self::store($token, ['kind'=>'plan','review_hash'=>$hash,'setup'=>$setup,'revision_of'=>$origin,'source'=>$data['source'],'pod'=>$type,
                 'row_count'=>count($plan),'blocked'=>$blocked,'live'=>$live]);
             if ($prior) self::discard_plan($prior);
             $source['active_plan'] = $token;
@@ -188,6 +245,18 @@ final class RPI_REST {
             throw $error;
         }
         return ['token' => $token] + $summary;
+    }
+
+    public static function saved_configuration(string $pod,array $mapping,array $options): array {
+        $schema = RPI_Engine::schema($pod);
+        $types = [];
+        foreach ($mapping as $key=>$_) {
+            $field = $schema[$key]??null;
+            if ($field) $types[$key] = [$field['group'],$field['type'],$field['target']??'',!empty($field['multiple'])];
+        }
+        $defaults = ['mode'=>'upsert','match_by'=>'post_name','preserve_blank'=>true,'relationship_delimiter'=>'|','rules'=>[]];
+        $options = array_intersect_key($options,$defaults)+$defaults;
+        return ['mapping'=>$mapping,'types'=>$types,'options'=>$options];
     }
 
     private static function progress(array $job,bool $compact=false): array {
@@ -375,6 +444,7 @@ final class RPI_REST {
     }
 
     private static function history_detail(array $job,int $offset=0,int $limit=RPI_Engine::MAX_ROWS): array {
+        $job['name'] = RPI_Journal::setup($job['token'])['name']??'';
         $job['results'] = RPI_Journal::results($job,$offset,$limit);
         $job['result_offset'] = $offset;
         unset($job['latest_receipt']);
@@ -497,7 +567,7 @@ final class RPI_REST {
         return RPI_Journal::locked(static function () use ($data) {
             $job = RPI_Journal::find($data['token'] ?? null);
             if (!$job) return ['forgotten' => true];
-            if ($job['status'] === 'running') throw new RuntimeException('Stop the import before forgetting history.', 409);
+            if ($job['status']==='running' && ($data['stop_running']??false)!==true) throw new RuntimeException('Confirm stopping this running import before deleting it.',409);
             // Revoking the plan first prevents an old execute request from recreating the job.
             self::revoke_session($job['token']);
             RPI_Work::remove($job['token']);

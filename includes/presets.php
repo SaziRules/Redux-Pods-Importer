@@ -2,7 +2,7 @@
 if (!defined('ABSPATH')) exit;
 
 final class RPI_Presets {
-    private static function configuration(array $data, array $schema, array $headers): array {
+    public static function configuration(array $data, array $schema, array $headers): array {
         $mapping = $data['mapping'] ?? null;
         $opts = $data['options'] ?? null;
         if (!is_array($mapping) || !is_array($opts)) throw new RuntimeException('Choose a mapping and import strategy.');

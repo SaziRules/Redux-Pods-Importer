@@ -105,11 +105,13 @@
     const [jobs, setJobs] = useState(null);
     const [detail, setDetail] = useState(null);
     const [selectedRow, setSelectedRow] = useState(null);
+    const [deleting,setDeleting] = useState(false);
     const [allowLive, setAllowLive] = useState(false);
     const [confirmed, setConfirmed] = useState(false);
 
     function resetSelection() {
       setSelectedRow(null);
+      setDeleting(false);
       setConfirmed(false);
       setAllowLive(false);
     }
@@ -168,11 +170,23 @@
         await refresh(detail.token);
       });
     }
+    function editLink(job) {
+      if (job.status==='forgetting') return null;
+      const url=new URL(config.urls.import,window.location.href);
+      url.searchParams.set('edit_import',job.token);
+      return link('Edit import',url.href,'rpi-btn rpi-secondary');
+    }
+    function confirmDeletion(token) {
+      run('Reading import…',async()=>{
+        await refresh(token);
+        setDeleting(true);
+      });
+    }
     function forget() {
       run('Removing history…', async () => {
         let result;
         do {
-          result = await api('forget', {body: {token: detail.token, confirm: true}});
+          result = await api('forget', {body: {token: detail.token, confirm: true, stop_running:detail.status==='running'}});
         } while (result.forgotten === false);
         await refresh();
       });
@@ -189,10 +203,10 @@
       h('div', {className: 'rpi-line'}, h('h2', null, detail ? 'Import details' : 'Saved imports'),
         button('Refresh history', () => inspect(detail?.token), busy, true)),
       !jobs?.length && !busy && note(jobs ? 'Your import history is empty.' : 'History could not be loaded.'),
-      !detail && jobs?.length > 0 && table('Import history', ['Destination', 'Started', 'Progress', 'Status', 'Review'], jobs.map(job =>
-        row(job.token, code(job.pod), h(StartedAt, {seconds:job.started}), job.cursor + ' / ' + job.total,
-          h(ImportStatus, {value:job.status}), button('Inspect import', () => inspect(job.token), busy, true)))),
-      detail && h(Fragment, null, h('p', null, detail.pod + ' · ' + detail.status + ' · ' + detail.cursor + ' / ' + detail.total + ' records'),
+      !detail && jobs?.length > 0 && table('Import history', ['Import', 'Started', 'Progress', 'Status', 'Actions'], jobs.map(job =>
+        row(job.token, h(Fragment,null,job.name && h('strong',null,job.name),code(job.pod)), h(StartedAt, {seconds:job.started}), job.cursor + ' / ' + job.total,
+          h(ImportStatus, {value:job.status}), actions(button('Inspect import', () => inspect(job.token), busy, true),editLink(job),button('Delete import',()=>confirmDeletion(job.token),busy,true))))),
+      detail && h(Fragment, null, detail.name && h('h3',null,detail.name), h('p', null, detail.pod + ' · ' + detail.status + ' · ' + detail.cursor + ' / ' + detail.total + ' records'),
         (detail.pending || detail.status === 'interrupted') && note('A row may have been partially written. Check its record and snapshot before taking further action.'),
         detail.pending && h('p', null, 'Pending row ', detail.pending.row, ' ', code(detail.pending.slug)),
         detail.pending?.row && button('Inspect pending row', () => inspectRow(detail.pending.row), busy, true),
@@ -231,9 +245,13 @@
             }), busy || (detail.queue_state !== 'queued' && needsLive && !allowLive))),
         mayResume && !selectedRow && h(Fragment, null, checkbox('Continue this approved import from its saved position.', confirmed, setConfirmed, busy),
           approveLive, button('Continue import', resume, busy || !confirmed || (needsLive && !allowLive))),
-        (terminal || detail.status === 'interrupted' || detail.status === 'forgetting') && !selectedRow && h('details', {className: 'rpi-details'},
-          h('summary', null, 'Remove recovery information'), checkbox('Permanently remove the history and recovery snapshots for this import.', confirmed, setConfirmed, busy),
-          button('Remove import history', forget, busy || !confirmed)),
+        !selectedRow && !deleting && actions(editLink(detail),button('Delete import',()=>{setConfirmed(false);setDeleting(true);},busy,true)),
+        deleting && h('section',{className:'rpi-section','aria-label':'Confirm import deletion'},
+          h('h3',null,'Delete this import?'),
+          h('p',null,(detail.status==='running'?'Remaining work will stop. ':'')+
+            'Deleting removes the job, its receipts and all recovery snapshots. WordPress records stay on the site.'),
+          checkbox('Permanently delete this import and its recovery information.',confirmed,setConfirmed,busy),
+          actions(button('Confirm delete',forget,busy || !confirmed),button('Cancel deletion',()=>{setConfirmed(false);setDeleting(false);},busy,true))),
         detail.status === 'running' && !selectedRow && h('details', {className: 'rpi-details'}, h('summary', null, 'Stop remaining rows'),
           button('Stop import and keep history', () => run('Stopping import…', async () => {
             await api('discard', {body: {token: detail.token}}); await refresh(detail.token);

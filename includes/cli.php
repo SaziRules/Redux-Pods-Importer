@@ -134,12 +134,14 @@ final class RPI_CLI {
                 // A previous invocation staged all rows before it could save or enqueue the journal.
                 foreach ($approved() as $_) {}
             } else throw new RuntimeException('This review is already being prepared. Check the job before retrying.');
-            $job = RPI_Journal::locked(static function () use ($token,$config,$summary,$live) {
+            $job = RPI_Journal::locked(static function () use ($token,$config,$summary,$live,$path) {
                 $state = RPI_Work::state($token);
                 $job = RPI_Journal::find($token);
                 if ($job && ($job['status']!=='running' || ($state['state']??'')==='queued')) return $job;
                 if (!$state || $state['state']!=='foreground' || (int)$state['expires']<=time()) throw new RuntimeException('The queued review has expired. Review again.');
-                $job ??= RPI_Journal::start($token,['pod'=>$config['pod'],'row_count'=>$summary['total'],'live'=>$summary['live']]);
+                $job ??= RPI_Journal::start($token,['pod'=>$config['pod'],'row_count'=>$summary['total'],'live'=>$summary['live'],
+                    'setup'=>['revision'=>1,'name'=>sanitize_file_name(basename($path)),'pod'=>$config['pod'],
+                        'configuration'=>RPI_REST::saved_configuration($config['pod'],$config['mapping'],$config['options'])]]);
                 $job['background'] = true;
                 $job['live_consent'] = $live;
                 RPI_Journal::save($job);

@@ -1309,6 +1309,11 @@
     const [step, setStep] = useState(0);
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
+    const editToken = window.RPI_CONFIG.editImport || '';
+    const [editor,setEditor] = useState(null);
+    const [importName,setImportName] = useState('');
+    const [editMessage,setEditMessage] = useState('');
+    const savedMapping = useRef(null);
     const [file, setFile] = useState(null);
     const [source, setSource] = useState(null);
     const [delimiter, setDelimiter] = useState(preferences.delimiter || ',');
@@ -1340,6 +1345,37 @@
         mounted.current = false;
       };
     }, []);
+    async function openEditor() {
+      const saved=await api('edit-import',{body:{action:'open',token:editToken}});
+      if (!mounted.current) return;
+      setEditor(saved);
+      setImportName(saved.name || '');
+      setPod(saved.pod);
+      savedMapping.current=saved.configuration ? {pod:saved.pod,...saved.configuration} : null;
+      const opts=saved.configuration?.options || {mode:'update'};
+      setMode(opts.mode); setMatch(opts.match_by || 'post_name');
+      setPreserve(opts.preserve_blank!==false); setSeparator(opts.relationship_delimiter || '|');
+      setRules(opts.rules || []);
+      if (saved.source) { setSource(saved.source); go(1); }
+      setEditMessage(saved.status==='running' ? 'Stop the active job to change its configuration.' :
+        !saved.configuration ? 'This earlier import has no saved assignments. Review the mappings for the replacement run.' :
+        !saved.source ? 'Attach a source file to edit the saved mapping.' : 'Review the saved configuration before running a revision.');
+    }
+    useEffect(()=>{
+      if (editToken) run('Opening saved import…',openEditor);
+    },[editToken]);
+    function saveEdit(action) {
+      run('Saving import changes…',async()=>{
+        const result=await api('edit-import',{body:{...(action==='save'?configuration():{}),
+          action,token:editToken,revision:editor.revision,name:importName.trim()}});
+        const nextPod=action==='save' ? pod : editor.pod;
+        if (action==='save') savedMapping.current={pod:nextPod,...result.configuration};
+        setEditor({...editor,pod:nextPod,configuration:result.configuration,revision:result.revision,name:result.name});
+        setImportName(result.name);
+        setEditMessage(action==='save'?'Import settings saved.':'Import name saved.');
+        clearReview();
+      });
+    }
     useEffect(() => {
       if (step !== previousStep.current) panel.current?.focus();
       previousStep.current = step;
@@ -1354,7 +1390,21 @@
           if (!active) return;
           if (!Array.isArray(response.schema) || !response.mapping) throw new Error('Field definitions could not be read.');
           setSchema(response);
-          setMapping({ ...response.mapping });
+          const saved=savedMapping.current;
+          if (saved && saved.pod===pod) {
+            const fields=new Map(response.schema.map(f=>[f.key,f]));
+            const assignments={};
+            let unavailable=false;
+            for (const [key,value] of Object.entries(saved.mapping)) {
+              const f=fields.get(key);
+              const shape=f && [f.group,f.type,f.target || '',!!f.multiple];
+              if (f && f.supported!==false && (!value || source.headers.includes(value)) &&
+                  JSON.stringify(shape)===JSON.stringify(saved.types[key])) assignments[key]=value;
+              else unavailable=true;
+            }
+            setMapping(assignments);
+            if (unavailable) setEditMessage('Some saved fields or source columns changed. Review their assignments.');
+          } else setMapping({ ...response.mapping });
         })
         .catch((problem) => {
           if (active) setError(problem.message || 'Field discovery failed.');
@@ -1407,7 +1457,7 @@
     function acceptSource(csv) {
       if (!csv.token || !Array.isArray(csv.headers) || !Array.isArray(csv.sample))
         throw new Error('The server did not return a valid source preview.');
-      setRules([]);
+      if (!editToken) setRules([]);
       setSource(csv);
       setFile(null);
     }
@@ -1436,7 +1486,7 @@
         if (source) await api('discard', { body: { token: source.token } });
         setSource(null);
         setFile(null);
-        setPod('');
+        setPod(editor?.pod || '');
         setSchema(null);
         setSchemaLoading(false);
         setMapping({});
@@ -1444,10 +1494,12 @@
         clearReview();
         setProgress(null);
         setToken('');
-        setMode(preferences.mode || 'upsert');
-        setMatch('post_name');
-        setPreserve(preferences.preserveBlank !== false);
-        setSeparator(preferences.relationshipDelimiter || '|');
+        setMode(editor?.configuration?.options?.mode || (editToken?'update':preferences.mode || 'upsert'));
+        const opts=editor?.configuration?.options || {};
+        setMatch(opts.match_by || 'post_name');
+        setPreserve(opts.preserve_blank ?? (preferences.preserveBlank !== false));
+        setSeparator(opts.relationship_delimiter || preferences.relationshipDelimiter || '|');
+        setRules(opts.rules || []);
         setDelimiter(preferences.delimiter || ',');
         go(0);
       });
@@ -1474,6 +1526,7 @@
     function configuration() {
       return {
         pod,
+        ...(editToken && editor ? {revision_of:editToken,setup_revision:editor.revision} : {}),
         source: source.token,
         mapping: Object.fromEntries(Object.entries(mapping).filter(([, v]) => v !== '')),
         options: { mode, match_by: match, preserve_blank: preserve, relationship_delimiter: separator, rules }
@@ -1782,7 +1835,17 @@
         { className: 'rpi-panel rw-panel' + (step === 0 ? ' rw-upload-panel' : ''), ref: panel, tabIndex: -1, 'aria-label': stages[step] },
         error && h('div', { className: 'rw-error', role: 'alert' }, error),
         busy && h('p', { className: 'rw-busy', role: 'status' }, busy),
-        content
+        editToken && editor && h('section',{className:'rpi-section','aria-label':'Edit import'},
+          h('h2',null,'Edit import'),
+          h(Field,{name:'Import name'},h('input',{'aria-label':'Import name',value:importName,maxLength:160,disabled:status,onChange:e=>setImportName(e.target.value)})),
+          h(Actions,null,
+            h(Button,{onClick:()=>saveEdit('rename'),disabled:status || !importName.trim() || importName===editor.name},'Save name'),
+            editor.status==='running' && h(Button,{disabled:status,onClick:()=>run('Stopping import…',async()=>{
+              await api('discard',{body:{token:editToken}}); await openEditor();
+            })},'Stop job and edit configuration'),
+            step===2 && h(Button,{onClick:()=>saveEdit('save'),disabled:status || !schema},'Save import settings')),
+          editMessage && h('p',{role:'status'},editMessage)),
+        (!editToken || (editor && editor.status!=='running')) && content
       )
     );
   }

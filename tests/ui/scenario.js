@@ -237,6 +237,8 @@ window.testSection = async function testSection(section, calls, capture, measure
       () => root.textContent.includes('lab_course') || root.textContent.includes('Courses'),
       'history records'
     );
+    const editHref=root.querySelector('a[href*="edit_import="]')?.href;
+    assert(editHref && new URL(editHref).searchParams.get('edit_import')==='job-fixture','History missing the selected import editor');
     await observe('history');
     await click('Inspect import');
     await click('Inspect row 2');
@@ -255,9 +257,28 @@ window.testSection = async function testSection(section, calls, capture, measure
     await check('Allow changes to published');
     await click('Verify updated row');
     await wait(()=>root.textContent.includes('Mapped values verified after interruption.'),'verified update receipt');
+    await click('Back to history');
+    await click('Delete import');
+    assert(button('Confirm delete')?.disabled,'Deleting bypassed confirmation');
+    await click('Cancel deletion');
+    await click('Delete import');
+    await check('Permanently delete this import');
+    await click('Confirm delete');
+    await wait(()=>!root.querySelector('a[href*="edit_import=job-fixture"]'),'deleted import left history');
     return;
   }
 
+  if (RPI_CONFIG.editImport) {
+    await wait(()=>byLabel('Import name')?.value==='Original import','reopen existing import');
+    await choose('Import name','Changed import name');
+    await click('Save name');
+    await wait(()=>root.textContent.includes('Import name saved.'),'saved existing import name');
+    await click('Continue to mapping');
+    await click('Save import settings');
+    await wait(()=>root.textContent.includes('Import settings saved.'),'saved changed mapping');
+    assert(!calls.some(c=>['execute','preflight'].includes(c.route)),'Editing dispatched an execution or staged an approval');
+    return;
+  }
   await wait(() => root.querySelector('input[type=file]'), 'CSV input');
   const feedSummary=[...root.querySelectorAll('summary')].find(el=>el.textContent==='Fetch a connected feed');
   feedSummary.click();

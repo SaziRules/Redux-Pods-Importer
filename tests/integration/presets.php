@@ -9,7 +9,8 @@ rpi_expect(!is_wp_error($other_id), 'Cannot create second preset owner.');
 $other = rpi_session($other_id);
 $owner = rpi_session((int)get_user_by('login','labadmin')->ID);
 $slug = 'preset-' . bin2hex(random_bytes(4));
-$rows = [['slug'=>$slug,'title'=>'  Native review  ','field'=>'old value','include'=>'yes'],
+$title = 'Native review '.$slug;
+$rows = [['slug'=>$slug,'title'=>'  '.$title.'  ','field'=>'old value','include'=>'yes'],
          ['slug'=>$slug.'-excluded','title'=>'Filtered','field'=>'old value','include'=>'no']];
 $src = rpi_response(rpi_http('upload',$owner,null,rpi_fixture_csv($rows)),'Upload preset source');
 $map = ['post_name'=>'slug','post_title'=>'title','attribute_02'=>'field','attribute_03'=>''];
@@ -34,7 +35,7 @@ $token = $plan['token'];
 $first = rpi_response(rpi_http('execute',$owner,['token'=>$token,'cursor'=>0,'confirm'=>true]),'Write transformed content');
 $done = rpi_response(rpi_http('execute',$owner,['token'=>$token,'cursor'=>1,'confirm'=>true]),'Acknowledge filtered record');
 $id_post = $first['results'][0]['id'];
-rpi_expect(get_post_field('post_title',$id_post,'raw')==='Native review' && pods('lab_campus',$id_post)->raw('attribute_02')==='Verified new value','Transformed values did not persist.');
+rpi_expect(get_post_field('post_title',$id_post,'raw')===$title && pods('lab_campus',$id_post)->raw('attribute_02')==='Verified new value','Transformed values did not persist.');
 rpi_expect($done['results'][1]['status']==='skipped' && str_contains($done['results'][1]['message'],'Excluded by rule') && !RPI_Engine::matches('lab_campus',$slug.'-excluded'), 'Filtered record was written or lost its reason.');
 rpi_response(rpi_http('presets',$owner,['action'=>'delete','id'=>$id,'revision'=>1,'confirm'=>true]+$base),'Remove named preset');
 rpi_expect(rpi_http('presets',$owner,['action'=>'load','id'=>$id]+$base)[0]===404, 'Deleted preset remained available.');

@@ -20,13 +20,14 @@ final class RPI_Export {
         return $state;
     }
 
-    public static function page(array $config): array {
-        global $wpdb;
+    private static function destination(array $config): string {
         if (!current_user_can('manage_options')) throw new RuntimeException('Administrator access required.',403);
         $pod = $config['pod'] ?? null;
         if (!is_string($pod)) throw new RuntimeException('Choose a Pod to export.');
-        $schema = RPI_Engine::schema($pod);
-        $columns = $config['columns'] ?? null;
+        return $pod;
+    }
+
+    private static function projection(array $schema,$columns): array {
         if (!is_array($columns) || !$columns || count($columns)>200) throw new RuntimeException('Choose 1 to 200 export columns.');
         $labels = $selected = [];
         $fields = ['core'=>[], 'data'=>[], 'seo'=>[]];
@@ -45,7 +46,11 @@ final class RPI_Export {
                 $fields[$group][$key] = true;
             }
         }
-        $filter = $config['filter'] ?? [];
+        return [$labels,$selected,$fields];
+    }
+
+    private static function criteria(string $pod,$filter): array {
+        global $wpdb;
         if (!is_array($filter) || array_diff_key($filter,array_flip(['status','after','before','author','search']))) throw new RuntimeException('Invalid export filters.');
         $status = $filter['status'] ?? '';
         $statuses = RPI_Engine::EDITABLE_STATUSES;
@@ -62,7 +67,7 @@ final class RPI_Export {
         if (!empty($filter['after']) && !empty($filter['before']) && $filter['after']>$filter['before']) throw new RuntimeException('The start date follows the end date.');
         $author = $filter['author'] ?? '';
         if ($author!=='') {
-            if (!is_scalar($author) || !ctype_digit((string)$author) || (int)$author<1) throw new RuntimeException('Choose a positive author ID.');
+            if ((!is_int($author) && !is_string($author)) || !ctype_digit((string)$author) || (int)$author<1) throw new RuntimeException('Choose a positive author ID.');
             $where[] = 'post_author=%d';
             $args[] = (int)$author;
         }
@@ -72,6 +77,34 @@ final class RPI_Export {
             $where[] = 'post_title LIKE %s';
             $args[] = '%' . $wpdb->esc_like($search) . '%';
         }
+        return [$where,$args,$status==='' ? $statuses : [$status]];
+    }
+
+    public static function presets(array $data): array {
+        $pod = self::destination($data);
+        $schema = RPI_Engine::schema($pod);
+        return RPI_Presets::library($data,'rpi_export_presets_',static function ($input) use ($pod,$schema) {
+            [$labels,$selected] = self::projection($schema,$input['columns']??null);
+            $filter = $input['filter']??[];
+            self::criteria($pod,$filter);
+            $format = $input['format']??'csv';
+            if (!in_array($format,['csv','tsv','ndjson'],true)) throw new RuntimeException('Choose a supported export format.');
+            $columns = $types = [];
+            foreach (array_keys($selected) as $index=>$key) {
+                $field = $schema[$key];
+                $columns[] = ['key'=>$key,'label'=>$labels[$index]];
+                $types[$key] = [$field['group'],$field['type'],$field['target']??'',!empty($field['multiple'])];
+            }
+            return ['columns'=>$columns,'types'=>$types,'filter'=>$filter,'format'=>$format];
+        });
+    }
+
+    public static function page(array $config): array {
+        global $wpdb;
+        $pod = self::destination($config);
+        $schema = RPI_Engine::schema($pod);
+        [$labels,$selected,$fields] = self::projection($schema,$config['columns']??null);
+        [$where,$args,$eligible_statuses] = self::criteria($pod,$config['filter']??[]);
         $limit = $config['limit'] ?? 50;
         if (!is_int($limit) || $limit<1 || $limit>100) throw new RuntimeException('Choose a page size from 1 to 100.');
         $signature = hash('sha256',serialize([get_current_blog_id(),get_current_user_id(),$pod,$selected,$labels,$where,$args]));
@@ -94,7 +127,7 @@ final class RPI_Export {
         foreach (array_slice($ids,0,$limit) as $id) {
             $id = (int)$id;
             $post = get_post($id);
-            if (!$post || $post->post_type!==$pod || !in_array($post->post_status,$status===''?$statuses:[$status],true) ||
+            if (!$post || $post->post_type!==$pod || !in_array($post->post_status,$eligible_statuses,true) ||
                 !current_user_can('read_post',$id) || !current_user_can('edit_post',$id)) {
                 $state['last'] = $id;
                 continue;

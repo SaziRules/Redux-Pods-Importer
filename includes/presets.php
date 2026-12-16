@@ -27,10 +27,14 @@ final class RPI_Presets {
     }
 
     public static function request(array $data, array $schema, array $headers): array {
-        $key = 'rpi_presets_' . get_current_user_id();
+        return self::library($data,'rpi_presets_',static fn($input)=>self::configuration($input,$schema,$headers));
+    }
+
+    public static function library(array $data,string $prefix,callable $configure): array {
+        $key = $prefix . get_current_user_id();
         $pod = $data['pod'];
         $action = $data['action'] ?? '';
-        return RPI_Journal::locked(static function () use ($data,$key,$pod,$action,$schema,$headers) {
+        return RPI_Journal::locked(static function () use ($data,$key,$pod,$action,$configure) {
             $library = get_option($key, []);
             $id = $data['id'] ?? '';
             if (!is_string($id)) throw new RuntimeException('Invalid preset identifier.');
@@ -38,9 +42,10 @@ final class RPI_Presets {
             if ($id!=='' && (!$preset || $preset['pod']!==$pod)) throw new RuntimeException('Preset unavailable.',404);
             if ($action==='load') {
                 if (!$preset) throw new RuntimeException('Choose a preset.',404);
-                $config = self::configuration($preset,$schema,$headers);
+                $config = $configure($preset);
                 if ($config['types']!==$preset['types']) throw new RuntimeException('The destination schema changed since this preset was saved.',409);
-                return ['mapping'=>$config['mapping'],'options'=>$config['options']];
+                unset($config['types']);
+                return $config;
             }
             if ($action==='save' || $action==='delete') {
                 if ($preset && ($data['revision'] ?? null)!==$preset['revision']) throw new RuntimeException('The preset changed. Refresh the list.',409);
@@ -54,7 +59,7 @@ final class RPI_Presets {
                     foreach ($library as $other_id=>$other) {
                         if ($other_id!==$id && $other['pod']===$pod && strcasecmp($other['name'],$name)===0) throw new RuntimeException('A preset with that name exists.',409);
                     }
-                    $config = self::configuration($data,$schema,$headers);
+                    $config = $configure($data);
                     if ($id==='') $id = bin2hex(random_bytes(12));
                     $library[$id] = ['id'=>$id,'pod'=>$pod,'name'=>$name,'revision'=>($preset['revision'] ?? 0)+1] + $config;
                 }

@@ -30,9 +30,22 @@ rpi_expect($next['rows']===[['=literal, "unchanged"',(string)$b,$prefix.' two']]
 $wrong=$config;
 $wrong['filter']['search']='other';
 rpi_expect(rpi_http('export',$owner,$wrong)[0]===409 && rpi_http('export',rpi_session($other),$config)[0]===409,'Reused cursor accepted.');
+$preset_config = array_intersect_key($config,array_flip(['pod','columns','filter'])) + ['format'=>'tsv'];
+$saved=rpi_response(rpi_http('export-presets',$owner,$preset_config+['action'=>'save','name'=>$prefix]),'Save export preset');
+$preset=['pod'=>'lab_campus','id'=>$saved['id']];
+$r=rpi_response(rpi_http('export-presets',$owner,$preset+['action'=>'load']),'Load export preset');
+rpi_expect($r['filter']===$preset_config['filter'] && $r['format']==='tsv' && $r['columns'][0]===['key'=>'attribute_02','label'=>'Example']
+    && !isset($r['cursor'],$r['rows']),'Export preset lost its filters or persisted results.');
+$loaded=rpi_response(rpi_http('export',$owner,$r+['pod'=>'lab_campus','limit'=>1]),'Export saved selection');
+rpi_expect($loaded['headers']===$page['headers'] && $loaded['rows']===$page['rows'],'Saved export produced different values.');
+rpi_expect(rpi_http('export-presets',rpi_session($other),$preset+['action'=>'load'])[0]===404,'Export preset was visible across owners.');
+rpi_expect(rpi_http('export-presets',$owner,$preset+$preset_config+['action'=>'save','revision'=>0,'name'=>$prefix])[0]===409,'Stale edit replaced a saved export.');
+rpi_expect(rpi_http('export-presets',$owner,$preset+['action'=>'delete','revision'=>1])[0]>=400,'Unconfirmed removal succeeded.');
+rpi_response(rpi_http('export-presets',$owner,$preset+['action'=>'delete','revision'=>1,'confirm'=>true]),'Remove export preset');
+rpi_expect(rpi_http('export-presets',$owner,$preset+['action'=>'load'])[0]===404,'Deleted preset remained accessible.');
 $config['cursor'].='x';
 rpi_expect(rpi_http('export',$owner,$config)[0]===409,'Altered cursor accepted.');
 unset($config['cursor']);
 $config['columns']=[['key'=>'_elementor_data']];
 rpi_expect(rpi_http('export',$owner,$config)[0]>=400 && get_post_meta($a,'_elementor_data',true)==='unrelated','Protected field exposed or changed.');
-echo "PASS ordered native export, author/status/date/title filters, record bounds, owner-bound cursors and protected fields\n";
+echo "PASS ordered native export, author/status/date/title filters, record bounds, owner-bound cursors, revisioned export presets and protected fields\n";

@@ -151,3 +151,5 @@ A two-sheet XLSX with an offset header passed worksheet selection, signed review
 WebKit exercised worksheet discovery, explicit selection, changing the header row and inspecting the resulting preview at 1280, 820 and 375 px.
 
 An independently killed WordPress worker left a known existing update pending. Explicit verification rejected a modified SEO value without changing content. Once the native fields matched the saved expected values, verification acknowledged exactly one row, retained its recovery eligibility and stopped the job. Retrying yielded the same receipt. An interrupted creation without proven identity was rejected. The three-width WebKit History test exercised the separate live-record confirmation.
+
+A native export produced the same first page after saving and reapplying its renamed columns, author, date and title filters. The service rejected cross-owner loading, stale replacement and unconfirmed deletion. Import presets passed their existing native round trip against the shared library. Three WebKit widths saved, applied and removed an export preset before verifying the downloaded bytes.

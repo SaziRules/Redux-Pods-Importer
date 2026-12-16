@@ -347,6 +347,11 @@
     const [format,setFormat] = useState('csv');
     const [busy,setBusy] = useState(false);
     const [message,setMessage] = useState('');
+    const [presets,setPresets] = useState([]);
+    const [presetId,setPresetId] = useState('');
+    const [presetName,setPresetName] = useState('');
+    const [confirmDelete,setConfirmDelete] = useState(false);
+    const selectedPreset = presets.find(item=>item.id===presetId);
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
     const available = supported.filter(f => !columns.some(c => c.key === f.key));
@@ -354,6 +359,41 @@
       const changed = [...columns];
       changed.splice(index+offset,0,changed.splice(index,1)[0]);
       setColumns(changed);
+    }
+    function selectPreset(id) {
+      setPresetId(id);
+      setPresetName(presets.find(item=>item.id===id)?.name || '');
+      setConfirmDelete(false);
+    }
+    async function presetAction(action) {
+      if (busy) return;
+      setBusy(true);
+      setMessage('');
+      try {
+        const body={action,pod:target};
+        if (action!=='list') Object.assign(body,{id:presetId,revision:selectedPreset?.revision});
+        if (action==='save') Object.assign(body,{name:presetName,columns,filter,format});
+        if (action==='delete') body.confirm=confirmDelete;
+        const result=await api('export-presets',{body});
+        if (!mounted.current) return;
+        if (action==='load') {
+          setColumns(result.columns);
+          setFilter(result.filter);
+          setFormat(result.format);
+          setAdd('');
+          setMessage('Export preset applied.');
+        } else {
+          setPresets(result.presets);
+          const id=action==='save' ? result.id : action==='list' ? presetId : '';
+          const selected=result.presets.find(item=>item.id===id);
+          setPresetId(selected?.id || '');
+          if (action!=='list' || (id && !selected)) setPresetName(selected?.name || '');
+          if (action!=='list') setMessage(action==='save' ? 'Export preset saved.' : 'Export preset removed.');
+        }
+        setConfirmDelete(false);
+      } catch (error) {
+        if (mounted.current) setMessage(error.message);
+      } finally { if (mounted.current) setBusy(false); }
     }
     async function download() {
       if (busy) return;
@@ -385,6 +425,15 @@
     const updateFilter = (key,value) => setFilter(old => ({...old,[key]:value}));
     return h('details',null,h('summary',null,'Export records'),
       h('fieldset',{disabled:busy},
+        h('details',{onToggle:e=>{if (e.currentTarget.open) presetAction('list');}},
+          h('summary',null,'Saved export presets'),
+          label('Export preset',select('Export preset',presetId,selectPreset,[['','New export preset'],...presets.map(p=>[p.id,p.name])])),
+          label('Export preset name',h('input',{'aria-label':'Export preset name',value:presetName,maxLength:120,onChange:e=>setPresetName(e.target.value)})),
+          actions(button('Save export preset',()=>presetAction('save'),!presetName.trim() || !columns.length),
+            button('Apply export preset',()=>presetAction('load'),!selectedPreset,true),
+            button('Refresh export presets',()=>presetAction('list'),false,true)),
+          selectedPreset && checkbox('Confirm removal of this export preset.',confirmDelete,setConfirmDelete,busy),
+          selectedPreset && button('Remove export preset',()=>presetAction('delete'),!confirmDelete,true)),
         columns.length > 0 && table('Export columns',['Field','Column label','Order'],columns.map((c,i) =>
           row(c.key,code(c.key),h('input',{'aria-label':'Label for '+c.key,value:c.label,maxLength:200,
             onChange:e=>setColumns(columns.map((item,j)=>j===i?{...item,label:e.target.value}:item))}),
@@ -416,7 +465,7 @@
     url.searchParams.set('target',target);
     return h(Fragment, null,
       h('div',{className:'rpi-line'},h('h2',null,'Field definitions'),link('Import to this Pod',url.href,'rpi-btn rpi-secondary')),
-      h(ContentExport, {target, fields}),
+      h(ContentExport, {key:target,target, fields}),
       h('div',{className:'rpi-filterbar'},
         label('Search fields',h('input',{type:'search',value:search,onChange:e=>setSearch(e.target.value)})),
         label('Field group',select('Field group',group,setGroup,[['','All groups'],...groups.map(g=>[g,g])]))),

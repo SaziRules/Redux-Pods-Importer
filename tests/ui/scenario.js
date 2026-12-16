@@ -182,6 +182,18 @@ window.testSection = async function testSection(section, calls, capture, measure
     await choose('Additional field','heading');
     await click('Add column');
     await choose('Label for post_name','Headline');
+    [...root.querySelectorAll('summary')].find(el=>el.textContent==='Saved export presets').click();
+    await wait(()=>calls.some(c=>c.route==='export-presets' && c.json.action==='list') && !byLabel('Export preset name').matches(':disabled'),'export preset library ready');
+    await choose('Export preset name','Daily drafts');
+    await click('Save export preset');
+    await wait(()=>root.textContent.includes('Export preset saved.'),'saved export selection');
+    await choose('Post status','pending');
+    await choose('File format','tsv');
+    await click('Apply export preset');
+    await wait(()=>byLabel('Post status')?.value==='draft' && byLabel('File format')?.value==='csv','restored export filters and format');
+    await check('Confirm removal of this export preset');
+    await click('Remove export preset');
+    await wait(()=>root.textContent.includes('Export preset removed.'),'removed saved export');
     await click('Download records');
     await wait(()=>completed && root.textContent.includes('Exported 2 records.'),'two-page export download');
     const csv=chunks.join('');

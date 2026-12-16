@@ -9,7 +9,7 @@ final class RPI_REST {
     public static function routes(): void {
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
-            'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
+            'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'export-presets'=>['POST','export_presets'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
             'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
@@ -249,6 +249,12 @@ final class RPI_REST {
         $config = $request->get_json_params();
         if (!is_array($config)) throw new RuntimeException('Choose an export configuration.');
         return RPI_Export::page($config);
+    }
+
+    public static function export_presets($request): array {
+        $data = $request->get_json_params();
+        if (!is_array($data)) throw new RuntimeException('Choose an export preset action.');
+        return RPI_Export::presets($data);
     }
 
     public static function presets($request): array {

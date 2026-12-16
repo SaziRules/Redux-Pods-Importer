@@ -114,6 +114,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
   const ok = (payload) => ({ ok: true, status: 200, json: async () => payload });
   const fail = (status, message) => ({ ok: false, status, json: async () => ({ message }) });
   let savedPreset = null;
+  let exportPreset = null;
   window.fetch = async (value, opts) => {
     const url = new URL(value, location.href);
     if (
@@ -132,6 +133,15 @@ window.installFixture = function installFixture(root, section, advanced = false)
       if (url.searchParams.has('source'))
         return ok({ schema: fields, mapping: suggestions, mapping_details: details });
       return ok(url.searchParams.get('pod') === 'lab_course' ? fields : [fields[0]]);
+    }
+    if (route==='export-presets') {
+      if (json.action==='save') exportPreset={id:'export-preset',revision:1,name:json.name,columns:json.columns,filter:json.filter,format:json.format};
+      if (json.action==='load') return ok(exportPreset);
+      if (json.action==='delete') {
+        if (!json.confirm) throw Error('Unconfirmed export preset removal');
+        exportPreset=null;
+      }
+      return ok({id:exportPreset?.id || '',presets:exportPreset?[exportPreset]:[]});
     }
     if (route === 'export') {
       if (json.pod !== 'lab_course' || json.filter.status !== 'draft') throw Error('Wrong export scope');

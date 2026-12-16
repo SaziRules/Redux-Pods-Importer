@@ -1404,7 +1404,7 @@
         cursor = state.cursor;
       }
     }
-    function start() {
+    function start(background = false) {
       if (!review || !approval || (review.plan.live && !allowLive) || review.plan.blocked || token) return;
       run('Import running…', async () => {
         let confirmed;
@@ -1418,7 +1418,12 @@
           throw new Error((problem.message || 'Confirmation failed.') + ' Run validation again before importing.');
         }
         setToken(confirmed.token);
-        await execute(confirmed.token, 0, review.plan.rows.length);
+        if (background) {
+          await api('queue', {body:{token:confirmed.token, action:'start', confirm:true, allow_live:allowLive}});
+          window.location.assign(historyUrl);
+        } else {
+          await execute(confirmed.token, 0, review.plan.rows.length);
+        }
       });
     }
     const status = !!busy;
@@ -1523,9 +1528,10 @@
                 ),
                 h(
                   Button,
-                  { primary: true, onClick: start, disabled: status || !approval || (review.plan.live > 0 && !allowLive) },
+                  { primary: true, onClick: () => start(), disabled: status || !approval || (review.plan.live > 0 && !allowLive) },
                   'Start import'
-                )
+                ),
+                h(Button, {onClick: () => start(true), disabled: status || !approval || (review.plan.live > 0 && !allowLive)}, 'Run in background')
               )
             )
       );

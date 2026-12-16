@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.1 · 2026-12-16
+
+- Store approved rows individually and offer durable background execution, pause and resume in the existing admin workspace.
+- Verify interrupted restores against the saved before image. Exercise real PHP worker death and lock contention on a dedicated WordPress database.
+
 ## 0.4.0-alpha.1 · 2026-12-11
 
 - Require a matching, owner-bound review before staging an import. Unsigned requests return a read-only preview. Previously staged unsigned jobs must be revalidated before processing another row.

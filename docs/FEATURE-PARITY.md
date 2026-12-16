@@ -50,3 +50,5 @@ The installed Free 9.3.4 readme identifies manual imports, supported field plugi
 Update this file with each delivered workflow. Record test runs in [test results](TEST-RESULTS.md) and milestone exit conditions in [roadmap](ROADMAP.md). New sources must feed the same review and recovery path. Keep unavailable operations out of the UI.
 
 Interrupted rollback now has an owner-confirmed verification action in Import History. It can close the pending restore after all mapped values agree with the before image. Crash coverage uses separate PHP workers on the disposable database. [Recovery behavior](RECOVERY.md)
+
+Version 0.5.0-alpha.1 stores approved rows individually and runs consented imports through an owner-bound background queue. Pause and resume work between acknowledged rows and survive expiration of both original transients. Recurring external-source schedules, streamed ingestion and paginated recovery receipts remain open. [Worker contract](ARCHITECTURE.md)

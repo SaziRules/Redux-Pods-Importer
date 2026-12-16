@@ -126,7 +126,7 @@
       });
     }
     const terminal = ['completed', 'stopped'].includes(detail?.status);
-    const mayResume = detail?.status === 'running' && detail.cursor < detail.total && !detail.pending;
+    const mayResume = !detail?.background && detail?.status === 'running' && detail.cursor < detail.total && !detail.pending;
     const snapshot = selectedRow?.snapshot;
     const number = selectedRow?.selected_row;
     const record = detail?.results?.find(item => item.row === number);
@@ -157,12 +157,21 @@
           terminal && record?.can_rollback && !record.rolled_back && h(Fragment, null,
             checkbox('Restore this row to its recorded values.', confirmed, setConfirmed, busy), approveLive,
             button('Restore row', () => rollback(number), busy || !confirmed || (needsLive && !allowLive)))),
+        detail.background && detail.status === 'running' && !selectedRow && h(Fragment, null,
+          h('p', null, 'Background job · ' + detail.queue_state),
+          detail.queue_error && note(detail.queue_error),
+          detail.queue_state === 'paused' && approveLive,
+          ['queued','paused'].includes(detail.queue_state) && button(detail.queue_state === 'paused' ? 'Resume background job' : 'Pause background job',
+            () => run('Updating background job…', async () => {
+              await api('queue', {body:{token:detail.token, action:detail.queue_state === 'paused' ? 'resume' : 'pause', confirm:true, allow_live:allowLive}});
+              await refresh(detail.token);
+            }), busy || (detail.queue_state === 'paused' && needsLive && !allowLive))),
         mayResume && !selectedRow && h(Fragment, null, checkbox('Continue this approved import from its saved position.', confirmed, setConfirmed, busy),
           approveLive, button('Continue import', resume, busy || !confirmed || (needsLive && !allowLive))),
         (terminal || detail.status === 'interrupted') && !selectedRow && h('details', {className: 'rpi-details'},
           h('summary', null, 'Remove recovery information'), checkbox('Permanently remove the history and recovery snapshots for this import.', confirmed, setConfirmed, busy),
           button('Remove import history', forget, busy || !confirmed)),
-        mayResume && !selectedRow && h('details', {className: 'rpi-details'}, h('summary', null, 'Stop remaining rows'),
+        detail.status === 'running' && !selectedRow && h('details', {className: 'rpi-details'}, h('summary', null, 'Stop remaining rows'),
           button('Stop import and keep history', () => run('Stopping import…', async () => {
             await api('discard', {body: {token: detail.token}}); await refresh(detail.token);
           }), busy, true)),

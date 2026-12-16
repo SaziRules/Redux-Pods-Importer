@@ -8,7 +8,7 @@ final class RPI_REST {
     public static function routes(): void {
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
-            'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
+            'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
             'history' => ['GET', 'history'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
@@ -86,6 +86,7 @@ final class RPI_REST {
         $delimiter = $request->get_param('delimiter') ?? ',';
         if (!is_string($delimiter)) throw new RuntimeException('Invalid delimiter.');
         $source = RPI_CSV::from_upload($file['tmp_name'], $file['name'], $delimiter);
+        RPI_Work::install();
         $csv = $source['csv'];
         $token = bin2hex(random_bytes(20));
         self::store($token, ['kind' => 'csv', 'csv' => $csv]);
@@ -178,10 +179,17 @@ final class RPI_REST {
         if ($blocked) throw new RuntimeException('Resolve the blocked records and validate again.', 409);
 
         $token = bin2hex(random_bytes(20));
-        self::store($token, ['kind' => 'plan', 'review_hash' => $hash, 'source' => $data['source'], 'pod' => $type, 'plan' => $plan, 'blocked' => $blocked, 'live' => $live]);
-        $source['active_plan'] = $token;
-        self::store($data['source'], $source);
-        if ($prior) self::discard_plan($prior);
+        RPI_Work::stage($token, $data['source'], $plan);
+        try {
+            self::store($token, ['kind'=>'plan','review_hash'=>$hash,'source'=>$data['source'],'pod'=>$type,
+                'row_count'=>count($plan),'blocked'=>$blocked,'live'=>$live]);
+            if ($prior) self::discard_plan($prior);
+            $source['active_plan'] = $token;
+            self::store($data['source'], $source);
+        } catch (Throwable $error) {
+            self::discard_plan($token);
+            throw $error;
+        }
         return ['token' => $token] + $summary;
     }
 
@@ -206,6 +214,7 @@ final class RPI_REST {
             $cursor = $job['cursor'] ?? 0;
             if ($expected > $cursor) throw new RuntimeException('Cursor is ahead of the saved import progress.', 409);
             if ($job && ($expected < $cursor || $job['status'] !== 'running')) return self::progress($job);
+            if (!empty($job['background'])) throw new RuntimeException('Use the background job controls in Import History.', 409);
             try {
                 $plan = self::load($token);
                 if (($plan['kind'] ?? '') !== 'plan' || $plan['blocked'] || empty($plan['source'])) {
@@ -214,8 +223,15 @@ final class RPI_REST {
                 if (empty($plan['review_hash'])) {
                     throw new RuntimeException('This plan predates mandatory review. Check import history and validate remaining rows again.', 409);
                 }
-                $source = self::source($plan['source']);
-                if (($source['active_plan'] ?? null) !== $token) throw new RuntimeException('Configuration was replaced. Review the latest preflight.', 409);
+                if (isset($plan['row_count'])) {
+                    $work = RPI_Work::state($token);
+                    if (!$work || $work['source_token'] !== $plan['source'] || (int)$work['expires'] <= time()) {
+                        throw new RuntimeException('The foreground approval expired or was replaced.', 410);
+                    }
+                } else {
+                    $source = self::source($plan['source']);
+                    if (($source['active_plan'] ?? null) !== $token) throw new RuntimeException('Configuration was replaced. Review the latest preflight.', 409);
+                }
             } catch (RuntimeException $error) {
                 if ($job) {
                     $job['status'] = 'stopped';
@@ -225,11 +241,51 @@ final class RPI_REST {
             }
             if ($plan['live'] && !$allow_live) throw new RuntimeException('Explicitly approve updates to live records.', 403);
             if (!$job) $job = RPI_Journal::start($token, $plan);
-            return self::apply_row($job, $plan['plan'][$cursor], $allow_live);
+            $item = isset($plan['row_count']) ? RPI_Work::item($token, $cursor) : $plan['plan'][$cursor];
+            return self::apply_row($job, $item, $allow_live);
         });
     }
 
-    private static function apply_row(array $job, array $item, bool $allow_live): array {
+    public static function queue($request): array {
+        $data = $request->get_json_params();
+        $token = $data['token'] ?? null;
+        RPI_Journal::key($token);
+        $action = $data['action'] ?? '';
+        if (($data['confirm'] ?? false) !== true || !in_array($action, ['start','pause','resume'], true)) {
+            throw new RuntimeException('Confirm a valid queue operation.');
+        }
+        return RPI_Journal::locked(static function () use ($token, $action, $data) {
+            $work = RPI_Work::state($token);
+            $job = RPI_Journal::find($token);
+            if ($job && $job['status'] !== 'running') return $job;
+            if (!$work) throw new RuntimeException('The reviewed job is unavailable.', 410);
+            $state = $work['state'];
+            if ($action === 'start' && $state === 'foreground') {
+                $plan = self::load($token);
+                if (($plan['kind'] ?? '') !== 'plan' || empty($plan['review_hash']) || $plan['blocked'] ||
+                    $plan['source'] !== $work['source_token'] || (int)$work['expires'] <= time()) {
+                    throw new RuntimeException('Review and approve the import again.', 409);
+                }
+                $allow_live = ($data['allow_live'] ?? false) === true;
+                if ($plan['live'] && !$allow_live) throw new RuntimeException('Approve live updates before queueing.', 403);
+                $job ??= RPI_Journal::start($token, $plan);
+                $job['background'] = true;
+                $job['live_consent'] = $allow_live;
+                RPI_Journal::save($job);
+                RPI_Work::transition($token, 'foreground', 'queued');
+            } elseif ($action === 'pause' && $state === 'queued') {
+                RPI_Work::transition($token, 'queued', 'paused');
+            } elseif ($action === 'resume' && $state === 'paused') {
+                if (!empty($job['live']) && ($data['allow_live'] ?? false) !== true) throw new RuntimeException('Approve live updates before resuming.', 403);
+                RPI_Work::transition($token, 'paused', 'queued');
+            } elseif (!$job || ($action === 'pause' ? $state !== 'paused' : $state !== 'queued')) {
+                throw new RuntimeException('The requested operation does not match the job state.', 409);
+            }
+            return self::history_detail($job);
+        });
+    }
+
+    public static function apply_row(array $job, array $item, bool $allow_live): array {
         $result = [
             'row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'status' => 'skipped',
             'message' => '', 'can_rollback' => false, 'rolled_back' => false,
@@ -276,6 +332,7 @@ final class RPI_REST {
             RPI_Journal::save($job);
         }
         self::revoke_session($token);
+        RPI_Work::remove($token);
     }
 
     private static function revoke_session(string $token): void {
@@ -294,6 +351,13 @@ final class RPI_REST {
             self::discard_plan($token);
             return ['discarded' => true];
         });
+    }
+
+    private static function history_detail(array $job): array {
+        if (!empty($job['background']) && $job['status'] === 'running') {
+            $job['queue_state'] = RPI_Work::state($job['token'])['state'] ?? 'unavailable';
+        }
+        return $job;
     }
 
     public static function history($request): array {
@@ -317,7 +381,7 @@ final class RPI_REST {
             }
             $job['snapshot'] = $snap;
         }
-        return $job;
+        return self::history_detail($job);
     }
 
     public static function rollback($request): array {
@@ -374,6 +438,7 @@ final class RPI_REST {
             if ($job['status'] === 'running') throw new RuntimeException('Stop the import before forgetting history.', 409);
             // Revoking the plan first prevents an old execute request from recreating the job.
             self::revoke_session($job['token']);
+            RPI_Work::remove($job['token']);
             RPI_Journal::forget($job);
             return ['forgotten' => true];
         });

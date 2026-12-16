@@ -1,0 +1,189 @@
+<?php
+if (!defined('ABSPATH')) exit;
+
+/** Immutable approved rows, addressed by owner, plan and ordinal. */
+final class RPI_Work {
+    private const VERSION = '1';
+    const TICK = 'rpi_process_import_queue';
+
+    private static function table(string $suffix): string {
+        global $wpdb;
+        return $wpdb->prefix . 'rpi_work_' . $suffix;
+    }
+
+    private static function installed(): bool {
+        return get_option('rpi_work_schema') === self::VERSION;
+    }
+
+    public static function install(): void {
+        if (self::installed()) return;
+        global $wpdb;
+        $charset = $wpdb->get_charset_collate();
+        $jobs = self::table('jobs');
+        $rows = self::table('rows');
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        dbDelta("CREATE TABLE $jobs (
+            token char(40) NOT NULL,
+            owner_id bigint(20) unsigned NOT NULL,
+            source_token char(40) NOT NULL,
+            state varchar(12) NOT NULL,
+            expires bigint(20) unsigned NOT NULL,
+            last_run bigint(20) unsigned NOT NULL,
+            PRIMARY KEY  (token),
+            KEY ready (state,last_run),
+            KEY expiration (expires)
+        ) ENGINE=InnoDB $charset;");
+        dbDelta("CREATE TABLE $rows (
+            token char(40) NOT NULL,
+            ordinal int unsigned NOT NULL,
+            payload longtext NOT NULL,
+            PRIMARY KEY  (token,ordinal)
+        ) ENGINE=InnoDB $charset;");
+        foreach ([$jobs,$rows] as $table) {
+            if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
+                throw new RuntimeException('Cannot install durable import storage.', 503);
+            }
+        }
+        update_option('rpi_work_schema', self::VERSION, false);
+    }
+
+    public static function activate(): void {
+        self::install();
+        self::schedule();
+    }
+
+    public static function stage(string $token, string $source, array $items): void {
+        if (!self::installed()) throw new RuntimeException('Open the importer in WordPress admin to upgrade its job storage.', 503);
+        self::schedule();
+        global $wpdb;
+        $jobs = self::table('jobs');
+        $rows = self::table('rows');
+        // Publish the header only after all rows exist. This also works inside an outer transaction.
+        if (!$wpdb->insert($jobs, ['token'=>$token,'owner_id'=>get_current_user_id(),'source_token'=>$source,
+                'state'=>'building','expires'=>time()+HOUR_IN_SECONDS,'last_run'=>0])) {
+            throw new RuntimeException('Cannot store the approved job.', 503);
+        }
+        try {
+            foreach ($items as $ordinal=>$item) {
+                $payload = wp_json_encode($item, JSON_UNESCAPED_UNICODE);
+                if ($payload === false || !$wpdb->insert($rows, ['token'=>$token,'ordinal'=>$ordinal,'payload'=>$payload])) {
+                    throw new RuntimeException('Cannot store an approved row.', 503);
+                }
+            }
+            if ($wpdb->update($jobs, ['state'=>'foreground'], ['token'=>$token,'state'=>'building']) !== 1) {
+                throw new RuntimeException('Cannot publish the completed plan.', 503);
+            }
+        } catch (Throwable $error) {
+            self::remove($token);
+            throw $error;
+        }
+    }
+
+    public static function state(string $token): ?array {
+        global $wpdb;
+        if (!self::installed()) return null;
+        $jobs = self::table('jobs');
+        $row = $wpdb->get_row($wpdb->prepare("SELECT state, expires, source_token FROM $jobs WHERE token=%s AND owner_id=%d",
+            $token, get_current_user_id()), ARRAY_A);
+        if ($wpdb->last_error) throw new RuntimeException('Cannot read approved job storage.', 503);
+        return $row;
+    }
+
+    public static function item(string $token, int $ordinal): array {
+        global $wpdb;
+        $jobs = self::table('jobs');
+        $rows = self::table('rows');
+        $value = $wpdb->get_var($wpdb->prepare("SELECT r.payload FROM $rows r JOIN $jobs j ON j.token=r.token
+            WHERE j.owner_id=%d AND j.token=%s AND r.ordinal=%d", get_current_user_id(), $token, $ordinal));
+        $item = is_string($value) ? json_decode($value, true) : null;
+        if (!is_array($item)) throw new RuntimeException('The approved row is unavailable. Inspect import history.', 409);
+        return $item;
+    }
+
+    public static function transition(string $token, string $from, string $to): void {
+        global $wpdb;
+        $updated = $wpdb->update(self::table('jobs'), ['state'=>$to,'expires'=>0,'last_run'=>time()],
+            ['owner_id'=>get_current_user_id(),'token'=>$token,'state'=>$from]);
+        if ($updated !== 1) throw new RuntimeException('The job state changed. Refresh import history.', 409);
+    }
+
+    public static function remove(string $token): void {
+        global $wpdb;
+        if (!self::state($token)) return;
+        if ($wpdb->update(self::table('jobs'), ['state'=>'deleting', 'expires'=>time()], ['token'=>$token,'owner_id'=>get_current_user_id()]) === false ||
+            $wpdb->delete(self::table('rows'), ['token'=>$token]) === false ||
+            $wpdb->delete(self::table('jobs'), ['token'=>$token,'owner_id'=>get_current_user_id()]) === false) {
+            throw new RuntimeException('Cannot clear approved row storage. Retry before removing recovery information.', 503);
+        }
+    }
+
+    public static function schedules(array $periods): array {
+        $periods['rpi_minute'] = ['interval'=>60,'display'=>'Redux import queue'];
+        return $periods;
+    }
+
+    private static function schedule(): void {
+        if (!wp_next_scheduled(self::TICK)) {
+            $result = wp_schedule_event(time()+60, 'rpi_minute', self::TICK, [], true);
+            if (is_wp_error($result) || !$result) throw new RuntimeException('WordPress could not schedule import maintenance.', 503);
+        }
+    }
+
+    public static function tick(): void {
+        if (!self::installed()) return;
+        global $wpdb;
+        $table = self::table('jobs');
+        $previous = get_current_user_id();
+        $deadline = microtime(true)+12;
+        try {
+            for ($n=0; $n<20 && microtime(true)<$deadline; $n++) {
+                $entry = $wpdb->get_row($wpdb->prepare("SELECT token, owner_id FROM $table
+                    WHERE state='queued' OR (expires>0 AND expires<=%d) ORDER BY last_run, token LIMIT 1", time()), ARRAY_A);
+                if (!$entry) break;
+                $owner = (int)$entry['owner_id'];
+                wp_set_current_user($owner);
+                try {
+                    RPI_Journal::locked(static function () use ($owner, $entry, $wpdb, $table) {
+                        $token = $entry['token'];
+                        $state = self::state($token);
+                        if (!$state) return [];
+                        if ($state['expires'] && (int)$state['expires'] <= time()) {
+                            self::remove($token);
+                            return [];
+                        }
+                        if ($state['state'] !== 'queued') return [];
+                        if (!user_can($owner, 'manage_options')) {
+                            self::transition($token, 'queued', 'paused');
+                            return [];
+                        }
+                        $job = RPI_Journal::require_job($token);
+                        if ($job['status'] === 'running') {
+                            try {
+                                $item = self::item($token, $job['cursor']);
+                            } catch (RuntimeException $error) {
+                                self::transition($token, 'queued', 'paused');
+                                $job['queue_error'] = $error->getMessage();
+                                RPI_Journal::save($job);
+                                return [];
+                            }
+                            $progress = RPI_REST::apply_row($job, $item, (bool)$job['live_consent']);
+                            if (!$progress['done'] && !$progress['stopped']) {
+                                $wpdb->update($table, ['last_run'=>time()], ['token'=>$token]);
+                                return [];
+                            }
+                        }
+                        self::remove($token);
+                        return [];
+                    });
+                } catch (RuntimeException $error) {
+                    // A concurrent writer or unavailable database leaves the durable cursor for the next tick.
+                    break;
+                }
+            }
+        } finally {
+            wp_set_current_user($previous);
+        }
+    }
+}
+add_filter('cron_schedules', [RPI_Work::class, 'schedules']);
+add_action(RPI_Work::TICK, [RPI_Work::class, 'tick']);

@@ -137,6 +137,14 @@ class RPI_Engine {
         return $item['id'];
     }
 }
+// The integration suite exercises the SQL implementation on a real database.
+class RPI_Work {
+    private static $plans = [];
+    public static function stage($token, $source, $items) { self::$plans[RPI_Journal::key($token)] = ['source_token'=>$source,'expires'=>time()+3600,'state'=>'foreground','items'=>$items]; }
+    public static function state($token) { return self::$plans[RPI_Journal::key($token)] ?? null; }
+    public static function item($token, $ordinal) { return self::state($token)['items'][$ordinal]; }
+    public static function remove($token) { unset(self::$plans[RPI_Journal::key($token)]); }
+}
 require __DIR__ . '/../includes/rest.php';
 
 function expect_state($ok, $label) {

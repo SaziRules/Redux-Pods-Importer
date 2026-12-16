@@ -85,7 +85,7 @@ final class RPI_Journal {
         }
         $job = [
             'token' => $token, 'pod' => $plan['pod'], 'started' => time(), 'status' => 'running',
-            'live' => $plan['live'], 'cursor' => 0, 'total' => count($plan['plan']),
+            'live' => $plan['live'], 'cursor' => 0, 'total' => $plan['row_count'] ?? count($plan['plan']),
             'pending' => null, 'results' => [],
         ];
         self::save($job);

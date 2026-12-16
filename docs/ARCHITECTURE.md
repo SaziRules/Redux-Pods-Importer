@@ -1,5 +1,11 @@
 # Architecture
 
+## Portable relationship restoration
+
+The package reader inspects populated, internal post relationships during JSON Lines validation. It starts with required dependencies and adds optional ones as long as the target can be imported first. An optional field that would close a cycle is deferred. A required-only cycle stays in the record review and is identified as needing existing targets. The complete source and native definition remain available for populated destinations.
+
+Each phase forks an owner-bound source. A deferred-field review uses the normal schema, signed plans, record permissions, active-status checks, native writes, receipts and rollback. Its allowed destinations are the original slug and the deferred relationship fields, with the original column names. It uses update-only matching and preserves blanks. A missing record blocks approval. The same restrictions apply to inline and disk-backed sources.
+
 ## Native identity and Yoast index verification
 
 A site- and ID-scoped final WordPress post-data filter reapplies the original raw GUID and both publication dates during each native write. The writer removes the filter in a finally block and verifies the unchanged fields. For published SEO writes the receipt reads the provider’s index table and reports missing or differing fields. The read path avoids the provider ORM’s automatic migrations. A confirmed single-post CLI refresh delegates writes to Yoast, rechecks native values and respects the provider environment setting.

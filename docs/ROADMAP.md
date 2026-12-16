@@ -1,6 +1,6 @@
 # Development plan and release gates
 
-Alpha.31 delivers portable Pod definitions and record sets from History. Empty-site acceptance covers schema creation, parent-first record review, native HTML and cross-database relationships. The next transfer work includes portable attachment binaries, support for cyclic references and qualification of the packaged workflow on MariaDB and Chromium. [Parity register](FEATURE-PARITY.md) · [Test ledger](TEST-RESULTS.md)
+Alpha.31 delivers portable Pod definitions and record sets from History. Empty-site acceptance covers schema creation, parent-first record review, native HTML and cross-database relationships. Alpha.32 restores optional cyclic references after the target records exist. The next transfer work includes portable attachment binaries, required-only cycle handling on an empty site and qualification on MariaDB and Chromium. [Parity register](FEATURE-PARITY.md) · [Test ledger](TEST-RESULTS.md)
 
 
 | Order | Deliverable | Measurable acceptance |

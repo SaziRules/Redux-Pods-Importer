@@ -411,6 +411,26 @@ window.testSection = async function testSection(section, calls, capture, measure
     return;
   }
 
+  if (window.fixtureCycles) {
+    const input=await wait(()=>root.querySelector('input[type=file]'),'package upload');
+    Object.defineProperty(input,'files',{configurable:true,value:[new File(['PK'],'circular.pods.zip')]});
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+    await click('Upload and preview');
+    await wait(()=>root.textContent.includes('Restore circular relationships'),'ordered package steps');
+    await click('Create 1 missing Pod and continue');
+    await click('Review lab_course relationships');
+    const field=await wait(()=>{const el=byLabel('parent');return el?.checked && el;},'original relationship mapping');
+    field.click();
+    assert(button('Run validation').disabled,'A relationship pass could proceed with no relationships');
+    field.click();
+    await click('Run validation');
+    const request=await wait(()=>calls.find(c=>c.route==='preflight' && c.json.source==='cycle-source'),'relationship-only preflight');
+    assert(request.json.pod==='lab_course' && request.json.options.mode==='update' && request.json.options.match_by==='post_name' &&
+      request.json.options.preserve_blank===true && request.json.mapping.parent==='parent' && Object.keys(request.json.mapping).length===2,
+      'Package relationship review did not preserve the reviewed update scope');
+    return;
+  }
+
   if (RPI_CONFIG.editImport) {
     await wait(()=>byLabel('Import name')?.value==='Original import','reopen existing import');
     await choose('Import name','Changed import name');

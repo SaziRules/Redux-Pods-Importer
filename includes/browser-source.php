@@ -13,13 +13,13 @@ final class RPI_Browser_Source {
         return min(wp_max_upload_size(), in_array($format,self::FORMATS,true) ? self::MAX_BYTES : RPI_Engine::MAX_BYTES);
     }
 
-    public static function from_file(string $path,string $name,string $delimiter,string $worksheet,int $header): array {
+    public static function from_file(string $path,string $name,string $delimiter,string $worksheet,int $header,?callable $observe=null): array {
         $format=strtolower(pathinfo($name,PATHINFO_EXTENSION));
         $size=filesize($path);
         if (!$size || $size>self::byte_limit($format)) {
             throw new RuntimeException('The file is empty or exceeds the upload limit for this format.');
         }
-        if (in_array($format,self::FORMATS,true)) return self::read($path,$format,$delimiter);
+        if (in_array($format,self::FORMATS,true)) return self::read($path,$format,$delimiter,$observe);
         return RPI_CSV::from_upload($path,$name,$delimiter,$worksheet,$header);
     }
 
@@ -44,7 +44,7 @@ final class RPI_Browser_Source {
         return $row;
     }
 
-    public static function read(string $path,string $format,string $delimiter): array {
+    public static function read(string $path,string $format,string $delimiter,?callable $observe=null): array {
         $stream=fopen($path,'rb');
         if (!$stream) throw new RuntimeException('Cannot read the uploaded file.');
         try {
@@ -54,6 +54,14 @@ final class RPI_Browser_Source {
             $table=self::table($stream,$format,$delimiter);
             $headers=$table['headers'];
             $input=$table['rows'];
+            if ($observe!==null) {
+                $input=(static function ($rows) use ($observe) {
+                    foreach ($rows as $row) {
+                        if ($observe!==null && !$observe($row)) $observe=null;
+                        yield $row;
+                    }
+                })($input);
+            }
             $prefix=[];
             $inline_limit=min(RPI_Engine::MAX_ROWS,intdiv(RPI_Engine::MAX_CELLS,count($headers)));
             if ($bytes<=RPI_Engine::MAX_BYTES) {

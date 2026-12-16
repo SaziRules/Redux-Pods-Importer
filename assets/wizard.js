@@ -259,6 +259,7 @@
   function PackageReview({bundle, busy, prepare, select, close}) {
     const missing=bundle.definitions.filter(def=>!def.exists);
     const ready=bundle.ready;
+    const circular=bundle.datasets.filter(set=>set.deferred?.length);
     return h('section',{className:'rpi-section','aria-label':'Pods package'},
       h('h2',null,'Pods package'),
       bundle.definitions.map(def=>h('details',{key:def.name,className:'rpi-details'},
@@ -268,7 +269,14 @@
       !ready && h('p',null,'Review the definitions before continuing. Record changes have a separate review.'),
       bundle.datasets.map(set=>h('div',{key:set.pod,className:'rpi-line'},
         h('p',null,set.pod+' · '+set.count+' records'+(set.requires.length ? ' · Requires '+set.requires.join(', ') : '')),
-        ready && h(Button,{disabled:busy,onClick:()=>select(set.pod)},'Review '+set.pod+' records'))),
+        set.requires_existing?.length>0 && h('p',null,'Required circular relationships need existing targets: '+set.requires_existing.join(', ')),
+        ready && h(Button,{disabled:busy,onClick:()=>select(set.pod,'records')},'Review '+set.pod+' records'),
+        ready && set.deferred?.length>0 && h('details',null,h('summary',null,'Targets already exist'),
+          h(Button,{disabled:busy,onClick:()=>select(set.pod,'full')},'Review complete '+set.pod+' rows')))),
+      circular.length>0 && h(Fragment,null,h('h3',null,'Restore circular relationships'),
+        h('p',null,'Import the records above first, then restore these fields using the destination record IDs.'),
+        circular.map(set=>h('div',{key:set.pod,className:'rpi-line'},h('p',null,set.pod+' · '+set.deferred.join(', ')),
+          ready && h(Button,{disabled:busy,onClick:()=>select(set.pod,'relationships')},'Review '+set.pod+' relationships')))),
       ready && h('p',null,'Review parent records first. In Mapping, choose any canonical URL or conflicting Pods and Yoast fields explicitly.'),
       h(Actions,null,!ready && h(Button,{primary:true,disabled:busy,onClick:prepare},
         missing.length?'Create '+missing.length+' missing '+(missing.length===1?'Pod':'Pods')+' and continue':'Use existing definitions'),
@@ -305,6 +313,7 @@
     pods,
     pod,
     choosePod,
+    packageScope,
     schema,
     loading,
     retry,
@@ -333,7 +342,8 @@
         h('legend', null, 'Import strategy'),
         h('div', {className:'rw-choice-grid'}, strategies.map(([value, title, detail]) =>
           h(ChoiceCard, {key:value, name:'rpi-strategy', value, checked:mode===value, onChange:setMode, title, detail})))),
-      h(PodChooser, {pods, value:pod, onChange:choosePod, busy}),
+      h(PodChooser, {pods:packageScope?pods.filter(item=>item.name===pod):pods,value:pod,onChange:choosePod,busy}),
+      packageScope && h(Note,null,'The relationship review will restore these fields after the records exist: '+Object.keys(packageScope.fields).join(', ')),
       h(
         'div',
         { className: 'rw-grid' },
@@ -344,7 +354,7 @@
             name: 'Match records by',
             value: identities.length ? match : '',
             onChange: setMatch,
-            disabled: !schema || loading,
+            disabled: !schema || loading || !!packageScope,
             options: identities.length ? identities.map((f) => [f.key, f.label]) : [['', 'Select a destination first']]
           })
         ),
@@ -1618,13 +1628,14 @@
         refreshPods?.();
       });
     }
-    function selectPackageRecords(type) {
+    function selectPackageRecords(type,phase) {
       run('Opening package records…',async()=>{
-        const selected=await api('package-source',{body:{package:bundle.package,pod:type}});
+        const selected=await api('package-source',{body:{package:bundle.package,pod:type,phase}});
         setToken('');setProgress(null);setRules([]);setSeparator('|');setPreserve(true);
         choosePod(type);
         acceptSource(selected);
-        go(1);
+        if (phase==='relationships') setMode('update');
+        go(phase==='relationships'?2:1);
       });
     }
     function resetSource() {
@@ -1934,6 +1945,7 @@
         break;
       case 1:
         content = h(Configure, {
+          packageScope:source?.package_scope,
           pods,
           pod,
           choosePod,
@@ -2009,6 +2021,15 @@
       case 5:
         content = h(Results, { packageOpen:!!bundle, state: progress, editUrl, downloadReport, historyUrl, reset: resetSource, busy: status });
         break;
+    }
+    if ((step===1 || step===2) && source?.package_scope?.phase==='relationships') {
+      const fields=Object.keys(source.package_scope.fields);
+      content=h(Fragment,null,h('h2',null,'Review circular relationships'),
+        h('p',null,'Update existing '+pod+' records by slug. Blank cells preserve the current selection.'),
+        fields.map(key=>h('label',{key,className:'rw-check'},h('input',{type:'checkbox',checked:mapping[key]===key,
+          disabled:status || !schema,onChange:event=>setField(key,event.target.checked?key:'')}),' '+key)),
+        h(Actions,null,h(Button,{disabled:status,onClick:resetSource},bundle?'Back to package':'Back to source'),
+          h(Button,{primary:true,disabled:status || !schema || !fields.some(key=>mapping[key]===key),onClick:validate},'Run validation')));
     }
     return h(
       'div',

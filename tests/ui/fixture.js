@@ -148,6 +148,17 @@ window.installFixture = function installFixture(root, section, advanced = false)
     const route = (url.searchParams.get('rest_route') || url.pathname).split('/').pop();
     const json = typeof opts.body === 'string' ? JSON.parse(opts.body) : {};
     calls.push({ route, json, query: Object.fromEntries(url.searchParams) });
+    if (window.fixtureCycles) {
+      if (route==='upload' && opts.body.get('file').name==='circular.pods.zip') return ok({
+        package:'cycle-package',primary:'lab_course',definitions:[{name:'lab_course',label:'Courses',fields:['parent'],exists:false}],
+        datasets:[{pod:'lab_course',count:2,requires:[],deferred:['parent'],requires_existing:[]}]});
+      if (route==='prepare-package' && json.confirm) return ok({ready:true});
+      if (route==='package-source' && json.phase==='relationships') return ok({token:'cycle-source',headers:['post_name','parent'],
+        count:2,sample:[{post_name:'course-one',parent:'slug:course-two'}],package_scope:{phase:'relationships',pod:'lab_course',fields:{parent:'lab_course'}}});
+      if (route==='schema' && url.searchParams.get('source')==='cycle-source') return ok({
+        schema:fields.filter(f=>['post_name','parent'].includes(f.key)),mapping:{post_name:'post_name',parent:'parent'},mapping_details:{}});
+      if (route==='preflight' && json.source==='cycle-source') return ok({rows:[],counts:{create:0,update:0,skip:0},blocked:0,live:0,total:0,review_hash:'cycle-review'});
+    }
     if (route === 'pods') return ok(pods);
     if (route === 'schema') {
       if (!pods.some((pod) => pod.name === url.searchParams.get('pod'))) throw Error('Unknown Pod');

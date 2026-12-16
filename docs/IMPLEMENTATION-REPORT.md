@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.31` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.32` · Local development candidate
+
+Alpha.32 identifies circular links while decoding package rows. It preserves required fields in the record pass and offers a signed update-only review for optional links that need destination IDs. The relationship pass has its own receipt and supports native row rollback. [Package acceptance](TEST-RESULTS.md)
 
 Alpha.31 downloads native Pod definitions and record data together from Import History. A fresh WordPress installation recreated all three fixture Pods and 133 fields from the downloaded archive. The browser then imported both records, preserving HTML and resolving the parent to its new ID. The three Miracle Plumbing package inventories were checked privately against the post-import database export. [Acceptance details](TEST-RESULTS.md)
 

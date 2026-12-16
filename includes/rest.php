@@ -81,7 +81,9 @@ final class RPI_REST {
         $schema = RPI_Engine::schema((string)$request->get_param('pod'));
         $token = $request->get_param('source');
         if ($token === null) return array_values($schema);
-        $headers = self::source($token,false,true)['csv']['headers'];
+        $source=self::source($token,false,true);
+        $headers=$source['csv']['headers'];
+        if (isset($source['info']['package_scope'])) $schema=RPI_Bundle_Relationships::fields($source['info']['package_scope'],(string)$request->get_param('pod'),$schema);
         return [
             'schema' => array_values($schema), 'mapping' => RPI_Engine::auto_map($headers, $schema),
             'mapping_details' => RPI_Engine::mapping_details($headers, $schema),
@@ -99,11 +101,11 @@ final class RPI_REST {
     }
 
     /** Called after PHP multipart provenance and the authenticated REST boundary have been checked. */
-    public static function read_upload(string $path,string $name,$delimiter,$worksheet,$header): array {
+    public static function read_upload(string $path,string $name,$delimiter,$worksheet,$header,?callable $observe=null): array {
         if (str_ends_with(strtolower($name),'.pods.zip')) return RPI_Bundle::open($path);
         if (!is_string($delimiter)) throw new RuntimeException('Invalid delimiter.');
         if (!is_string($worksheet) || (!is_int($header) && (!is_string($header) || !ctype_digit($header)))) throw new RuntimeException('Invalid worksheet selection.');
-        $source=RPI_Browser_Source::from_file($path,$name,$delimiter,$worksheet,(int)$header);
+        $source=RPI_Browser_Source::from_file($path,$name,$delimiter,$worksheet,(int)$header,$observe);
         if (isset($source['worksheets'])) return $source;
         return self::intake($source,$name);
     }
@@ -171,9 +173,10 @@ final class RPI_REST {
         return ['token'=>$token,'headers'=>$csv['headers'],'count'=>count($csv['rows']),'sample'=>array_slice($csv['rows'],0,2)]+$info;
     }
 
-    public static function fork_source(string $source,string $name='Package records'): array {
+    public static function fork_source(string $source,string $name='Package records',?array $scope=null): array {
         $session=self::source($source);
         unset($session['active_plan']);
+        if ($scope!==null) $session['info']['package_scope']=$scope;
         $token=bin2hex(random_bytes(20));
         if (isset($session['dataset'])) return self::attach_source($token,$session);
         $info=$session['info']??['name'=>$name,'format'=>'','delimiter'=>null];
@@ -225,7 +228,12 @@ final class RPI_REST {
                 $source = self::source($data['source']??null,false,true);
                 $pod = $data['pod']??null;
                 if (!is_string($pod)) throw new RuntimeException('Choose a destination.');
-                $setup['configuration'] = RPI_Presets::configuration($data,RPI_Engine::schema($pod),$source['csv']['headers']);
+                $schema=RPI_Engine::schema($pod);
+                $setup['configuration'] = RPI_Presets::configuration($data,$schema,$source['csv']['headers']);
+                if (isset($source['info']['package_scope'])) {
+                    RPI_Bundle_Relationships::check($source['info']['package_scope'],$pod,$schema,
+                        array_filter($setup['configuration']['mapping'],static fn($column)=>$column!==''),$setup['configuration']['options']);
+                }
                 $setup['pod'] = $pod;
                 if ($source['kind']==='csv') {
                     $setup['source'] = $data['source'];
@@ -307,6 +315,9 @@ final class RPI_REST {
             (isset($options['preserve_blank']) && !is_bool($options['preserve_blank']))) {
             throw new RuntimeException('Invalid preflight configuration.');
         }
+        if (isset($source['info']['package_scope'])) {
+            RPI_Bundle_Relationships::check($source['info']['package_scope'],$type,RPI_Engine::schema($type),$mapping,$options);
+        }
         $origin = $data['revision_of']??null;
         if ($origin!==null) {
             $original = RPI_Journal::require_job($origin);
@@ -331,10 +342,14 @@ final class RPI_REST {
             $table['rows']=RPI_Browser_Source::rows($data['source'],$table['headers'],$source['dataset']);
         }
         $hash = '';
+        $restoring_links=($source['info']['package_scope']['phase']??null)==='relationships';
         // Both review transports and admission consume exactly the same sequence of private rows.
-        $items = (static function () use ($type,$table,$indexed,$mapping,$options,$digest,$data,$preview,$compact,$emit,&$summary,&$hash) {
+        $items = (static function () use ($type,$table,$indexed,$restoring_links,$mapping,$options,$digest,$data,$preview,$compact,$emit,&$summary,&$hash) {
             $keys = array_flip(['row','slug','id','action','status','errors','warnings','changes']);
             foreach (RPI_Engine::plan_rows($type,$table,$mapping,$options,$indexed ? RPI_Browser_Source::MAX_BYTES : RPI_Engine::MAX_BYTES) as $item) {
+                if ($restoring_links && !$item['id'] && $item['action']==='skip') {
+                    $item['errors'][]='Import the packaged record before restoring its relationships.';
+                }
                 ++$summary['total'];
                 if ($item['errors']) ++$summary['blocked'];
                 if ($item['action'] === 'update' && in_array($item['status'] ?? '',RPI_Engine::LIVE_STATUSES,true)) ++$summary['live'];

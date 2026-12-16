@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/bundle-relationships.php';
 
 /** A portable archive contains native Pods definitions and one JSON Lines file per destination. */
 final class RPI_Bundle {
@@ -155,8 +156,8 @@ final class RPI_Bundle {
                 if (!$definition) throw new RuntimeException("The $type definition disappeared.",409);
                 $definitions[]=$definition;
                 foreach ($definition['groups']??[] as $group) foreach ($group['fields']??[] as $field) {
-                    $target=$field['pick_val']??'';
-                    if (($field['pick_object']??'')==='post_type' && in_array($target,$discovered,true) && !in_array($target,$names,true)) $names[]=$target;
+                    $target=RPI_Bundle_Relationships::post_target($definition,$field);
+                    if ($target!==null && in_array($target,$discovered,true) && !in_array($target,$names,true)) $names[]=$target;
                 }
             }
             $native=self::json(['@meta'=>['version'=>PODS_VERSION],'pods'=>$definitions]);
@@ -332,6 +333,7 @@ final class RPI_Bundle {
             $inventory=self::inventory($definitions);
             $bytes=$zip->statName('pods.json')['size']+$zip->statName(self::MANIFEST)['size'];
             $count=$cells=0;
+            $references=[];
             foreach ($tables as $type=>$spec) {
                 if (!is_array($spec) || !isset($definitions[$type]) || !is_int($spec['count']??null) || $spec['count']<1 ||
                     !is_array($spec['requires']??null) || array_filter($spec['requires'],static fn($key)=>!is_string($key) || !isset($tables[$key]))) throw new RuntimeException('Invalid package record inventory.');
@@ -347,7 +349,9 @@ final class RPI_Bundle {
                     if (stream_copy_to_stream($input,$temp,$entry['size']+1)!==$entry['size'] || !feof($input)) throw new RuntimeException('Incomplete package data.');
                     $file=stream_get_meta_data($temp)['uri'];
                     if (hash_file('sha256',$file)!==($spec['sha256']??null)) throw new RuntimeException("The records for $type differ from the package manifest.");
-                    $source=RPI_REST::read_upload($file,$type.'.jsonl',',','',1);
+                    $references[$type]=[];
+                    $observe=RPI_Bundle_Relationships::observer($definitions[$type],$tables,$references[$type]);
+                    $source=RPI_REST::read_upload($file,$type.'.jsonl',',','',1,$observe);
                     $sources[$type]=$source;
                     $cells+=$source['count']*count($source['headers']);
                     if ($source['count']!==$spec['count'] || !in_array('post_name',$source['headers'],true) || $cells>RPI_Browser_Source::MAX_CELLS) {
@@ -357,19 +361,11 @@ final class RPI_Bundle {
             }
             $token=bin2hex(random_bytes(20));
             $key=RPI_Journal::key($token).'_bundle';
-            if (!set_transient($key,['definitions'=>$definitions,'version'=>$native['@meta']['version'],'sources'=>$sources,'tables'=>$tables],HOUR_IN_SECONDS)) {
+            $plan=RPI_Bundle_Relationships::plan($tables,$references);
+            if (!set_transient($key,['definitions'=>$definitions,'version'=>$native['@meta']['version'],'sources'=>$sources,'deferred'=>$plan['deferred']],HOUR_IN_SECONDS)) {
                 throw new RuntimeException('Cannot retain the package preview.',503);
             }
-            $sets=[];
-            $visited=[];
-            $visit=static function (string $type) use (&$visit,&$visited,&$sets,$tables) {
-                if (isset($visited[$type])) return;
-                $visited[$type]=true;
-                foreach ($tables[$type]['requires'] as $parent) $visit($parent);
-                $sets[]=['pod'=>$type,'count'=>$tables[$type]['count'],'requires'=>$tables[$type]['requires']];
-            };
-            foreach (array_keys($tables) as $type) $visit($type);
-            return ['package'=>$token,'primary'=>$primary,'definitions'=>$inventory,'datasets'=>$sets];
+            return ['package'=>$token,'primary'=>$primary,'definitions'=>$inventory,'datasets'=>$plan['datasets']];
         } catch (Throwable $error) {
             foreach ($sources as $source) {
                 RPI_Work::remove($source['token']);
@@ -418,7 +414,12 @@ final class RPI_Bundle {
             if (!is_array($package)) throw new RuntimeException('The package preview expired. Upload it again.',410);
             $type=$data['pod']??null;
             if (empty($package['prepared']) || !is_string($type) || !isset($package['sources'][$type])) throw new RuntimeException('Select a reviewed package data set.',409);
-            return RPI_REST::fork_source($package['sources'][$type]['token']);
+            $phase=$data['phase']??'full';
+            if (!in_array($phase,['full','records','relationships'],true)) throw new RuntimeException('Unknown package review step.');
+            $fields=$package['deferred'][$type]??[];
+            if ($phase==='relationships' && !$fields) throw new RuntimeException('This Pod has no deferred relationships.',409);
+            $scope=$phase!=='full' && $fields ? ['phase'=>$phase,'pod'=>$type,'fields'=>$fields] : null;
+            return RPI_REST::fork_source($package['sources'][$type]['token'],'Package records',$scope);
         });
     }
 }

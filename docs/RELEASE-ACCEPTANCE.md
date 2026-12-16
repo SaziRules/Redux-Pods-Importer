@@ -1,5 +1,9 @@
 # Release acceptance
 
+## Published alpha.9 package
+
+Commit `080211b` on `develop` contains the tested alpha.9 release. The published acceptance job passed on WordPress 6.8.3, PHP 8.2.29 and MariaDB 10.11.11. Chromium at 1280 and 375 px used native WordPress HTTP endpoints, completed a signed import, downloaded the report, edited the saved import and deleted it after confirmation. The 31-file plugin ZIP has SHA-256 `2401b2d0709a2d7be3f466590dbcd249542d37c36776e482b3d3e58ff4b21aa0`. The build-time qualification note in the ZIP predates this result. [GitHub acceptance run](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49803778299) · [Tested build artifact](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49803778299/artifacts/17004141858)
+
 ## December 16 private staging run
 
 A private copy of the Redux Labs SQL backup restored all 60 tables and 16,808 rows. Per-table counts matched the dump. The copy ran WordPress 7.2, Pods 3.3.9.2, Hello Elementor, Elementor 4.4.3, Elementor Pro 4.2.1 and Yoast 29.0 on SQLite. HTTP calls and mail were disabled. Tests entered WordPress through its PHP request and template APIs. The supplied public domain was outside the test.
@@ -12,7 +16,7 @@ A private copy of the Redux Labs SQL backup restored all 60 tables and 16,808 ro
 | Area services | The original 80-row review blocked 10 rows on one unresolved parent identity. A separately reviewed batch of 70 matching children produced 70 drafts and 3,555 verified values. A fresh WordPress process independently resolved all 140 parent IDs against the source slugs. The operator excluded the unmatched service and its ten dependent rows. All 140 links in the approved population passed. |
 | Rendering and indexing | A fresh front-end request for each of the five matched services resolved to the original ID. The installed Elementor Pro Pods tags returned the expected heading and body across all four required fields on all five services. All twenty values also appeared in the output of native Elementor heading and text-editor widgets instantiated on the clone. The comparison used WordPress typography and ignored layout whitespace. Each rendered Yoast title, description and canonical path matched its record. The backup has no published service-specific Elementor template using those tags, so its actual template placement remains unverified. After enabling Yoast’s local indexing filter and reindexing the copy, the rendered document had exactly one matching title and description and one canonical tag. |
 | Content preservation | Standard post, page and Elementor template records, their stored content and non-cache metadata, service identity and protected builder/thumbnail metadata matched the backup. Rendering populated Elementor’s CSS, element and page-assets caches. |
-| Qualification boundary | The local database adapter and PHP request harness do not qualify the new changes on MariaDB, authenticated HTTP or the hosted installation. The published URL alone supplied no connected staging session. |
+| Qualification boundary | The client-data run used a private SQLite clone. The published MariaDB and HTTP tests used synthetic data. The supplied website URL did not provide an authenticated hosted staging session. |
 
 The operator explicitly retained the existing published service and excluded its unmatched source row and ten child rows. The accepted staging population is five matched services, ten areas and seventy area services. The private database and source data stay outside the product repository.
 

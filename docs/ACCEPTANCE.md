@@ -1,9 +1,11 @@
 # Acceptance & rollout
 
-## Offline checks (executed for this package)
+The [current release acceptance report](RELEASE-ACCEPTANCE.md) records the alpha.9 MariaDB, Chromium and private backup results. The checklist below originated with the early offline build.
+
+## Original offline checks
 PHP lint, Node syntax check, isolated CSV/parser/mapping/boolean/number smoke tests. Actual supplied CSV and Pods export files checked for 133 custom-field mappings and 96 rows. These are not WordPress integration tests.
 
-## Required integration gates (not executed here)
+## Integration acceptance criteria
 - Activate/deactivate safely with Pods active and inactive; admin screen and assets isolated; authorized/non-admin/anonymous/invalid nonce routes tested, owner isolation tested.
 - Test fresh disposable meta-backed post types with text, paragraph, WYSIWYG, number, website, single and multiple relationships; correct target IDs, wrong type rejected, missing and ambiguous target blocked; drafts allowed as configured.
 - Test exact and normalized mapping, manual overrides, unknown/unmapped/unsupported fields, blank preservation and explicit clearing, UTF-8/multiline HTML, quotes, apostrophes, safe HTML and field length constraints. Validate required and conditional fields, custom save hooks, permission restrictions and relationship selection limits.

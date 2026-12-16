@@ -2,7 +2,7 @@
 
 16 December 2026 · Version `0.5.0-alpha.18` · Local development candidate
 
-The approved private staging population passed. All six original published service identities survived. The importer updated five matched services and created ten draft areas and seventy draft children. The operator excluded the unmatched service source row and all ten children that referenced it. The public site received no test writes. [Staging evidence](RELEASE-ACCEPTANCE.md)
+The alpha.18 ZIP passed the 33-stage fresh WordPress and SQLite suite and the native WebKit History workflow. The approved private staging population passed. All six original published service identities survived. The importer updated five matched services and created ten draft areas and seventy draft children. The operator excluded the unmatched service source row and all ten children that referenced it. The public site received no test writes. [Staging evidence](RELEASE-ACCEPTANCE.md)
 
 The separate read-only LocalWP audit covers all 96 source rows and the user’s actual three completed imports. All 160 native parent links matched. The report records differences in editorial identity, stored GUIDs, rendered SEO, source coverage and one Elementor entry. The five public service detail pages rendered only the title in their main region. All 63 selected service passages remained in native fields awaiting template placement. Alpha.15 adds raw post identity preservation and per-record Yoast index review and refresh. [LocalWP evidence](RELEASE-ACCEPTANCE.md)
 

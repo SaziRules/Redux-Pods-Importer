@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.14 · 2026-12-16
+
+- Preserve remaining approved background rows after worker termination. Verify the interrupted record, then explicitly continue from its saved position in History. Live records require fresh consent. Operators can discard remaining work and keep recovery history.
+
 ## 0.5.0-alpha.13 · 2026-12-16
 
 - Import History can verify a draft created by an interrupted worker. It checks the original WordPress identity and every reviewed field before recording one creation receipt. An early interruption still requires individual review for Trash.

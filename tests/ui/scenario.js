@@ -250,6 +250,11 @@ window.testSection = async function testSection(section, calls, capture, measure
     const editHref=root.querySelector('a[href*="edit_import="]')?.href;
     assert(editHref && new URL(editHref).searchParams.get('edit_import')==='job-fixture','History missing the selected import editor');
     const historyActions=root.querySelector('[role="group"][aria-label^="Actions for "]');
+    if (measureLayout) {
+      const name=root.querySelector('table[aria-label="Import history"] td:first-child > strong');
+      assert(name && name.getBoundingClientRect().bottom<=name.nextElementSibling.getBoundingClientRect().top+1,
+        'The import name overlaps its destination');
+    }
     const expectedIcons=[['Inspect import','visibility','BUTTON'],['Edit import','edit','A'],['Delete import','trash','BUTTON']];
     for (const [name,glyph,tag] of expectedIcons) {
       const control=historyActions?.querySelector('[aria-label="'+name+'"]');
@@ -323,6 +328,12 @@ window.testSection = async function testSection(section, calls, capture, measure
     await check('Verify this created draft');
     await click('Verify created draft');
     await wait(()=>root.textContent.includes('Created draft verified after interruption.'),'verified creation receipt');
+    assert(button('Continue remaining rows')?.disabled,'Verification automatically approved remaining rows');
+    await check('Continue the remaining approved row');
+    assert(button('Continue remaining rows')?.disabled,'Continuation reused a previous live approval');
+    await check('Allow changes to published');
+    await click('Continue remaining rows');
+    await wait(()=>root.textContent.includes('Background job · queued'),'explicitly resumed background queue');
     await click('Back to history');
     await click('Delete import');
     assert(button('Confirm delete')?.disabled,'Deleting bypassed confirmation');

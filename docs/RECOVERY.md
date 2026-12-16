@@ -1,6 +1,6 @@
 # Import history and recovery
 
-Each administrator has a private history on each site. WordPress stores the journal in non-autoloaded site options. Raw CSV and executable preflight plans expire after one hour. History holds up to 20 started imports per owner until explicitly forgotten. A full history blocks the next import before it writes. Each history entry can include sensitive mapped values. Restrict access to site database backups accordingly.
+Each administrator has a private history on each site. WordPress stores the journal header and row snapshots in non-autoloaded site options. New jobs store archived receipts and approved rows in indexed site tables. Browser source sessions and foreground approvals expire after one hour. An approved background job retains its immutable rows until completion, discard or history removal. History holds up to 20 started imports per owner until explicitly forgotten. A full history blocks the next import before it writes. Each history entry can include sensitive mapped values. Restrict access to site database backups accordingly.
 
 ## Edit or delete an import
 
@@ -18,9 +18,15 @@ The importer records each row's intent and before image before invoking any cont
 
 ## Verify an interrupted draft creation
 
-In **Import History**, inspect the pending row. When WordPress recorded an identifiable creation, the panel shows the original draft ID. Compare its fields, select the verification checkbox and choose **Verify created draft**. The importer checks the original ID, type, draft status, slug, schema, permissions, relationship targets and each expected field. A successful check records one creation receipt and stops the job. Repeating the check returns the same receipt. A partial write, missing identity or replaced identifier requires manual review. A matching slug alone cannot establish that this import created the draft.
+In **Import History**, inspect the pending row. When WordPress recorded an identifiable creation, the panel shows the original draft ID. Compare its fields, select the verification checkbox and choose **Verify created draft**. The importer checks the original ID, type, draft status, slug, schema, permissions, relationship targets and each expected field. A successful check records one creation receipt. Foreground jobs stop. A background job with retained rows waits for separate approval to continue. Repeating the check returns the same receipt. A partial write, missing identity or replaced identifier requires manual review. A matching slug alone cannot establish that this import created the draft.
 
 The importer adds one private random identifier in `_rpi_creation_id` to new drafts when that key is available. It saves the WordPress post ID and original metadata row ID in the private journal during insertion. The identifier stays on the post if its history is deleted, and contains no source values or job credentials. The importer respects existing and registered site metadata. Older drafts can qualify through an existing complete creation fingerprint. Moving a draft to Trash additionally requires the full fingerprint captured during the original import. Verifying an early interruption cannot supply that fingerprint later.
+
+## Continue a recovered background import
+
+If the worker stopped during a create or update, open the import and verify its pending row. The worker holds subsequent approved rows even after the original file and review session expire. History shows how many rows remain. Select **Continue remaining rows** after checking the count and granting any fresh live-record approval. Each remaining row goes through its original identity, permission and field checks at execution. A later edit can stop the job with an error receipt.
+
+Choose **Stop remaining rows → Stop import and keep history** to discard the saved work while retaining the interrupted row or verified receipts for inspection. Older jobs whose queued rows have already been removed require a new review of the outstanding rows.
 
 ## Restore one verified update
 
@@ -71,4 +77,4 @@ The background worker quarantines a pending job when its WordPress user no longe
 
 Confirmed history removal revokes execution first and marks the journal as being removed. Each request clears up to 128 existing snapshot options for the selected owner and job. The history screen requests subsequent batches automatically. If the browser closes, reopen the entry and confirm removal to finish it. Content restoration is disabled during removal.
 
-For an interrupted existing-record update, choose **Inspect pending row**, compare the saved and native fields, and select **Verify updated row**. New snapshots retain the normalized value expected for each mapped field. Verification checks identity, schema, live consent, current permissions, native values and reference targets. An exact match adds one receipt and stops the job for review of the remaining rows. A mixed result keeps the intent pending. Repeating verification leaves the cursor intact. External save hooks require separate inspection. An unproven draft identity cannot be reconciled through this action.
+For an interrupted existing-record update, choose **Inspect pending row**, compare the saved and native fields, and select **Verify updated row**. New snapshots retain the normalized value expected for each mapped field. Verification checks identity, schema, live consent, current permissions, native values and reference targets. An exact match adds one receipt. A background queue with retained rows waits for explicit continuation. Other jobs stop for review of the remaining rows. A mixed result keeps the intent pending. Repeating verification leaves the cursor intact. External save hooks require separate inspection. An unproven draft identity cannot be reconciled through this action.

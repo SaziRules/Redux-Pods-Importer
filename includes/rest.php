@@ -359,12 +359,31 @@ final class RPI_REST {
         $token = $data['token'] ?? null;
         RPI_Journal::key($token);
         $action = $data['action'] ?? '';
-        if (($data['confirm'] ?? false) !== true || !in_array($action, ['start','pause','resume'], true)) {
+        if (($data['confirm'] ?? false) !== true || !in_array($action, ['start','pause','resume','continue'], true)) {
             throw new RuntimeException('Confirm a valid queue operation.');
         }
         return RPI_Journal::locked(static function () use ($token, $action, $data) {
             $work = RPI_Work::state($token);
             $job = RPI_Journal::find($token);
+            if ($action === 'continue') {
+                $cursor = $data['cursor'] ?? null;
+                if (!is_int($cursor) || $cursor < 1 || empty($job['background'])) {
+                    throw new RuntimeException('Choose the verified position of this background import.', 409);
+                }
+                $state = $work['state'] ?? '';
+                if ($state !== 'recovery' && ($job['continued_from'] ?? null) === $cursor) return self::history_detail($job);
+                if ($state !== 'recovery' || $job['status'] !== 'running' || !empty($job['pending']) ||
+                    $cursor !== $job['cursor'] || $cursor >= $job['total']) {
+                    throw new RuntimeException('Verify the interrupted row before continuing this background import.', 409);
+                }
+                $live = ($data['allow_live'] ?? false) === true;
+                if ($job['live'] && !$live) throw new RuntimeException('Approve live updates before continuing.', 403);
+                $job['continued_from'] = $cursor;
+                $job['live_consent'] = $live;
+                RPI_Journal::save($job);
+                RPI_Work::transition($token, 'recovery', 'queued');
+                return self::history_detail($job);
+            }
             if ($job && $job['status'] !== 'running') return self::history_detail($job);
             if (!$work) throw new RuntimeException('The reviewed job is unavailable.', 410);
             $state = $work['state'];
@@ -450,12 +469,13 @@ final class RPI_REST {
 
     private static function discard_plan(string $token): void {
         $job = RPI_Journal::find($token);
+        // Revocation of the immutable rows is durable even if this request dies before updating History.
+        RPI_Work::remove($token);
         if ($job && $job['status'] === 'running') {
             $job['status'] = 'stopped';
             RPI_Journal::save($job);
         }
         self::revoke_session($token);
-        RPI_Work::remove($token);
     }
 
     private static function revoke_session(string $token): void {
@@ -481,7 +501,7 @@ final class RPI_REST {
         $job['results'] = RPI_Journal::results($job,$offset,$limit);
         $job['result_offset'] = $offset;
         unset($job['latest_receipt']);
-        if (!empty($job['background']) && $job['status'] === 'running') {
+        if (!empty($job['background']) && in_array($job['status'], ['running','interrupted'], true)) {
             $work = RPI_Work::state($job['token']);
             $job['queue_state'] = $work['state']??'unavailable';
             if ($job['queue_state']==='queued' && (int)$work['available_at']>time()) $job['queue_state']='scheduled';
@@ -540,12 +560,13 @@ final class RPI_REST {
             $created = empty($snapshot['id']);
             $can_restore = $created ? !empty($snapshot['created_draft'])
                 : RPI_Schema::read_only(static fn()=>RPI_Recovery::supported($snapshot,RPI_Engine::schema($job['pod'])));
+            $held = RPI_Work::hold_interrupted($job);
             RPI_Journal::save_snapshot($job['token'],$row,$snapshot);
             RPI_Journal::record($job,['row'=>$row,'slug'=>$snapshot['slug'],'id'=>$snapshot['record_id'],'status'=>$created ? 'created' : 'updated','reconciled'=>true,
                 'rolled_back'=>false,'can_rollback'=>$can_restore,'message'=>$created && !$can_restore ? 'Draft creation verified. The worker stopped before saving a complete Trash snapshot.' : 'Mapped values verified after interruption. Check any external save hooks separately.']);
             $job['cursor']++;
             $job['pending'] = null;
-            $job['status'] = 'stopped';
+            $job['status'] = $held ? 'running' : 'stopped';
             RPI_Journal::save($job);
             return self::history_detail($job);
         });

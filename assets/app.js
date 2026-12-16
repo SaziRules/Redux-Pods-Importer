@@ -253,7 +253,10 @@
     const selectedDraft = batch?.rows.some(row=>row.status==='created' && chosen.includes(row.row));
     const needsLive = !!detail?.live;
     const bulkLive = batch?.rows.some(row=>row.live && chosen.includes(row.row));
-    const queueAction = {foreground:['start','Start background job'],queued:['pause','Pause background job'],scheduled:['pause','Pause scheduled job'],paused:['resume','Resume background job']}[detail?.queue_state];
+    const recovering = detail?.queue_state==='recovery';
+    const mayStop = detail?.status==='running' || (detail?.background && detail?.status==='interrupted' &&
+      detail.pending?.operation==='import' && detail.cursor+1<detail.total && ['queued','paused','recovery'].includes(detail.queue_state));
+    const queueAction = {foreground:['start','Start background job'],queued:['pause','Pause background job'],scheduled:['pause','Pause scheduled job'],paused:['resume','Resume background job'],recovery:['continue','Continue remaining rows']}[detail?.queue_state];
     const approveLive = needsLive && checkbox('Allow changes to published, private or scheduled records.', allowLive, setAllowLive, busy);
     return h(Fragment, null,
       h('div', {className: 'rpi-line'}, h('h2', null, detail ? 'Import details' : 'Saved imports'),
@@ -312,15 +315,16 @@
             checkbox(createdRow ? 'Move this imported draft to WordPress Trash.' : 'Restore this row to its recorded values.', confirmed, setConfirmed, busy), !createdRow && approveLive,
             button(createdRow ? 'Move draft to Trash' : 'Restore row', () => rollback(number), busy || !confirmed || (!createdRow && needsLive && !allowLive)))),
         detail.background && detail.status === 'running' && !selectedRow && h(Fragment, null,
-          h('p', null, 'Background job · ' + detail.queue_state),
+          h('p', null, recovering ? 'Background job paused after verification.' : 'Background job · ' + detail.queue_state),
           !!detail.scheduled_for && h('p',null,'Earliest start · '+new Date(detail.scheduled_for*1000).toLocaleString()),
           detail.queue_error && note(detail.queue_error),
+          recovering && checkbox(detail.total-detail.cursor===1 ? 'Continue the remaining approved row.' : 'Continue the '+(detail.total-detail.cursor)+' remaining approved rows.',confirmed,setConfirmed,busy),
           queueAction?.[0] !== 'pause' && approveLive,
           queueAction && button(queueAction[1],
             () => run('Updating background job…', async () => {
-              await api('queue', {body:{token:detail.token, action:queueAction[0], confirm:true, allow_live:allowLive}});
+              await api('queue', {body:{token:detail.token, action:queueAction[0], confirm:true, allow_live:allowLive,...(recovering ? {cursor:detail.cursor} : {})}});
               await refresh(detail.token);
-            }), busy || (queueAction?.[0] !== 'pause' && needsLive && !allowLive))),
+            }), busy || (recovering && !confirmed) || (queueAction?.[0] !== 'pause' && needsLive && !allowLive))),
         mayResume && !selectedRow && h(Fragment, null, checkbox('Continue this approved import from its saved position.', confirmed, setConfirmed, busy),
           approveLive, button('Continue import', resume, busy || !confirmed || (needsLive && !allowLive))),
         !selectedRow && !deleting && !batch && historyActions(detail, false),
@@ -330,7 +334,7 @@
             'Deleting removes the job, its receipts and all recovery snapshots. WordPress records stay on the site.'),
           checkbox('Permanently delete this import and its recovery information.',confirmed,setConfirmed,busy),
           actions(button('Confirm delete',forget,busy || !confirmed),button('Cancel deletion',()=>{setConfirmed(false);setDeleting(false);},busy,true))),
-        detail.status === 'running' && !selectedRow && h('details', {className: 'rpi-details'}, h('summary', null, 'Stop remaining rows'),
+        mayStop && !selectedRow && h('details', {className: 'rpi-details'}, h('summary', null, 'Stop remaining rows'),
           button('Stop import and keep history', () => run('Stopping import…', async () => {
             await api('discard', {body: {token: detail.token}}); await refresh(detail.token);
           }), busy, true)),

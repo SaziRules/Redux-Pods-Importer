@@ -100,7 +100,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
   if (window.fixtureRollbackPage) Object.assign(job,{cursor:3,total:3,results:[record,{...record,row:3,slug:'recent-edit'},created]});
   const interrupted = {...job,token:'pending-update',status:'interrupted',cursor:0,results:[],
     pending:{operation:'import',row:2,id:record.id,slug:record.slug}};
-  const pendingDraft = {...interrupted,token:'pending-create',name:'Pending created draft',
+  const pendingDraft = {...interrupted,token:'pending-create',name:'Pending created draft',total:2,background:true,
     pending:{operation:'import',row:2,id:0,slug:'new-course'}};
   const suggestions = { post_name: 'slug', heading: 'headline' };
   const details = {
@@ -236,6 +236,11 @@ window.installFixture = function installFixture(root, section, advanced = false)
       }
       return ok({ ...review, token: plan });
     }
+    if (route==='queue' && json.token===pendingDraft.token) {
+      if (json.action!=='continue' || json.cursor!==1 || !json.confirm || !json.allow_live) throw Error('Missing verified position or fresh live consent');
+      pendingDraft.queue_state='queued';
+      return ok(pendingDraft);
+    }
     if (route==='queue' && window.fixtureSchedule) {
       if (!json.confirm || !json.allow_live || json.token!==plan || !Number.isInteger(json.run_at) || json.run_at*1000<=Date.now()) throw Error('Incorrect scheduled start');
       return fail(503,'Synthetic queue transport interruption.');
@@ -274,8 +279,8 @@ window.installFixture = function installFixture(root, section, advanced = false)
     if (route==='reconcile') {
       if (json.token===pendingDraft.token) {
         if (json.row!==2 || !json.confirm || json.allow_live) throw Error('Unexpected draft verification consent');
-        Object.assign(pendingDraft,{pending:null,status:'stopped',cursor:1,
-          results:[{...record,id:26,slug:'new-course',status:'created',message:'Created draft verified after interruption.'}]});
+        Object.assign(pendingDraft,{pending:null,status:'running',queue_state:'recovery',cursor:1,
+          results:[{...record,id:26,slug:'new-course',status:'created',rolled_back:false,message:'Created draft verified after interruption.'}]});
         return ok(pendingDraft);
       }
       if (json.token!==interrupted.token || json.row!==2 || !json.confirm || !json.allow_live) throw Error('Missing live verification confirmation');

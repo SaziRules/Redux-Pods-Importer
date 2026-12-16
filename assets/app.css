@@ -136,6 +136,7 @@ body.rpi-workspace-screen #adminmenu :is(.update-plugins, .awaiting-mod) { displ
 #rpi-app .rpi-btn.rpi-secondary:hover:not(:disabled) { color: var(--rpi-primary); background: #f3f5fa; border-color: #8798c0; }
 #rpi-app .rpi-btn:disabled { background: #e8eae7; color: #637077; border-color: #d6dcd8; cursor: default; }
 #rpi-app .rpi-mobile-label { display: none; }
+#rpi-app table[aria-label="Import history"] td:first-child > strong { display: block; }
 #rpi-app .rpi-history-actions { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
 #rpi-app .rpi-btn.rpi-history-icon { width: 36px; min-width: 36px; min-height: 36px; height: 36px; padding: 0; }
 #rpi-app .rpi-history-icon .dashicons { width: 18px; height: 18px; font-size: 18px; }

@@ -1,6 +1,6 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.13` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.14` · Local development candidate
 
 The approved private staging population passed. All six original published service identities survived. The importer updated five matched services and created ten draft areas and seventy draft children. The operator excluded the unmatched service source row and all ten children that referenced it. The public site received no test writes. [Staging evidence](RELEASE-ACCEPTANCE.md)
 
@@ -10,7 +10,7 @@ Open **Redux Pods Importer → Import History**. The eye inspects an import, the
 
 ## When WordPress stops during creation
 
-History can identify a draft created before a worker stopped and verify the actual values against the reviewed row. A successful check records the original draft ID once. An incomplete Pods or SEO write, replaced identifier or missing original identity stays pending. Verification at an early checkpoint grants no Trash eligibility. [Recovery guide](RECOVERY.md)
+History can identify a draft created before a worker stopped and verify the actual values against the reviewed row. A successful check records the original draft ID once. An incomplete Pods or SEO write, replaced identifier or missing original identity stays pending. Verification at an early checkpoint grants no Trash eligibility. Background jobs retain the subsequent approved rows after a crash. The operator can grant fresh consent to continue after the verified row or discard remaining work and keep the receipts. [Recovery guide](RECOVERY.md)
 
 ## Undoing an imported draft
 

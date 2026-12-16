@@ -203,6 +203,17 @@ final class RPI_Work {
         if ($state) self::clear_batch($token,$state['row_token']);
     }
 
+    /** Keep the immutable suffix inert while the operator verifies a pending background import. */
+    public static function hold_interrupted(array $job): bool {
+        if (empty($job['background']) || $job['status'] !== 'interrupted' ||
+            ($job['pending']['operation'] ?? '') !== 'import' || $job['cursor'] + 1 >= $job['total']) return false;
+        $state = self::state($job['token'])['state'] ?? '';
+        if ($state === 'recovery') return true;
+        if (!in_array($state, ['queued','paused'], true)) return false;
+        self::transition($job['token'], $state, 'recovery');
+        return true;
+    }
+
     private static function clear_batch(string $token,string $batch): void {
         global $wpdb;
         $guard = ['token'=>$token,'owner_id'=>get_current_user_id(),'row_token'=>$batch];
@@ -265,6 +276,7 @@ final class RPI_Work {
                             return [];
                         }
                         $job = RPI_Journal::require_job($token);
+                        if (self::hold_interrupted($job)) return [];
                         if ($job['status'] === 'running') {
                             try {
                                 $item = self::item($token, $job['cursor']);

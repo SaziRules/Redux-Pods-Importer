@@ -239,6 +239,25 @@ window.testSection = async function testSection(section, calls, capture, measure
     );
     const editHref=root.querySelector('a[href*="edit_import="]')?.href;
     assert(editHref && new URL(editHref).searchParams.get('edit_import')==='job-fixture','History missing the selected import editor');
+    const historyActions=root.querySelector('[role="group"][aria-label^="Actions for "]');
+    const expectedIcons=[['Inspect import','visibility','BUTTON'],['Edit import','edit','A'],['Delete import','trash','BUTTON']];
+    for (const [name,glyph,tag] of expectedIcons) {
+      const control=historyActions?.querySelector('[aria-label="'+name+'"]');
+      assert(control?.tagName===tag && control.title===name && control.textContent.trim()==='',name+' must be an icon-only control with a tooltip');
+      const icon=control.querySelector('.dashicons-'+glyph+'[aria-hidden="true"]');
+      assert(icon, name+' glyph is missing');
+      if (measureLayout) {
+        assert(getComputedStyle(icon,'::before').content!=='none', name+' glyph did not render');
+        const box=control.getBoundingClientRect();
+        assert(box.width>=36 && box.height>=36,name+' icon target collapsed');
+        if (innerWidth<=625) assert(box.width>=44 && box.height>=44, name+' touch target is too small');
+      }
+    }
+    if (measureLayout && innerWidth<=625) {
+      const savedRow=historyActions.closest('tr');
+      assert(savedRow.getBoundingClientRect().height<200,'Mobile History split its labels across narrow table columns');
+      assert(historyActions.getBoundingClientRect().right<=innerWidth,'Mobile History actions scrolled off the screen');
+    }
     await observe('history');
     await click('Inspect import');
     if (window.fixtureRollbackPage) {

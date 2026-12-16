@@ -1,12 +1,12 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.10` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.11` · Local development candidate
 
 The approved private staging population passed. All six original published service identities survived. The importer updated five matched services and created ten draft areas and seventy draft children. The operator excluded the unmatched service source row and all ten children that referenced it. The public site received no test writes. [Staging evidence](RELEASE-ACCEPTANCE.md)
 
 ## Managing an existing import
 
-Open **Redux Pods Importer → Import History**. **Edit import** reopens the saved configuration. You can rename the job, save mapping and rule changes, and supply a new file for a separately reviewed run. **Delete import** removes that job’s receipts and recovery snapshots after confirmation. Its WordPress records and separate revision histories remain available. A WebKit run with native WordPress admin markup and authenticated REST dispatch exercised this sequence and verified the result against the database. [Recovery and retention](RECOVERY.md)
+Open **Redux Pods Importer → Import History**. The eye inspects an import, the pencil opens the editor and the trash icon opens deletion confirmation. Each control has a tooltip and a screen-reader name. On phones the actions sit together below the import details. **Edit import** reopens the saved configuration. You can rename the job, save mapping and rule changes, and supply a new file for a separately reviewed run. **Delete import** removes that job’s receipts and recovery snapshots after confirmation. Its WordPress records and separate revision histories remain available. A WebKit run with native WordPress admin markup and authenticated REST dispatch exercised this sequence and verified the result against the database. [Recovery and retention](RECOVERY.md)
 
 ## Undoing an imported draft
 

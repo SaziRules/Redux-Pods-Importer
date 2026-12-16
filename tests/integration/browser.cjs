@@ -91,6 +91,15 @@ async function check() {
       const historyUrl=await page.evaluate(()=>window.RPI_CONFIG.urls.history);
       await page.goto(historyUrl);
       const saved=workspace.getByRole('row').filter({hasText:'review.csv'}).first();
+      for (const [name,role,glyph] of [['Inspect import','button','visibility'],['Edit import','link','edit'],['Delete import','button','trash']]) {
+        const control=saved.getByRole(role,{name,exact:true});
+        assert.equal(await control.getAttribute('title'),name);
+        assert.equal((await control.textContent()).trim(),'');
+        assert(await control.locator('.dashicons-'+glyph+'[aria-hidden="true"]').isVisible());
+      }
+      await saved.getByRole('button',{name:'Inspect import'}).press('Enter');
+      await workspace.getByRole('heading',{name:'Import details'}).waitFor();
+      await workspace.getByRole('button',{name:'Back to history'}).click();
       await saved.getByRole('link',{name:'Edit import'}).click();
       const revisedName='Browser saved import '+width;
       await workspace.getByRole('textbox',{name:'Import name'}).fill(revisedName);

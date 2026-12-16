@@ -101,6 +101,15 @@
   const row = (key, ...cells) => h('tr', {key}, cells.map((cell, i) => h('td', {key: i}, cell)));
   const note = text => h('p', {className: 'rpi-note'}, text);
 
+  function historyIcon(name, glyph, props) {
+    const tag = props.href ? 'a' : 'button';
+    return h(tag, {
+      ...props, type: tag === 'button' ? 'button' : undefined,
+      className: 'rpi-btn rpi-secondary rpi-history-icon', 'data-icon': glyph,
+      'aria-label': name, title: name
+    }, menuIcon(glyph));
+  }
+
   function History({busy, run}) {
     const [jobs, setJobs] = useState(null);
     const [detail, setDetail] = useState(null);
@@ -204,9 +213,23 @@
       if (job.status==='forgetting') return null;
       const url=new URL(config.urls.import,window.location.href);
       url.searchParams.set('edit_import',job.token);
-      return link('Edit import',url.href,'rpi-btn rpi-secondary');
+      return historyIcon('Edit import', 'edit', {href:url.href});
+    }
+    function mobileLabel(text) {
+      return h('span', {className:'rpi-mobile-label', 'aria-hidden':true}, text+' ');
+    }
+    function historyActions(job, showInspect) {
+      return h('div', {className:'rpi-history-actions', role:'group', 'aria-label':'Actions for '+(job.name || job.pod)},
+        showInspect && historyIcon('Inspect import', 'visibility', {onClick:()=>inspect(job.token), disabled:busy}),
+        editLink(job),
+        historyIcon('Delete import', 'trash', {onClick:()=>confirmDeletion(job.token), disabled:busy}));
     }
     function confirmDeletion(token) {
+      if (detail?.token === token) {
+        setConfirmed(false);
+        setDeleting(true);
+        return;
+      }
       run('Reading import…',async()=>{
         await refresh(token);
         setDeleting(true);
@@ -237,18 +260,20 @@
         button('Refresh history', () => inspect(detail?.token), busy, true)),
       !jobs?.length && !busy && note(jobs ? 'Your import history is empty.' : 'History could not be loaded.'),
       !detail && jobs?.length > 0 && table('Import history', ['Import', 'Started', 'Progress', 'Status', 'Actions'], jobs.map(job =>
-        row(job.token, h(Fragment,null,job.name && h('strong',null,job.name),code(job.pod)), h(StartedAt, {seconds:job.started}), job.cursor + ' / ' + job.total,
-          h(ImportStatus, {value:job.status}), actions(button('Inspect import', () => inspect(job.token), busy, true),editLink(job),button('Delete import',()=>confirmDeletion(job.token),busy,true))))),
+        row(job.token, h(Fragment,null,job.name && h('strong',null,job.name),code(job.pod)),
+          h(Fragment,null,mobileLabel('Started'),h(StartedAt, {seconds:job.started})),
+          h(Fragment,null,mobileLabel('Progress'),job.cursor + ' / ' + job.total),
+          h(ImportStatus, {value:job.status}), historyActions(job, true)))),
       detail && h(Fragment, null, detail.name && h('h3',null,detail.name), h('p', null, detail.pod + ' · ' + detail.status + ' · ' + detail.cursor + ' / ' + detail.total + ' records'),
         h('details',{className:'rpi-details'},h('summary',null,'Import ID'),code(detail.token),
           detail.revision_of && h('p',null,'Original import ',jobs?.some(job=>job.token===detail.revision_of)
-            ? button('Inspect original import',()=>inspect(detail.revision_of),busy,true) : code(detail.revision_of))),
+            ? historyIcon('Inspect original import', 'visibility', {onClick:()=>inspect(detail.revision_of), disabled:busy}) : code(detail.revision_of))),
         (detail.pending || detail.status === 'interrupted') && note('A row may have been partially written. Check its record and snapshot before taking further action.'),
         detail.pending && h('p', null, 'Pending row ', detail.pending.row, ' ', code(detail.pending.slug)),
-        detail.pending?.row && button('Inspect pending row', () => inspectRow(detail.pending.row), busy, true),
+        detail.pending?.row && historyIcon('Inspect pending row', 'visibility', {onClick:()=>inspectRow(detail.pending.row), disabled:busy}),
         detail.results?.length > 0 && table('History records', ['Row', 'Record', 'Result', 'Review'], detail.results.map(item =>
           row(item.row, item.row, code(item.slug), h(Fragment, null, item.rolled_back ? (item.status==='created' ? 'Moved to Trash' : 'Restored') : item.status, h('small', null, item.message)),
-            item.status === 'skipped' ? '—' : button('Inspect row ' + item.row, () => inspectRow(item.row), busy, true)))),
+            item.status === 'skipped' ? '—' : historyIcon('Inspect row ' + item.row, 'visibility', {onClick:()=>inspectRow(item.row), disabled:busy})))),
         !selectedRow && detail.status !== 'forgetting' && detail.cursor>50 && actions(
           button('Previous receipts',()=>page(detail.result_offset-50),busy || !detail.result_offset,true),
           h('span',null,(detail.result_offset+1)+'–'+(detail.result_offset+detail.results.length)+' of '+detail.cursor),
@@ -297,7 +322,7 @@
             }), busy || (queueAction?.[0] !== 'pause' && needsLive && !allowLive))),
         mayResume && !selectedRow && h(Fragment, null, checkbox('Continue this approved import from its saved position.', confirmed, setConfirmed, busy),
           approveLive, button('Continue import', resume, busy || !confirmed || (needsLive && !allowLive))),
-        !selectedRow && !deleting && !batch && actions(editLink(detail),button('Delete import',()=>{setConfirmed(false);setDeleting(true);},busy,true)),
+        !selectedRow && !deleting && !batch && historyActions(detail, false),
         deleting && h('section',{className:'rpi-section','aria-label':'Confirm import deletion'},
           h('h3',null,'Delete this import?'),
           h('p',null,(detail.status==='running'?'Remaining work will stop. ':'')+

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.11 · 2026-12-16
+
+- Use an eye, pencil and trash icon for Inspect, Edit and Delete in Import History. The controls have accessible names, tooltips and larger touch targets. Delete still requires explicit confirmation.
+
 ## 0.5.0-alpha.10 · 2026-12-16
 
 - Undo a verified draft creation from Import History. Review and explicitly select drafts for native WordPress Trash. Recheck content, metadata, terms, dependencies and permissions and retain the created ID and receipt.

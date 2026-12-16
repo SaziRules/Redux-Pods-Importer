@@ -135,6 +135,15 @@ body.rpi-workspace-screen #adminmenu :is(.update-plugins, .awaiting-mod) { displ
 #rpi-app .rpi-btn.rpi-secondary { color: var(--rpi-text); background: var(--rpi-surface); border-color: #aeb8b8; }
 #rpi-app .rpi-btn.rpi-secondary:hover:not(:disabled) { color: var(--rpi-primary); background: #f3f5fa; border-color: #8798c0; }
 #rpi-app .rpi-btn:disabled { background: #e8eae7; color: #637077; border-color: #d6dcd8; cursor: default; }
+#rpi-app .rpi-mobile-label { display: none; }
+#rpi-app .rpi-history-actions { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+#rpi-app .rpi-btn.rpi-history-icon { width: 36px; min-width: 36px; min-height: 36px; height: 36px; padding: 0; }
+#rpi-app .rpi-history-icon .dashicons { width: 18px; height: 18px; font-size: 18px; }
+#rpi-app .rpi-history-icon[data-icon="trash"]:not(:disabled) { color: var(--rpi-error); }
+#rpi-app .rpi-history-icon[data-icon="trash"]:hover:not(:disabled) { border-color: var(--rpi-error); background: #fff4f4; }
+@media (pointer: coarse), (max-width: 625px) {
+  #rpi-app .rpi-btn.rpi-history-icon { width: 44px; min-width: 44px; height: 44px; }
+}
 #rpi-app .rpi-link-button { color: var(--rpi-primary); background: transparent; border: 0; text-decoration: underline; cursor: pointer; font: inherit; }
 #rpi-app .rpi-actions, #rpi-app .rpi-filterbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
 #rpi-app .rpi-filterbar { align-items: end; margin: 17px 0 12px; }
@@ -239,6 +248,23 @@ body.rpi-workspace-screen #adminmenu :is(.update-plugins, .awaiting-mod) { displ
   #rpi-app .rpi-system-grid, #rpi-app .rpi-explorer { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 625px) {
+  #rpi-app table[aria-label="Import history"] thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  #rpi-app table[aria-label="Import history"] tbody { display: block; }
+  #rpi-app table[aria-label="Import history"] tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "import status" "started progress" "actions actions";
+    align-items: center; gap: 6px 12px; padding: 12px 4px; border-bottom: 1px solid var(--rpi-border);
+  }
+  #rpi-app table[aria-label="Import history"] td { padding: 0; border: 0; }
+  #rpi-app table[aria-label="Import history"] td:nth-child(1) { grid-area: import; }
+  #rpi-app table[aria-label="Import history"] td:nth-child(2) { grid-area: started; }
+  #rpi-app table[aria-label="Import history"] td:nth-child(3) { grid-area: progress; }
+  #rpi-app table[aria-label="Import history"] td:nth-child(4) { grid-area: status; }
+  #rpi-app table[aria-label="Import history"] td:nth-child(5) { grid-area: actions; margin-top: 2px; }
+  #rpi-app table[aria-label="Import history"] .rpi-time small { display: inline; margin-inline-start: 4px; }
+  #rpi-app table[aria-label="Import history"] .rpi-mobile-label { display: inline; color: var(--rpi-subtle); }
   #rpi-app .rpi-main { padding-inline: 14px; }
   #rpi-app .rw-mode-switch .rpi-mode label span { min-width: 75px; padding: 7px 8px; }
   #rpi-app .rpi-hero { padding: 18px; border-radius: 10px; }

@@ -190,3 +190,7 @@ Fresh WordPress 7.2 installations with PHP 8.2.29, Pods 3.3.9.2, Yoast 29.0 and 
 ## Opt-in recovery of created drafts
 
 On a disposable WordPress 7.2 site with Pods 3.3.9.2, Yoast 29.0 and a file-backed database, Import History moved a selected draft to native Trash and WordPress restored it with its original ID and slug. Later edits to body or Elementor metadata, a published status, an attachment, a comment and an incoming Pods link each invalidated the original approval. A worker killed before the native change retried from the unchanged draft. A second worker killed after the change reconciled the receipt with matching database content digests before and after verification. WebKit exercised draft selection, fresh confirmation and separate live consent at 1280, 820 and 375 pixels.
+
+## Import History action icons
+
+WebKit at 1280, 820 and 375 pixels rendered the eye, pencil and trash glyphs on the shipping History screen. The tests checked their accessible names, tooltips, link and button semantics, target sizes, inspection and deletion confirmation. The mobile History rows fit all three 44-pixel controls. A separate WebKit run on native WordPress admin markup used 17 authenticated REST requests to inspect, rename, revise and delete a saved import. Native database reads verified that saving the mapping preserved the post and deleting the original history preserved the revised post and its separate job.

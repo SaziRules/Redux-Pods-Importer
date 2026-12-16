@@ -112,8 +112,10 @@ final class RPI_Draft_Recovery {
         if ($trashed) {
             $desired = $trash_meta['_wp_desired_post_slug'] ?? [];
             $times = $trash_meta['_wp_trash_meta_time'] ?? [];
+            // WordPress renamed its native Trash slug truncation function in 7.2.
+            $stem = function_exists('wp_truncate_slug') ? wp_truncate_slug($slug, 191) : _truncate_post_slug($slug, 191);
             if (($trash_meta['_wp_trash_meta_status'] ?? []) !== ['draft'] || count($times) !== 1 || !ctype_digit($times[0]) ||
-                !($post['post_name'] === $slug && !$desired || $desired === [$slug] && $post['post_name'] === wp_truncate_slug($slug, 191) . '__trashed')) {
+                !($post['post_name'] === $slug && !$desired || $desired === [$slug] && $post['post_name'] === $stem . '__trashed')) {
                 throw new RuntimeException('The native Trash evidence differs from the imported draft.', 409);
             }
         } elseif ($trash_meta || $post['post_name'] !== $slug) {

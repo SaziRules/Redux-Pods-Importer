@@ -49,6 +49,10 @@ $prefix = 'trash-'.bin2hex(random_bytes(5));
 $cases = ['selected', 'meta', 'body', 'child', 'comment', 'related', 'published', 'menu', 'term', 'before', 'after', 'untouched'];
 $rows = [];
 foreach ($cases as $case) $rows[] = ['slug'=>$prefix.'-'.$case, 'field'=>'New '.$case];
+// The encoded Unicode character crosses the 191-byte boundary for a native Trash slug.
+$long_stem = str_pad($prefix, 187, 'a');
+$long_slug = $long_stem . '%e2%82%ac';
+$rows[array_search('after', $cases, true)]['slug'] = $long_slug;
 $source = rpi_response(rpi_http('upload', $owner, null, rpi_fixture_csv($rows)), 'Upload recoverable drafts');
 $plan = rpi_review_and_stage($owner, ['source'=>$source['token'], 'pod'=>'lab_campus',
     'mapping'=>['post_name'=>'slug','post_title'=>'slug','attribute_02'=>'field'], 'options'=>['mode'=>'create']]);
@@ -127,6 +131,12 @@ foreach (['before','after'] as $phase) {
         rpi_expect(rpi_http('rollback',$owner,$verify)[0]===409, 'Certified a draft that was never trashed.');
         rpi_response(rpi_http('rollback',$owner,['retry_trash'=>true]+$request),'Retry untouched draft');
     } else {
+        clean_post_cache($ids[$phase]);
+        rpi_expect(get_post_field('post_name',$ids[$phase],'raw')===$long_stem.'__trashed' &&
+            get_post_meta($ids[$phase],'_wp_desired_post_slug',true)===$long_slug, 'Core did not retain the original encoded slug.');
+        update_post_meta($ids[$phase],'_wp_desired_post_slug',$long_stem);
+        rpi_expect(rpi_http('rollback',$owner,$verify)[0]===409, 'Verified a different desired slug after interruption.');
+        update_post_meta($ids[$phase],'_wp_desired_post_slug',$long_slug);
         $digest = rpi_content_digest();
         rpi_response(rpi_http('rollback',$owner,$verify),'Verify persisted Trash after process death');
         rpi_expect(rpi_content_digest()===$digest, 'Reconciling a trashed draft wrote to content.');

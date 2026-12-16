@@ -1,5 +1,11 @@
 # Test results
 
+## Alpha.28 · draft rollback across WordPress versions
+
+The alpha.27 hosted run on WordPress 6.8.3 and MariaDB stopped in the receipt audit after the draft Trash request returned HTTP 409. Chromium did not start. The verifier called a slug function introduced in WordPress 7.2. WordPress 6.8.3 uses `_truncate_post_slug()` when it builds the native Trash slug. Alpha.28 selects the function available in core. The recovery regression exercises an encoded character crossing the 191-byte boundary and changes the saved desired slug between the native Trash operation and the owner's verification. [Alpha.27 hosted run](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49872408177)
+
+The installed 40-file ZIP passed the read-only receipt audit, including updated-field restoration and draft Trash, on disposable WordPress 7.2 with Pods, Yoast and SQLite. Its SHA-256 is `b69623164a24da560eccc71be785eb925d1b3d29e61adf966ec8d1f12d3b7ad4`.
+
 ## Alpha.27 · resumable browser transfers
 
 On disposable WordPress 7.2 with Pods 3.3.9.2, Yoast 29.0 and SQLite, independent authenticated REST requests resumed a CSV after a missing acknowledgment. Out-of-order parts, changed bytes and an unrelated administrator were rejected. A second file with the same name and byte count received its own handle. A forced process termination after the lease was saved and before the preview was published recovered on replay. Independent edit leases shared the data. Changing the last stored part rejected approval. The confirmed background update completed after removal of the input and preserved the original post body. JSON Lines tests included a split UTF-8 character, changed key order and a final line without a newline. A malformed final line released its allocated storage.

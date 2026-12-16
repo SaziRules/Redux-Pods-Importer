@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.28
+
+- Verify the original slug when moving an imported draft to Trash or confirming an interrupted move on WordPress versions before and after the 7.2 slug API rename.
+
 ## 0.5.0-alpha.27
 
 - Resume interrupted browser uploads of delimited text and flat JSON Lines over 256 KiB. Verify the complete source before exposing its preview and recheck its bytes during validation and approval.

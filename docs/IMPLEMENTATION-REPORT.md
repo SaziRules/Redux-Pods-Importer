@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.27` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.28` · Local development candidate
+
+Alpha.28 corrects verification of an imported draft after WordPress moves it to Trash. The importer now checks the native Trash slug using the truncation function supplied by the installed core. The same check applies when an operator verifies an interrupted move.
 
 Alpha.27 adds resumable browser transfers. A reselected file resumes from its acknowledged parts. A sealed source supplies the same verified bytes to validation and approval. In a disposable WordPress admin, WebKit recovered a lost acknowledgment and completed a 17-part file with one transmission per part. A separate worker completed the five-row approved job and preserved the original post ID, slug and body.
 

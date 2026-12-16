@@ -16,7 +16,7 @@ final class RPI_Receipt_Audit {
             foreach (RPI_Journal::results($job, $offset, $limit) as $receipt) {
                 $result = ['row'=>$receipt['row'], 'receipt'=>$receipt['status']];
                 if ($receipt['status'] === 'skipped') $check = ['status'=>'skipped'];
-                elseif ($receipt['status'] === 'error') $check = ['status'=>'unverified','reason'=>'The import recorded an error for this row.'];
+                elseif ($receipt['status'] === 'error' && empty($receipt['partial_recovery'])) $check = ['status'=>'unverified','reason'=>'The import recorded an error for this row.'];
                 else {
                     try {
                         $snapshot = RPI_Journal::snapshot($token, $receipt['row']);
@@ -35,7 +35,7 @@ final class RPI_Receipt_Audit {
         $id = (int)$receipt['id'];
         $created = $receipt['status'] === 'created';
         $restored = !empty($receipt['rolled_back']);
-        $aborted = $receipt['status'] === 'aborted' && $restored && !empty($receipt['partial_recovery']);
+        $aborted = in_array($receipt['status'], ['aborted','error'], true) && $restored && !empty($receipt['partial_recovery']);
         if ((!$created && !$aborted && $receipt['status'] !== 'updated') || !$id || (int)($snapshot['record_id'] ?? 0) !== $id ||
             ($created ? (int)$snapshot['id'] !== 0 : (int)$snapshot['id'] !== $id) || $snapshot['slug'] !== $receipt['slug']) {
             throw new RuntimeException('The receipt and its saved identity differ.');

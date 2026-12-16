@@ -55,6 +55,8 @@ foreach (['retry','edit'] as $scenario) {
         rpi_expect($state['cursor']===1 && $state['status']==='running' && empty($state['pending']) && $state['queue_state']==='queued',
             'Preparation marked an unwritten row interrupted.');
         rpi_expect(count($state['results'])===1 && $state['results'][0]['slug']===$slug.'-first','Lost or duplicated the committed receipt.');
+        rpi_expect(empty($receipt['may_review_recovery']) && rpi_http('partial-review',$auth,['token'=>$token,'row'=>3])[0]===409,
+            'A pre-write editor conflict was offered native recovery.');
         rpi_expect(rpi_http('history',$auth,null,null,['token'=>$token,'row'=>3])[0]===404,'An uncommitted snapshot reached History.');
         rpi_expect(rpi_content_digest()===$digest,'Snapshot preparation changed native content.');
     }

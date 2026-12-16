@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.19` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.20` · Local development candidate
+
+Alpha.20 extends field recovery to native failures returned by a save hook after a write starts. History keeps the original error receipt and verifies the restored values.
 
 Alpha.19 adds a signed, per-field recovery review for interrupted existing-record imports and rollbacks. It checks native values and physical storage, requires fresh live-record consent, and verifies the entire original row before finalizing the receipt. [Recovery guide](RECOVERY.md)
 

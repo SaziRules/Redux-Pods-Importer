@@ -1,5 +1,11 @@
 # Test results
 
+## Alpha.20 · recovery of native save failures
+
+A native WordPress save hook on a disposable published record failed after the Pods and title writes and before the Yoast write. The importer recorded the error and stopped. The test killed recovery after the first restored native field and again after the last content write. The original error message, cursor, single receipt, GUID, dates, body and unrelated Elementor fixture survived. An independent receipt audit matched the original mapped fields. The same native scenarios for interrupted imports and rollbacks also passed. The database was SQLite with WordPress 7.2, Pods 3.3.9.2 and Yoast 29.0.
+
+The final package passed a native WebKit admin run through eight authenticated WordPress REST dispatches. A separate process verified the original error and recovered field values. History fixtures also covered live consent and the restored error at 375, 820 and 1280 pixels. ZIP SHA-256 is `b618ab43f8b85e7bf84c23cd1a55790f1c00c4c7656c9ee29fb48d6ac65c68fe`.
+
 ## Alpha.19 · interrupted field recovery
 
 The 36-file ZIP installed on disposable WordPress 7.2 with SQLite, Pods 3.3.9.2 and Yoast 29.0. Two native scenarios killed PHP processes during an existing published update, its recovery, or rollback, including after the final content write and before the journal commit. The tests checked owner isolation, live consent, stale approvals, editor conflicts, original GUID and dates, body, Elementor fixture metadata, pending suffix, idempotent receipts and independent read-back. Receipt finalization after the last content write preserved the full content-table digest. ZIP SHA-256 is `086c4bb9b82c1ebd1978206330399307e7b5acf0fbe59c6fb9074ac1726a59a3`.

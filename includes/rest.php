@@ -428,6 +428,7 @@ final class RPI_REST {
         ];
         if ($item['action'] !== 'skip') {
             $intent_saved = false;
+            $written = false;
             try {
                 // Until both checkpoints are durable a worker may repeat preparation without touching content.
                 $snapshot = RPI_Recovery::capture($job['pod'], $item);
@@ -439,6 +440,7 @@ final class RPI_REST {
                 $result['id'] = $item['action'] === 'create'
                     ? RPI_Draft_Recovery::create($job, $item, $snapshot, $allow_live)
                     : RPI_Engine::write($job['pod'], $item, $allow_live);
+                $written = true;
                 $snapshot['record_id'] = $result['id'];
                 $snapshot['after'] = RPI_Engine::values($job['pod'], $result['id'], $item);
                 $snapshot['after_storage'] = RPI_Engine::storage($result['id'],$item,RPI_Engine::schema($job['pod']));
@@ -466,6 +468,10 @@ final class RPI_REST {
                     RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
                 }
                 if (isset($snapshot) && !empty($snapshot['record_id'])) $result['id'] = $snapshot['record_id'];
+                if ($intent_saved && !empty($item['id']) && ($written || $error instanceof RPI_Row_Write_Error)) {
+                    $result['may_review_recovery'] = true;
+                }
+                $result['can_rollback'] = false;
                 $result['status'] = 'error';
                 $result['message'] = $error instanceof RuntimeException ? $error->getMessage() : 'Unexpected row failure. Review the record and saved snapshot.';
             }
@@ -598,7 +604,7 @@ final class RPI_REST {
         $job = RPI_Journal::require_job($data['token'] ?? null);
         $review = RPI_Schema::read_only(static fn() => RPI_Partial_Recovery::inspect($job, $row));
         $expires = time() + 900;
-        return ['row'=>$row, 'fields'=>$review['states'], 'current'=>$review['snap']['after'], 'expires'=>$expires,
+        return ['row'=>$row, 'operation'=>$review['pending']['operation'], 'fields'=>$review['states'], 'current'=>$review['snap']['after'], 'expires'=>$expires,
             'live'=>in_array($review['snap']['status'], RPI_Engine::LIVE_STATUSES, true),
             'approval'=>$review['eligible'] ? RPI_Partial_Recovery::signature($job['token'], $row, $expires, $review['evidence']) : null];
     }
@@ -622,24 +628,32 @@ final class RPI_REST {
             if (in_array($snap['status'], RPI_Engine::LIVE_STATUSES, true) && ($data['allow_live'] ?? false) !== true) {
                 throw new RuntimeException('Confirm recovery of this live record.', 403);
             }
-            $import = $job['pending']['operation'] === 'import';
-            if (!$import && (($receipt['status'] ?? '') !== 'updated' || $receipt['id'] !== $snap['id'] || $receipt['slug'] !== $snap['slug'])) {
+            $pending = $review['pending'];
+            $operation = $pending['operation'];
+            if ($operation === 'rollback' && (($receipt['status'] ?? '') !== 'updated' || $receipt['id'] !== $snap['id'] || $receipt['slug'] !== $snap['slug'])) {
                 throw new RuntimeException('The original updated receipt is unavailable.', 409);
             }
             RPI_Journal::flush_receipt($job);
+            $job['pending'] = $pending;
             $job['pending']['partial_fields'] = $review['writes'];
+            $job['status'] = 'interrupted';
             RPI_Journal::save($job);
-            if ($import) RPI_Work::remove($token);
+            if ($operation !== 'rollback') RPI_Work::remove($token);
             RPI_Recovery::restore($job['pod'], $snap, $review['restore']);
-            if ($import) {
+            if ($operation === 'import') {
                 $receipt = ['row'=>$row, 'id'=>$snap['id'], 'slug'=>$snap['slug'], 'status'=>'aborted'];
                 $job['cursor']++;
             }
-            $receipt['message'] = RPI_SEO_Index::receipt('Interrupted row restored to its original mapped values.', $snap['id'], $snap['fields']['seo'], $snap['status']);
+            $message = 'Interrupted row restored to its original mapped values.';
+            if ($operation === 'failed_update') {
+                $message = $receipt['message'].' Mapped fields restored to their original values.';
+                unset($receipt['may_review_recovery']);
+            }
+            $receipt['message'] = RPI_SEO_Index::receipt($message, $snap['id'], $snap['fields']['seo'], $snap['status']);
             $receipt['partial_recovery'] = true;
             $receipt['rolled_back'] = true;
             $receipt['can_rollback'] = false;
-            $job['status'] = !$import && ($job['pending']['previous_status'] ?? '') === 'completed' ? 'completed' : 'stopped';
+            $job['status'] = $operation === 'rollback' && ($job['pending']['previous_status'] ?? '') === 'completed' ? 'completed' : 'stopped';
             $job['pending'] = null;
             RPI_Journal::record($job, $receipt);
             RPI_Journal::save($job);

@@ -271,6 +271,9 @@
     const snapshot = selectedRow?.snapshot;
     const number = selectedRow?.selected_row;
     const record = detail?.results?.find(item => item.row === number);
+    const failedUpdate = terminal && record?.status === 'error' && record.may_review_recovery;
+    const pending = detail?.pending;
+    const mayReviewFields = failedUpdate || (pending && pending.row === number && ['import','rollback','failed_update'].includes(pending.operation));
     const createdRow = record?.status === 'created' || !!detail?.pending?.trash_draft;
     const selectedDraft = batch?.rows.some(row=>row.status==='created' && chosen.includes(row.row));
     const needsLive = !!detail?.live;
@@ -333,18 +336,18 @@
             checkbox(createdRow ? 'Check this draft against the saved import.' : 'Compare the saved record with its before-import values.', confirmed, setConfirmed, busy), !createdRow && approveLive,
             createdRow && button('Retry moving unchanged draft to Trash', () => rollback(number, false, true), busy || !confirmed),
             button(createdRow ? 'Verify draft in Trash' : 'Verify restored row', () => rollback(number, true), busy || !confirmed || (!createdRow && needsLive && !allowLive))),
-          snapshot?.id > 0 && detail.pending?.row === number && ['import','rollback'].includes(detail.pending.operation) &&
+          snapshot?.id > 0 && mayReviewFields &&
             (partial ? h(Fragment,null,
               table('Interrupted field comparison',['Field','Current value','Recovery'],Object.entries(partial.fields).map(([key,state])=>
                 row(key, code(key), format(partial.current[key]), {original:'At original value',restore:'At reviewed import value',conflict:'Conflicting change',manual:'Requires individual inspection'}[state]))),
               partial.approval ? h(Fragment,null,
-                checkbox(detail.pending.operation==='import' ? 'Restore this row and stop the remaining import.' : 'Finish restoring this row.',confirmed,setConfirmed,busy),
+                checkbox(({import:'Restore this row and stop the remaining import.',failed_update:'Restore the mapped fields from this failed update.'})[partial.operation] || 'Finish restoring this row.',confirmed,setConfirmed,busy),
                 partial.live && checkbox('Allow changes to this live record.',allowLive,setAllowLive,busy),
                 button('Confirm field recovery',restorePartial,busy || !confirmed || (partial.live && !allowLive)))
                 : note('This row requires individual inspection before it can be restored.'),
               actions(button('Refresh field comparison',reviewPartial,busy,true),
                 button('Close field comparison',()=>{setPartial(null); setConfirmed(false); setAllowLive(false);},busy,true)))
-            : button('Review interrupted fields',reviewPartial,busy,true)),
+            : button(failedUpdate ? 'Review failed update' : 'Review interrupted fields',reviewPartial,busy,true)),
           terminal && record?.can_rollback && !record.rolled_back && h(Fragment, null,
             checkbox(createdRow ? 'Move this imported draft to WordPress Trash.' : 'Restore this row to its recorded values.', confirmed, setConfirmed, busy), !createdRow && approveLive,
             button(createdRow ? 'Move draft to Trash' : 'Restore row', () => rollback(number), busy || !confirmed || (!createdRow && needsLive && !allowLive)))),

@@ -331,6 +331,16 @@ window.testSection = async function testSection(section, calls, capture, measure
     await click('Confirm field recovery');
     await wait(()=>root.textContent.includes('Interrupted row restored to its original mapped values.'),'restored interrupted row');
     await click('Back to history');
+    const failed=await wait(()=>[...root.querySelectorAll('tr')].find(el=>el.textContent.includes('Failed native update')),'failed update');
+    failed.querySelector('[aria-label="Inspect import"]').click();
+    await click('Inspect row 2');
+    await click('Review failed update');
+    await check('Restore the mapped fields from this failed update');
+    assert(button('Confirm field recovery')?.disabled,'Failed update recovery skipped live consent');
+    await check('Allow changes to this live record');
+    await click('Confirm field recovery');
+    await wait(()=>root.textContent.includes('Site save hook failed. Mapped fields restored to their original values.'),'original failure retained');
+    await click('Back to history');
     const draft=await wait(()=>[...root.querySelectorAll('tr')].find(el=>el.textContent.includes('Pending created draft')),'interrupted creation');
     draft.querySelector('[aria-label="Inspect import"]').click();
     await click('Inspect pending row');

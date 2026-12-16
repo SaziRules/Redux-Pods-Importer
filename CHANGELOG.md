@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.20
+
+- Review and restore supported mapped fields after a native save error on an existing record.
+- Retain the original failure, cursor and restored before-image through repeated recovery interruptions.
+
 ## 0.5.0-alpha.19
 
 - Review native fields in an interrupted update or rollback and restore eligible differences after explicit confirmation.

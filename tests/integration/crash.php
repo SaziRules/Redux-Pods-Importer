@@ -41,10 +41,13 @@ if (($argv[1] ?? '') === 'worker') {
         add_action('updated_post_meta', static function ($meta_id, $id, $key, $value) use ($slug, $pause) {
             if ($key === 'attribute_02' && $value === 'Original attribute' && get_post_field('post_name', $id, 'raw') === $slug) $pause();
         }, 10, 4);
-    } elseif ($route==='rollback' || $phase==='mixed') {
+    } elseif ($route==='rollback' || in_array($phase,['mixed','caught'],true)) {
         // WordPress persisted the post columns; interrupt before the restored SEO value reaches postmeta.
-        add_filter('update_post_metadata',static function ($previous,$id,$key) use ($slug,$pause) {
-            if ($key==='_yoast_wpseo_metadesc' && get_post_field('post_name',$id,'raw')===$slug) $pause();
+        add_filter('update_post_metadata',static function ($previous,$id,$key) use ($slug,$pause,$phase) {
+            if ($key==='_yoast_wpseo_metadesc' && get_post_field('post_name',$id,'raw')===$slug) {
+                if ($phase==='caught') throw new RuntimeException('Site save hook failed.');
+                $pause();
+            }
             return $previous;
         },1,3);
     } else {
@@ -56,7 +59,12 @@ if (($argv[1] ?? '') === 'worker') {
     $request->set_header('content-type', 'application/json');
     $request->set_body(wp_json_encode($payload));
     $method = str_replace('-', '_', $route);
-    RPI_REST::$method($request);
+    $result = RPI_REST::$method($request);
+    if ($phase === 'caught') {
+        rpi_expect($result['results'][0]['status']==='error' && $result['results'][0]['may_review_recovery'], 'Native failure lost its error receipt.');
+        echo "recorded\n";
+        exit;
+    }
     throw new RuntimeException('Expected to reach the native post-save checkpoint.');
 }
 
@@ -77,7 +85,7 @@ function rpi_kill_during_save(array $owner, string $route, array $payload, strin
     }
 }
 
-function rpi_test_mixed_recovery(array $owner, bool $rollback): void {
+function rpi_test_mixed_recovery(array $owner, bool $rollback, bool $failed = false): void {
     $slug = 'partial-update-' . bin2hex(random_bytes(4));
     $before = ['post_type'=>'lab_campus','post_name'=>$slug,'post_status'=>'publish','post_title'=>'Original '.$slug,'post_content'=>'Existing body'];
     $id = wp_insert_post($before, true);
@@ -95,8 +103,19 @@ function rpi_test_mixed_recovery(array $owner, bool $rollback): void {
     $key = ['token'=>$plan['token'],'row'=>2];
     $execute = ['token'=>$plan['token'],'cursor'=>0,'confirm'=>true,'allow_live'=>true];
     if ($rollback) rpi_response(rpi_http('execute',$owner,$execute), 'Seed completed update');
-    rpi_kill_during_save($owner, $rollback ? 'rollback' : 'execute', $rollback ? $key+['confirm'=>true,'allow_live'=>true] : $execute,
-        $slug, '', 'mixed');
+    if ($failed) {
+        $worker = proc_open([PHP_BINARY,__FILE__,'worker'],[0=>['pipe','r'],1=>['pipe','w'],2=>STDERR],$pipes);
+        fwrite($pipes[0],wp_json_encode(['execute',$execute,$slug,'','caught'])."\n");
+        fclose($pipes[0]);
+        $result = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        rpi_expect(proc_close($worker)===0 && trim($result)==='recorded','The failed import did not return its durable error.');
+        $history = rpi_response(rpi_http('history',$owner,null,null,['token'=>$key['token']]),'Read native failure');
+        rpi_expect($history['status']==='stopped' && !$history['pending'] && $history['cursor']===1 && str_contains($history['results'][0]['message'],'Site save hook failed.'),'Lost original failure.');
+    } else {
+        rpi_kill_during_save($owner, $rollback ? 'rollback' : 'execute', $rollback ? $key+['confirm'=>true,'allow_live'=>true] : $execute,
+            $slug, '', 'mixed');
+    }
     $other = wp_insert_user(['user_login'=>'mixed-owner-'.bin2hex(random_bytes(4)), 'user_pass'=>wp_generate_password(),'role'=>'administrator']);
     $other_session = rpi_session($other);
     wp_set_current_user((int)get_user_by('login','labadmin')->ID);
@@ -139,7 +158,8 @@ function rpi_test_mixed_recovery(array $owner, bool $rollback): void {
     $done = rpi_response(rpi_http('partial-restore',$owner,$apply),'Finish selective recovery');
     rpi_expect($restored_digest === rpi_content_digest(), 'Finalizing the receipt rewrote the native record.');
     rpi_expect($done['cursor']===1 && $done['status']===($rollback ? 'completed' : 'stopped') && !$done['pending'] &&
-        $done['results'][0]['status']===($rollback ? 'updated' : 'aborted') && $done['results'][0]['rolled_back'], 'Wrong terminal receipt.');
+        $done['results'][0]['status']===($rollback ? 'updated' : ($failed ? 'error' : 'aborted')) && $done['results'][0]['rolled_back'], 'Wrong terminal receipt.');
+    if ($failed) rpi_expect(str_contains($done['results'][0]['message'], 'Site save hook failed.') && empty($done['results'][0]['may_review_recovery']), 'Recovery lost the original error or remained actionable.');
     clean_post_cache($id);
     $post = get_post($id);
     foreach (['post_title','post_name','post_status','post_content','guid','post_date','post_date_gmt'] as $field) {
@@ -153,10 +173,12 @@ function rpi_test_mixed_recovery(array $owner, bool $rollback): void {
     $audit = RPI_Receipt_Audit::page($key['token'],0,1);
     rpi_expect($audit['rows'][0]['status']==='matched' && $audit['rows'][0]['basis']==='before','Recovered receipt failed independent audit.');
     rpi_response(rpi_http('forget',$owner,['token'=>$key['token'],'confirm'=>true]), 'Remove test history');
-    echo 'PASS native mixed '.($rollback ? 'rollback' : 'update and interrupted recovery').", editor conflicts, protected values, receipt and replay\n";
+    echo 'PASS native mixed '.($rollback ? 'rollback' : ($failed ? 'caught save error and interrupted recovery' : 'update and interrupted recovery')).", editor conflicts, protected values, receipt and replay\n";
 }
 
 $owner = rpi_session((int) get_user_by('login', 'labadmin')->ID);
+rpi_test_mixed_recovery($owner, false, true);
+if (($argv[1] ?? '') === 'caught-only') exit;
 foreach ([false,true] as $restore) rpi_test_mixed_recovery($owner, $restore);
 if (($argv[1] ?? '') === 'mixed-only') exit;
 foreach (['unmarked', 'collision', 'create', 'partial', 'replaced', 'final', 'update', 'rollback'] as $case) {

@@ -101,6 +101,8 @@ window.installFixture = function installFixture(root, section, advanced = false)
   const interrupted = {...job,token:'pending-update',status:'interrupted',cursor:0,results:[],
     pending:{operation:'import',row:2,id:record.id,slug:record.slug}};
   const mixed = {...interrupted,token:'partial-update',name:'Partial native update'};
+  const failed = {...job,token:'failed-update',name:'Failed native update',status:'stopped',
+    results:[{...record,status:'error',may_review_recovery:true,rolled_back:false,can_rollback:false,message:'Site save hook failed.'}]};
   const pendingDraft = {...interrupted,token:'pending-create',name:'Pending created draft',total:2,background:true,
     pending:{operation:'import',row:2,id:0,slug:'new-course'}};
   const suggestions = { post_name: 'slug', heading: 'headline' };
@@ -260,7 +262,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       return ok({ done: json.cursor === 1, stopped: false, cursor: json.cursor + 1, total: 2, results });
     }
     if (route === 'history') {
-      const jobs = section==='history' ? (deletedJob ? [interrupted,pendingDraft,mixed] : [job,interrupted,pendingDraft,mixed]) : [job];
+      const jobs = section==='history' ? (deletedJob ? [interrupted,pendingDraft,mixed,failed] : [job,interrupted,pendingDraft,mixed,failed]) : [job];
       if (!url.searchParams.has('token')) return ok({ jobs });
       const detail=jobs.find(entry=>entry.token===url.searchParams.get('token')) || job;
       if (detail===pendingDraft && url.searchParams.has('row')) return ok({...detail,snapshot:{
@@ -277,11 +279,15 @@ window.installFixture = function installFixture(root, section, advanced = false)
         });
       return ok(detail);
     }
-    if (route==='partial-review' && json.token===mixed.token && json.row===2) {
-      return ok({row:2,fields:{heading:'restore',seo_title:'original'},current:{heading:'Studio practice',seo_title:'Prior title'},approval:'mixed-signature',expires:4999999999,live:true});
+    if (route==='partial-review' && [mixed.token,failed.token].includes(json.token) && json.row===2) {
+      return ok({row:2,operation:json.token===failed.token?'failed_update':'import',fields:{heading:'restore',seo_title:'original'},current:{heading:'Studio practice',seo_title:'Prior title'},approval:'mixed-signature',expires:4999999999,live:true});
     }
-    if (route==='partial-restore' && json.token===mixed.token) {
+    if (route==='partial-restore' && [mixed.token,failed.token].includes(json.token)) {
       if (json.row!==2 || !json.confirm || !json.allow_live || json.approval!=='mixed-signature' || json.expires!==4999999999) throw Error('Missing recovery review or consent');
+      if (json.token===failed.token) {
+        Object.assign(failed.results[0],{rolled_back:true,may_review_recovery:false,message:'Site save hook failed. Mapped fields restored to their original values.'});
+        return ok(failed);
+      }
       Object.assign(mixed,{pending:null,status:'stopped',cursor:1,results:[{...record,status:'aborted',rolled_back:true,message:'Interrupted row restored to its original mapped values.'}]});
       return ok(mixed);
     }

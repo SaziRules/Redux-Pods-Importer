@@ -5,8 +5,22 @@ if (!defined('ABSPATH')) exit;
 final class RPI_Partial_Recovery {
     public static function inspect(array $job, int $row): array {
         $pending = $job['pending'] ?? [];
+        $failed = $job['status'] === 'stopped' && !$pending;
+        if ($failed || ($pending['operation'] ?? '') === 'failed_update') {
+            if ($row !== $job['cursor'] + 1) throw new RuntimeException('Choose the final failed update.', 409);
+            $receipt = RPI_Journal::results($job, $row - 2, 1)[0] ?? [];
+            if (($receipt['status'] ?? '') !== 'error' || empty($receipt['may_review_recovery']) || !empty($receipt['rolled_back']) ||
+                empty($receipt['id']) || $receipt['row'] !== $row) throw new RuntimeException('There is no recorded native update failure for this row.', 409);
+            $intent = ['operation'=>'failed_update', 'row'=>$row, 'id'=>$receipt['id'], 'slug'=>$receipt['slug']];
+            if ($failed) $pending = $intent;
+            else {
+                foreach ($intent as $key => $value) {
+                    if (($pending[$key] ?? null) !== $value) throw new RuntimeException('The recovery intent differs from the failed receipt.', 409);
+                }
+            }
+        }
         $operation = $pending['operation'] ?? '';
-        if ($job['status'] !== 'interrupted' || !in_array($operation, ['import','rollback'], true) ||
+        if ((!$failed && $job['status'] !== 'interrupted') || !in_array($operation, ['import','rollback','failed_update'], true) ||
             ($pending['row'] ?? 0) !== $row || empty($pending['id']) || !empty($pending['trash_draft']) ||
             ($operation === 'import' && $row !== $job['cursor'] + 2)) {
             throw new RuntimeException('Choose the interrupted update of an existing record.', 409);
@@ -59,7 +73,7 @@ final class RPI_Partial_Recovery {
             foreach ($all as $group => $fields) $restore[$group] = array_intersect_key($fields, $writes);
         }
         $evidence = hash('sha256', serialize([$original, $operation, $pending['partial_fields'] ?? null, $values, $physical]));
-        return compact('states','eligible','writes','restore','snap','evidence');
+        return compact('pending','states','eligible','writes','restore','snap','evidence');
     }
 
     public static function signature(string $token, int $row, int $expires, string $evidence): string {

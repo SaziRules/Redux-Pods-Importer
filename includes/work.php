@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 /** Immutable approved rows, addressed by owner, plan and ordinal. */
 final class RPI_Work {
-    private const VERSION = '3';
+    private const VERSION = '4';
     const TICK = 'rpi_process_import_queue';
 
     private static function table(string $suffix): string {
@@ -30,8 +30,10 @@ final class RPI_Work {
             state varchar(12) NOT NULL,
             expires bigint(20) unsigned NOT NULL,
             last_run bigint(20) unsigned NOT NULL,
+            available_at bigint(20) unsigned NOT NULL DEFAULT 0,
             PRIMARY KEY  (token),
             KEY ready (state,last_run),
+            KEY due (state,available_at),
             KEY expiration (expires)
         ) ENGINE=InnoDB $charset;");
         dbDelta("CREATE TABLE $rows (
@@ -53,6 +55,8 @@ final class RPI_Work {
                 throw new RuntimeException('Cannot install durable import storage.', 503);
             }
         }
+        $wpdb->get_results("SELECT row_token,available_at FROM $jobs WHERE 1=0");
+        if ($wpdb->last_error) throw new RuntimeException('Cannot verify the upgraded job schema.',503);
         update_option('rpi_work_schema', self::VERSION, false);
     }
 
@@ -100,7 +104,7 @@ final class RPI_Work {
         global $wpdb;
         if (!self::installed()) return null;
         $jobs = self::table('jobs');
-        $row = $wpdb->get_row($wpdb->prepare("SELECT state, expires, source_token, row_token FROM $jobs WHERE token=%s AND owner_id=%d",
+        $row = $wpdb->get_row($wpdb->prepare("SELECT state, expires, source_token, row_token, available_at FROM $jobs WHERE token=%s AND owner_id=%d",
             $token, get_current_user_id()), ARRAY_A);
         if ($wpdb->last_error) throw new RuntimeException('Cannot read approved job storage.', 503);
         return $row;
@@ -152,9 +156,11 @@ final class RPI_Work {
         if ($wpdb->delete(self::table('receipts'),['owner_id'=>get_current_user_id(),'token'=>$token])===false) throw new RuntimeException('Cannot clear row receipts.',503);
     }
 
-    public static function transition(string $token, string $from, string $to): void {
+    public static function transition(string $token, string $from, string $to, ?int $available_at=null): void {
         global $wpdb;
-        $updated = $wpdb->update(self::table('jobs'), ['state'=>$to,'expires'=>0,'last_run'=>(int)floor(microtime(true)*1000)],
+        $changes = ['state'=>$to,'expires'=>0,'last_run'=>(int)floor(microtime(true)*1000)];
+        if ($available_at!==null) $changes['available_at']=$available_at;
+        $updated = $wpdb->update(self::table('jobs'), $changes,
             ['owner_id'=>get_current_user_id(),'token'=>$token,'state'=>$from]);
         if ($updated !== 1) throw new RuntimeException('The job state changed. Refresh import history.', 409);
     }
@@ -200,7 +206,7 @@ final class RPI_Work {
         try {
             for ($n=0; $n<20 && microtime(true)<$deadline; $n++) {
                 $entry = $wpdb->get_row($wpdb->prepare("SELECT token, owner_id FROM $table
-                    WHERE state='queued' OR (expires>0 AND expires<=%d) ORDER BY last_run, token LIMIT 1", time()), ARRAY_A);
+                    WHERE (state='queued' AND available_at<=%d) OR (expires>0 AND expires<=%d) ORDER BY last_run, token LIMIT 1", time(), time()), ARRAY_A);
                 if (!$entry) break;
                 $owner = (int)$entry['owner_id'];
                 wp_set_current_user($owner);
@@ -220,7 +226,7 @@ final class RPI_Work {
                             self::remove($token);
                             return [];
                         }
-                        if ($state['state'] !== 'queued') return [];
+                        if ($state['state'] !== 'queued' || (int)$state['available_at']>time()) return [];
                         if (!user_can($owner, 'manage_options')) {
                             self::transition($token, 'queued', 'paused');
                             return [];

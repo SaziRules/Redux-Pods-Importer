@@ -133,6 +133,9 @@ final class RPI_CLI {
      *
      * [--allow-live]
      * : Explicitly approve reviewed updates of live records.
+     *
+     * [--run-at=<utc>]
+     * : Earliest execution time in UTC, such as 2027-01-15T10:30:00Z.
      */
     public function queue($args,$assoc): void {
         try {
@@ -142,9 +145,18 @@ final class RPI_CLI {
                 throw new RuntimeException('Supply the signed review digest and explicit confirmation.');
             }
             $live = ($assoc['allow-live']??false)===true;
+            $at = null;
+            if (isset($assoc['run-at'])) {
+                $value=$assoc['run-at'];
+                $date=is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s\Z',$value,new DateTimeZone('UTC')) : false;
+                if (!$date || $date->format('Y-m-d\TH:i:s\Z')!==$value) throw new RuntimeException('Choose an exact UTC start time in YYYY-MM-DDTHH:MM:SSZ format.');
+                $at=$date->getTimestamp();
+            }
             $token = substr(hash_hmac('sha256',serialize(['cli',get_current_blog_id(),get_current_user_id(),$expected]),wp_salt('auth')),0,40);
             RPI_Work::install();
             $job = RPI_Journal::find($token);
+            if ($job && $at!==null && $at!==($job['scheduled_for']??0)) throw new RuntimeException('This job already has a different start time.');
+            if (!$job && $at!==null && $at<=time()) throw new RuntimeException('Choose a future scheduled start time.');
             if ($job && ($job['status']!=='running' || (RPI_Work::state($token)['state']??null)!=='foreground')) {
                 WP_CLI::line(wp_json_encode(['token'=>$token,'status'=>$job['status'],'cursor'=>$job['cursor']]));
                 return;
@@ -162,7 +174,7 @@ final class RPI_CLI {
                 // A previous invocation staged all rows before it could save or enqueue the journal.
                 foreach ($approved() as $_) {}
             } else throw new RuntimeException('This review is already being prepared. Check the job before retrying.');
-            $job = RPI_Journal::locked(static function () use ($token,$config,$summary,$live,$path) {
+            $job = RPI_Journal::locked(static function () use ($token,$config,$summary,$live,$path,$at) {
                 $state = RPI_Work::state($token);
                 $job = RPI_Journal::find($token);
                 if ($job && ($job['status']!=='running' || ($state['state']??'')==='queued')) return $job;
@@ -173,10 +185,13 @@ final class RPI_CLI {
                 $job ??= RPI_Journal::start($token,['pod'=>$config['pod'],'row_count'=>$summary['total'],'live'=>$summary['live'],'revision_of'=>$origin,
                     'setup'=>['revision'=>1,'name'=>sanitize_file_name(basename($path)),'pod'=>$config['pod'],'headers'=>$summary['headers'],'delimiter'=>$config['delimiter'],
                         'configuration'=>RPI_REST::saved_configuration($config['pod'],$config['mapping'],$config['options'])]]);
+                if ($at!==null && isset($job['scheduled_for']) && $job['scheduled_for']!==$at) throw new RuntimeException('This job already has a different start time.');
+                $start_at=$at??($job['scheduled_for']??0);
+                if ($start_at) $job['scheduled_for']=$start_at;
                 $job['background'] = true;
                 $job['live_consent'] = $live;
                 RPI_Journal::save($job);
-                RPI_Work::transition($token,'foreground','queued');
+                RPI_Work::transition($token,'foreground','queued',$start_at);
                 return $job;
             });
             WP_CLI::line(wp_json_encode(['token'=>$token,'status'=>$job['status'],'total'=>$job['total']]));

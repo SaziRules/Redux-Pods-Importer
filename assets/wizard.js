@@ -1334,6 +1334,8 @@
     const [allowLive, setAllowLive] = useState(false);
     const [token, setToken] = useState('');
     const [progress, setProgress] = useState(null);
+    const [scheduleTime,setScheduleTime] = useState('');
+    const [queueIntent,setQueueIntent] = useState(null);
     const working = useRef(false);
     const mounted = useRef(true);
     const panel = useRef(null);
@@ -1582,7 +1584,11 @@
         cursor = state.cursor;
       }
     }
-    function start(background = false) {
+    async function admitBackground(intent) {
+      await api('queue',{body:intent});
+      window.location.assign(historyUrl);
+    }
+    function start(background = false,runAt = null) {
       if (!review || !approval || (review.plan.live && !allowLive) || review.plan.blocked || token) return;
       run('Import running…', async () => {
         let confirmed;
@@ -1597,8 +1603,9 @@
         }
         setToken(confirmed.token);
         if (background) {
-          await api('queue', {body:{token:confirmed.token, action:'start', confirm:true, allow_live:allowLive}});
-          window.location.assign(historyUrl);
+          const intent={token:confirmed.token,action:'start',confirm:true,allow_live:allowLive,...(runAt?{run_at:runAt}:{})};
+          setQueueIntent(intent);
+          await admitBackground(intent);
         } else {
           await execute(confirmed.token, 0, review.plan.rows.length);
         }
@@ -1620,6 +1627,15 @@
           ? h(
               Fragment,
               null,
+              queueIntent ? h(Fragment,null,
+                h('p',null,queueIntent.run_at ? 'Earliest start · '+new Date(queueIntent.run_at*1000).toLocaleString() : 'Background execution requested.'),
+                !busy && h(Actions,null,
+                  h(Button,{onClick:()=>run('Checking background job…',()=>admitBackground(queueIntent))},'Retry background request'),
+                  h('a',{href:historyUrl},'Check Import History'),
+                  h(Button,{onClick:()=>run('Stopping this request…',async()=>{
+                    await api('discard',{body:{token}});
+                    setToken(''); setQueueIntent(null); clearReview(); go(2);
+                  })},'Stop request and review again'))) : h(Fragment,null,
               h(ExecutionSummary, { state: progress, total: review.plan.rows.length }),
               !busy &&
                 h(
@@ -1644,7 +1660,7 @@
                     'Retry from saved cursor'
                   )
               )
-            )
+            ))
           : h(
               Fragment,
               null,
@@ -1710,7 +1726,13 @@
                   'Start import'
                 ),
                 h(Button, {onClick: () => start(true), disabled: status || !approval || (review.plan.live > 0 && !allowLive)}, 'Run in background')
-              )
+              ),
+              h('details',{className:'rpi-details'},
+                h('summary',null,'Schedule this import'),
+                h(Field,{name:'Earliest start',help:'Times use '+Intl.DateTimeFormat().resolvedOptions().timeZone+'. WordPress starts the job on the next available cron run.'},
+                  h('input',{type:'datetime-local','aria-label':'Earliest start',value:scheduleTime,disabled:status,onChange:e=>setScheduleTime(e.target.value)})),
+                h(Button,{onClick:()=>start(true,Math.floor(new Date(scheduleTime).getTime()/1000)),
+                  disabled:status || !approval || (review.plan.live>0 && !allowLive) || !(new Date(scheduleTime).getTime()>Date.now())},'Schedule import'))
             )
       );
     let content;

@@ -218,6 +218,10 @@ window.installFixture = function installFixture(root, section, advanced = false)
       }
       return ok({ ...review, token: plan });
     }
+    if (route==='queue' && window.fixtureSchedule) {
+      if (!json.confirm || !json.allow_live || json.token!==plan || !Number.isInteger(json.run_at) || json.run_at*1000<=Date.now()) throw Error('Incorrect scheduled start');
+      return fail(503,'Synthetic queue transport interruption.');
+    }
     if (route === 'execute') {
       if (!json.confirm || !json.allow_live || json.token !== plan || ![0, 1].includes(json.cursor))
         throw Error('Invalid approval or expected cursor');

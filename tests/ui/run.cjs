@@ -107,7 +107,9 @@ function html(section, root, bridge) {
         logo +
         '";window.fixtureVersion=' +
         JSON.stringify(version) +
-        ';window.fixtureEditImport='+JSON.stringify(section==='import' && ['1','headers'].includes(process.env.RPI_TEST_EDIT))+';window.fixtureEditHeaders='+JSON.stringify(process.env.RPI_TEST_EDIT==='headers')+';'
+        ';window.fixtureEditImport='+JSON.stringify(section==='import' && ['1','headers'].includes(process.env.RPI_TEST_EDIT))+
+        ';window.fixtureEditHeaders='+JSON.stringify(process.env.RPI_TEST_EDIT==='headers')+
+        ';window.fixtureSchedule='+JSON.stringify(section==='import' && process.env.RPI_TEST_SCHEDULE==='1')+';'
     ) +
     script(read(path.join(__dirname, 'fixture.js'))) +
     script(read(path.join(__dirname, 'scenario.js'))) +

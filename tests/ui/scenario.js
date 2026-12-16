@@ -617,6 +617,18 @@ window.testSection = async function testSection(section, calls, capture, measure
   assert(!root.querySelector('input[type=checkbox]:checked'), 'Approval carried into a new review');
   await check('I have reviewed the validation results');
   await check('Allow changes to published');
+  if (window.fixtureSchedule) {
+    [...root.querySelectorAll('summary')].find(el=>el.textContent==='Schedule this import').click();
+    await choose('Earliest start','2037-01-15T12:30');
+    await click('Schedule import');
+    await wait(()=>root.textContent.includes('Synthetic queue transport interruption.'),'interrupted scheduled admission');
+    assert(!button('Retry from saved cursor'),'Scheduled import offered immediate execution');
+    await click('Retry background request');
+    await wait(()=>calls.filter(c=>c.route==='queue').length===2,'retry original schedule');
+    const attempts=calls.filter(c=>c.route==='queue');
+    assert(JSON.stringify(attempts[0].json)===JSON.stringify(attempts[1].json) && !calls.some(c=>c.route==='execute'),'Scheduled retry changed its approved request');
+    return;
+  }
   await click('Start import');
   await wait(
     () => window.finishSecondBatch && root.textContent.includes('1 of 2 records processed'),

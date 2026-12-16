@@ -368,6 +368,9 @@ final class RPI_REST {
             if ($job && $job['status'] !== 'running') return self::history_detail($job);
             if (!$work) throw new RuntimeException('The reviewed job is unavailable.', 410);
             $state = $work['state'];
+            $at = $data['run_at']??null;
+            if ($at!==null && ($action!=='start' || !is_int($at) || $at<1)) throw new RuntimeException('Choose a valid scheduled start time.');
+            if ($at!==null && $state==='queued' && $at!==(int)$work['available_at']) throw new RuntimeException('This job already has a different start time.',409);
             if ($action === 'start' && $state === 'foreground') {
                 $plan = self::load($token);
                 if (($plan['kind'] ?? '') !== 'plan' || empty($plan['review_hash']) || $plan['blocked'] ||
@@ -376,11 +379,15 @@ final class RPI_REST {
                 }
                 $allow_live = ($data['allow_live'] ?? false) === true;
                 if ($plan['live'] && !$allow_live) throw new RuntimeException('Approve live updates before queueing.', 403);
+                if ($at!==null && isset($job['scheduled_for']) && $at!==$job['scheduled_for']) throw new RuntimeException('This job already has a different start time.',409);
+                $at ??= $job['scheduled_for']??0;
+                if ($at && $at<=time() && empty($job['scheduled_for'])) throw new RuntimeException('Choose a future scheduled start time.');
                 $job ??= RPI_Journal::start($token, $plan);
+                if ($at) $job['scheduled_for']=$at;
                 $job['background'] = true;
                 $job['live_consent'] = $allow_live;
                 RPI_Journal::save($job);
-                RPI_Work::transition($token, 'foreground', 'queued');
+                RPI_Work::transition($token, 'foreground', 'queued',$at);
             } elseif ($action === 'pause' && $state === 'queued') {
                 RPI_Work::transition($token, 'queued', 'paused');
             } elseif ($action === 'resume' && $state === 'paused') {
@@ -469,7 +476,9 @@ final class RPI_REST {
         $job['result_offset'] = $offset;
         unset($job['latest_receipt']);
         if (!empty($job['background']) && $job['status'] === 'running') {
-            $job['queue_state'] = RPI_Work::state($job['token'])['state'] ?? 'unavailable';
+            $work = RPI_Work::state($job['token']);
+            $job['queue_state'] = $work['state']??'unavailable';
+            if ($job['queue_state']==='queued' && (int)$work['available_at']>time()) $job['queue_state']='scheduled';
         }
         return $job;
     }

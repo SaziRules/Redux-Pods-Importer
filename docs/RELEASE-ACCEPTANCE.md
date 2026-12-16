@@ -61,3 +61,5 @@ The updated workspace ships in a reproducible 21-file WordPress ZIP. All six scr
 | Staging | Requires a backed-up, explicitly authorized staging clone and a one-record update verified before progressing to the full sequence. No production endpoint or live credential was used. |
 
 The review can proceed on implementation, test coverage and packaging. Promotion depends on passing the recorded gates. [Test results](TEST-RESULTS.md) · [Prioritized backlog](ROADMAP.md) · [Staging acceptance sequence](ACCEPTANCE.md)
+
+The 0.5.0-alpha.4 package reopened five pre-existing private staging history entries with their original destinations. Its update-only re-review of the approved population returned 5, 10 and 70 unchanged records, with no proposed writes or blocked rows.

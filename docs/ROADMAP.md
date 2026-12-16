@@ -12,9 +12,9 @@ Prioritize the Import Workspace, Pods Explorer and recovery history. Keep additi
 
 ## Current qualification and next work
 
-1. The current ZIP passed the pinned WordPress/MariaDB and authenticated Chromium matrix. Continue applying that gate to subsequent candidates alongside the separate WordPress 7.2 and SQLite crash and recovery suite. [GitHub acceptance run](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49803778299)
+1. The alpha.9 ZIP passed the pinned WordPress/MariaDB and authenticated Chromium matrix. Continue applying that gate to subsequent candidates alongside the separate WordPress 7.2 and SQLite crash and recovery suite. [GitHub acceptance run](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49803778299)
 2. The backed-up staging run passed for five matched published services, ten draft areas and seventy draft children. The operator excluded the unmatched service and its ten children. Qualify actual hosted placement once a service template binding the fields and an authenticated staging environment are available.
-3. Continue scalable browser admission and review, bulk recovery and safe handling of newly created drafts. Extend native media acquisition and export delivery, add recurring schedules, and qualify additional destination adapters against independent schemas.
+3. Continue scalable browser admission and review, whole-job recovery and evidence for interrupted draft creation. Extend native media acquisition and export delivery, add recurring schedules, and qualify additional destination adapters against independent schemas.
 4. Continue keyboard, screen-reader and hosted admin qualification, release packaging and compatibility coverage for each runtime change.
 
 ## Platform milestones
@@ -33,7 +33,7 @@ Prioritize the Import Workspace, Pods Explorer and recovery history. Keep additi
 
 | Workstream | Delivered on local develop | Open work |
 | --- | --- | --- |
-| Staging and crash recovery | Installed from ZIP, ran independent WordPress processes through forced termination during create, update and restore, and verified the approved private backup population. | Hosted Elementor placement, safe recovery of newly created drafts and mixed writes. |
+| Staging and crash recovery | Installed from ZIP, ran independent WordPress processes through forced termination during create, update and restore. Added opt-in Trash for verified draft creations. Verified the approved private backup population. | Hosted Elementor placement, reconciliation of interrupted draft creations and mixed writes. |
 | Processing and history | Durable indexed plans and receipts, scheduled starts, pause and resume, large delimited WP-CLI review, editing and deleting individual imports, conflict-checked multi-row rollback. | Larger browser intake, progressive review and unattended whole-job rollback. |
 | Mapping and sources | Named import and export presets, ordered field transformations and predicates, flat JSON, JSON Lines, XML, XLSX worksheet and header selection, exact calendar date conversion and cross-column joins and fallbacks. | Nested record paths, binary XLS and more complex expressions. |
 | Export, remote data and media | Filtered, paged CSV, TSV and JSON Lines downloads, provisioned HTTPS feeds and reuse of existing Media Library attachments. | Live transport qualification, recurring feed refresh, export delivery, new media acquisition and additional source providers. |

@@ -33,7 +33,7 @@ $page=rpi_response(rpi_http('rollback-review',$owner,$query),'Review recovery pa
 rpi_expect($before===rpi_content_digest(),'Rollback review modified content.');
 [$first,$live,$changed,$late,$created]=$page['rows'];
 rpi_expect(isset($first['approval'],$live['approval'],$late['approval']) && $live['live'] && !$first['live']
-    && !isset($changed['approval']) && !isset($created['approval']) && $changed['message']!=='' && $created['message']!=='','Wrong rollback eligibility.');
+    && !isset($changed['approval']) && isset($created['approval']) && $created['status']==='created' && $changed['message']!=='','Wrong rollback eligibility.');
 $base=['token'=>$token,'confirm'=>true,'expires'=>$page['expires']];
 $apply=static fn($row)=>['row'=>$row['row'],'approval'=>$row['approval']]+$base;
 rpi_expect(rpi_http('rollback',$owner,['approval'=>$first['approval']]+$apply($live))[0]===409,'Approval applied to a different row.');

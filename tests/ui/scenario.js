@@ -244,6 +244,11 @@ window.testSection = async function testSection(section, calls, capture, measure
     if (window.fixtureRollbackPage) {
       await click('Review rollback for this page');
       await wait(()=>root.textContent.includes('Mapped values changed since import.'),'conflicting record');
+      assert(byLabel('Move imported draft on row 4 to Trash')?.checked===false,'A new draft was selected for Trash by default');
+      await check('Move imported draft on row 4 to Trash');
+      await check('Apply the selected changes');
+      await check('Move imported draft on row 4 to Trash');
+      assert(!byLabel('Restore the selected rows').checked,'Changing the selection retained consent');
       await check('Restore 2 mapped fields on row 2');
       assert(button('Restore selected rows')?.disabled,'Empty selection allowed');
       await check('Restore 2 mapped fields on row 2');
@@ -253,6 +258,14 @@ window.testSection = async function testSection(section, calls, capture, measure
       await click('Restore selected rows');
       await wait(()=>root.textContent.includes('Restored') && !root.querySelector('[aria-label="Review rollback"]'),'confirmed bulk result');
       assert(calls.filter(c=>c.route==='rollback').length===1,'Retried or restored a conflicting row');
+      await click('Review rollback for this page');
+      await check('Move imported draft on row 4 to Trash');
+      assert(button('Restore selected rows')?.disabled,'Draft was enabled before consent');
+      await check('Apply the selected changes');
+      await click('Restore selected rows');
+      await wait(()=>root.textContent.includes('Moved to Trash'),'native Trash receipt');
+      const draftCall=calls.filter(c=>c.route==='rollback').at(-1);
+      assert(draftCall.json.trash_draft && !draftCall.json.allow_live,'Lost the draft-specific recovery consent');
       return;
     }
     await click('Inspect row 2');

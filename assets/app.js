@@ -155,9 +155,9 @@
         setSelectedRow({...job, selected_row: number});
       });
     }
-    function rollback(number, verifyRestored = false) {
+    function rollback(number, verifyRestored = false, retryTrash = false) {
       run(verifyRestored ? 'Verifying restored fields…' : 'Restoring row…', async () => {
-        await api('rollback', {body: {token: detail.token, row: number, confirm: true, allow_live: allowLive, verify_restored: verifyRestored}});
+        await api('rollback', {body: {token: detail.token, row: number, confirm: true, allow_live: allowLive, verify_restored: verifyRestored, trash_draft: createdRow, retry_trash: retryTrash}});
         await refresh(detail.token);
       });
     }
@@ -166,7 +166,7 @@
         const result=await api('rollback-review',{body:{token:detail.token,offset:detail.result_offset || 0,limit:50}});
         resetSelection();
         setBatch(result);
-        setChosen(result.rows.filter(row=>row.approval).map(row=>row.row));
+        setChosen(result.rows.filter(row=>row.approval && row.status!=='created').map(row=>row.row));
       });
     }
     function restoreChosen() {
@@ -176,7 +176,7 @@
           for (const row of batch.rows) {
             if (!chosen.includes(row.row)) continue;
             const result=await api('rollback',{body:{token:detail.token,row:row.row,confirm:true,allow_live:allowLive,
-              expires:batch.expires,approval:row.approval}});
+              expires:batch.expires,approval:row.approval,trash_draft:row.status==='created'}});
             if (!result.rolled_back || result.row!==row.row) throw new Error('The server did not confirm this row.');
             restored++;
           }
@@ -226,6 +226,8 @@
     const snapshot = selectedRow?.snapshot;
     const number = selectedRow?.selected_row;
     const record = detail?.results?.find(item => item.row === number);
+    const createdRow = record?.status === 'created' || !!detail?.pending?.trash_draft;
+    const selectedDraft = batch?.rows.some(row=>row.status==='created' && chosen.includes(row.row));
     const needsLive = !!detail?.live;
     const bulkLive = batch?.rows.some(row=>row.live && chosen.includes(row.row));
     const queueAction = {foreground:['start','Start background job'],queued:['pause','Pause background job'],scheduled:['pause','Pause scheduled job'],paused:['resume','Resume background job']}[detail?.queue_state];
@@ -245,7 +247,7 @@
         detail.pending && h('p', null, 'Pending row ', detail.pending.row, ' ', code(detail.pending.slug)),
         detail.pending?.row && button('Inspect pending row', () => inspectRow(detail.pending.row), busy, true),
         detail.results?.length > 0 && table('History records', ['Row', 'Record', 'Result', 'Review'], detail.results.map(item =>
-          row(item.row, item.row, code(item.slug), h(Fragment, null, item.rolled_back ? 'Restored' : item.status, h('small', null, item.message)),
+          row(item.row, item.row, code(item.slug), h(Fragment, null, item.rolled_back ? (item.status==='created' ? 'Moved to Trash' : 'Restored') : item.status, h('small', null, item.message)),
             item.status === 'skipped' ? '—' : button('Inspect row ' + item.row, () => inspectRow(item.row), busy, true)))),
         !selectedRow && detail.status !== 'forgetting' && detail.cursor>50 && actions(
           button('Previous receipts',()=>page(detail.result_offset-50),busy || !detail.result_offset,true),
@@ -256,12 +258,12 @@
         batch && h('section',{className:'rpi-section','aria-label':'Review rollback'},
           h('h3',null,'Review rollback'),
           table('Rollback review',['Row','Record','Recovery'],batch.rows.map(item=>row(item.row,item.row,code(item.slug),
-            item.approval ? checkbox('Restore '+item.fields+' mapped field'+(item.fields===1?'':'s')+' on row '+item.row+
+            item.approval ? checkbox(item.status==='created' ? 'Move imported draft on row '+item.row+' to Trash' : 'Restore '+item.fields+' mapped field'+(item.fields===1?'':'s')+' on row '+item.row+
               (item.live?' (live record)':''),chosen.includes(item.row),checked=>{
                 setChosen(current=>checked ? [...current,item.row] : current.filter(n=>n!==item.row));
                 setConfirmed(false);setAllowLive(false);
               },busy) : item.message))),
-          chosen.length>0 && checkbox('Restore the selected rows to their recorded values.',confirmed,setConfirmed,busy),
+          chosen.length>0 && checkbox(selectedDraft ? 'Apply the selected changes, including moving the selected drafts to WordPress Trash.' : 'Restore the selected rows to their recorded values.',confirmed,setConfirmed,busy),
           bulkLive && checkbox('Allow changes to published, private or scheduled records.',allowLive,setAllowLive,busy),
           actions(button('Restore selected rows',restoreChosen,busy || !chosen.length || !confirmed || (bulkLive && !allowLive)),
             button('Cancel rollback review',resetSelection,busy,true))),
@@ -277,11 +279,12 @@
               await refresh(detail.token);
             }),busy || !confirmed || (needsLive && !allowLive))),
           detail.pending?.operation === 'rollback' && detail.pending.row === number && h(Fragment, null,
-            checkbox('Compare the saved record with its before-import values.', confirmed, setConfirmed, busy), approveLive,
-            button('Verify restored row', () => rollback(number, true), busy || !confirmed || (needsLive && !allowLive))),
+            checkbox(createdRow ? 'Check this draft against the saved import.' : 'Compare the saved record with its before-import values.', confirmed, setConfirmed, busy), !createdRow && approveLive,
+            createdRow && button('Retry moving unchanged draft to Trash', () => rollback(number, false, true), busy || !confirmed),
+            button(createdRow ? 'Verify draft in Trash' : 'Verify restored row', () => rollback(number, true), busy || !confirmed || (!createdRow && needsLive && !allowLive))),
           terminal && record?.can_rollback && !record.rolled_back && h(Fragment, null,
-            checkbox('Restore this row to its recorded values.', confirmed, setConfirmed, busy), approveLive,
-            button('Restore row', () => rollback(number), busy || !confirmed || (needsLive && !allowLive)))),
+            checkbox(createdRow ? 'Move this imported draft to WordPress Trash.' : 'Restore this row to its recorded values.', confirmed, setConfirmed, busy), !createdRow && approveLive,
+            button(createdRow ? 'Move draft to Trash' : 'Restore row', () => rollback(number), busy || !confirmed || (!createdRow && needsLive && !allowLive)))),
         detail.background && detail.status === 'running' && !selectedRow && h(Fragment, null,
           h('p', null, 'Background job · ' + detail.queue_state),
           !!detail.scheduled_for && h('p',null,'Earliest start · '+new Date(detail.scheduled_for*1000).toLocaleString()),

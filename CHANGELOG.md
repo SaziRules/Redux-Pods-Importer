@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.10 · 2026-12-16
+
+- Undo a verified draft creation from Import History. Review and explicitly select drafts for native WordPress Trash. Recheck content, metadata, terms, dependencies and permissions and retain the created ID and receipt.
+- Retry an interrupted Trash operation on an unchanged draft, or verify a completed move from native evidence after the worker stops.
+
 ## 0.5.0-alpha.9 · 2026-12-16
 
 - Save approved plans in SQL batches bounded by row count and encoded size. Each statement verifies the owner and active reservation generation before inserting any rows.

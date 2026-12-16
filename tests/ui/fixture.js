@@ -84,6 +84,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
     can_rollback: true,
     rolled_back: false
   };
+  const created = {...record, row:4, id:26, slug:'new-draft', status:'created', message:''};
   const job = {
     token: saved,
     pod: 'lab_course',
@@ -96,6 +97,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
     results: [record],
     pending: null
   };
+  if (window.fixtureRollbackPage) Object.assign(job,{cursor:3,total:3,results:[record,{...record,row:3,slug:'recent-edit'},created]});
   const interrupted = {...job,token:'pending-update',status:'interrupted',cursor:0,results:[],
     pending:{operation:'import',row:2,id:record.id,slug:record.slug}};
   const suggestions = { post_name: 'slug', heading: 'headline' };
@@ -257,11 +259,18 @@ window.installFixture = function installFixture(root, section, advanced = false)
     if (route==='rollback-review') {
       if (json.token!==saved || json.offset!==0 || json.limit!==50) throw Error('Unexpected rollback page');
       return ok({offset:0,expires:4999999999,rows:[
-        {row:2,slug:record.slug,fields:2,live:true,approval:'fixture-digest'},
-        {row:3,slug:'recent-edit',message:'Mapped values changed since import.'}
+        record.rolled_back ? {row:2,slug:record.slug,message:'Already restored.'} : {row:2,slug:record.slug,fields:2,live:true,approval:'fixture-digest'},
+        {row:3,slug:'recent-edit',message:'Mapped values changed since import.'},
+        {row:4,slug:created.slug,status:'created',approval:'draft-digest'}
       ]});
     }
     if (route === 'rollback') {
+      if (json.row===4) {
+        if (json.token!==saved || !json.confirm || !json.trash_draft || json.approval!=='draft-digest') throw Error('Draft Trash consent missing');
+        created.rolled_back=true;
+        created.can_rollback=false;
+        return ok({row:4,rolled_back:true});
+      }
       if (json.row !== 2 || json.token !== saved || !json.confirm || !json.allow_live)
         throw Error('Invalid rollback approval');
       record.rolled_back = true;

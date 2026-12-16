@@ -1,6 +1,8 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
+require_once __DIR__ . '/draft-recovery.php';
+
 /** Restores the logical values of mapped fields on existing records, under the importer lock. */
 final class RPI_Recovery {
     public static function capture(string $type, array $item): array {
@@ -59,7 +61,9 @@ final class RPI_Recovery {
 
     public static function receipt_snapshot(string $token,array $receipt): array {
         $snapshot=RPI_Journal::snapshot($token,$receipt['row']);
-        if (empty($snapshot['id']) || (int)$snapshot['id']!==(int)$receipt['id'] || $snapshot['slug']!==$receipt['slug']) {
+        $created = $receipt['status'] === 'created' && empty($snapshot['id']) && !empty($snapshot['created_draft']);
+        $id = $created ? $snapshot['record_id'] : $snapshot['id'];
+        if (!$id || (int)$id!==(int)$receipt['id'] || $snapshot['slug']!==$receipt['slug'] || (!$created && $receipt['status'] !== 'updated')) {
             throw new RuntimeException('The stored snapshot differs from this receipt. Inspect the record individually.',409);
         }
         return $snapshot;

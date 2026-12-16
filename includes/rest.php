@@ -421,8 +421,11 @@ final class RPI_REST {
                 foreach ($snapshot['after'] as $key => $value) {
                     if ($value !== $item['changes'][$key]['after']) throw new RuntimeException('Record changed during verification. Inspect its saved snapshot.');
                 }
+                if ($item['action'] === 'create') {
+                    $snapshot['created_draft'] = RPI_Draft_Recovery::capture($job['pod'], $snapshot);
+                }
                 RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
-                $result['can_rollback'] = RPI_Recovery::supported($snapshot, RPI_Engine::schema($job['pod']));
+                $result['can_rollback'] = !empty($snapshot['created_draft']) || RPI_Recovery::supported($snapshot, RPI_Engine::schema($job['pod']));
                 $result['status'] = $item['action'] === 'create' ? 'created' : 'updated';
             } catch (Throwable $error) {
                 if ($error instanceof RPI_Row_Write_Error && isset($snapshot)) {
@@ -571,7 +574,11 @@ final class RPI_REST {
                     try {
                         $snapshot=RPI_Recovery::receipt_snapshot($job['token'],$result);
                         $schema ??= RPI_Engine::schema($job['pod']);
-                        RPI_Recovery::prepare($job['pod'],$snapshot,true,false,$schema);
+                        if ($result['status'] === 'created') {
+                            self::check_created_draft($job['pod'], $snapshot, $schema, false);
+                        } else {
+                            RPI_Recovery::prepare($job['pod'],$snapshot,true,false,$schema);
+                        }
                         $row['fields']=count($snapshot['before']);
                         $row['live']=in_array($snapshot['status'],RPI_Engine::LIVE_STATUSES,true);
                         $row['approval']=self::rollback_digest($job['token'],$result['row'],$snapshot,$until);
@@ -586,6 +593,11 @@ final class RPI_REST {
         });
     }
 
+    private static function check_created_draft(string $type, array $snapshot, array $schema, bool $trashed): void {
+        if (hash('sha256', serialize($schema)) !== $snapshot['schema_hash']) throw new RuntimeException('The reviewed schema changed.', 409);
+        RPI_Draft_Recovery::check($type, $snapshot, $trashed);
+    }
+
     public static function rollback($request): array {
         $data = $request->get_json_params();
         if (($data['confirm'] ?? false) !== true || !is_int($data['row'] ?? null)) {
@@ -595,7 +607,8 @@ final class RPI_REST {
             $job = RPI_Journal::require_job($data['token'] ?? null);
             $verify = ($data['verify_restored'] ?? false) === true;
             $pending = $job['pending'] ?? [];
-            $recovering = $job['status'] === 'interrupted' && $verify && ($pending['operation'] ?? '') === 'rollback'
+            $retry_trash = ($data['retry_trash'] ?? false) === true && !empty($pending['trash_draft']);
+            $recovering = $job['status'] === 'interrupted' && ($verify || $retry_trash) && ($pending['operation'] ?? '') === 'rollback'
                 && ($pending['row'] ?? null) === $data['row'];
             if (!$recovering && !in_array($job['status'], ['completed', 'stopped'], true)) throw new RuntimeException('Complete or stop the import before restoring a row.', 409);
             $offset = $data['row']-2;
@@ -610,9 +623,15 @@ final class RPI_REST {
                 throw new RuntimeException('Review this rollback page again before restoring its rows.',409);
             }
             if ($verify && !$recovering) throw new RuntimeException('There is no interrupted restore for this row.', 409);
-            $restore = RPI_Recovery::prepare($job['pod'], $snapshot, ($data['allow_live'] ?? false) === true, $verify);
+            $created = $result['status'] === 'created';
+            if ($created) {
+                if (($data['trash_draft'] ?? false) !== true) throw new RuntimeException('Confirm moving this imported draft to WordPress Trash.', 403);
+                self::check_created_draft($job['pod'], $snapshot, RPI_Engine::schema($job['pod']), $verify);
+            } else {
+                $restore = RPI_Recovery::prepare($job['pod'], $snapshot, ($data['allow_live'] ?? false) === true, $verify);
+            }
             RPI_Journal::flush_receipt($job);
-            if ($recovering) {
+            if ($recovering && $verify) {
                 $result['rolled_back'] = true;
                 $result['can_rollback'] = false;
                 $job['status'] = ($pending['previous_status'] ?? '') === 'completed' ? 'completed' : 'stopped';
@@ -621,12 +640,13 @@ final class RPI_REST {
                 RPI_Journal::save($job);
                 return self::history_detail($job);
             }
-            $prior_status = $job['status'];
+            $prior_status = $recovering ? $pending['previous_status'] : $job['status'];
             $job['status'] = 'interrupted';
-            $job['pending'] = ['row' => $data['row'], 'id' => $result['id'], 'slug' => $result['slug'], 'operation' => 'rollback', 'previous_status' => $prior_status];
+            $job['pending'] = ['row' => $data['row'], 'id' => $result['id'], 'slug' => $result['slug'], 'operation' => 'rollback', 'previous_status' => $prior_status, 'trash_draft' => $created];
             RPI_Journal::save($job);
             try {
-                RPI_Recovery::restore($job['pod'], $snapshot, $restore);
+                if ($created) RPI_Draft_Recovery::trash($job['pod'], $snapshot);
+                else RPI_Recovery::restore($job['pod'], $snapshot, $restore);
             } catch (Throwable $error) {
                 throw new RuntimeException('Rollback stopped. Inspect the partial result against its saved snapshot.', 409);
             }

@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.24` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.25` · Local development candidate
+
+Alpha.25 streams browser validation above 25 source records. It checks the full row sequence and final summary before enabling approval. The mapping screen reports progress as rows arrive. On 240 existing WordPress records with about 21 MB of field comparisons, peak PHP memory measured 80,216,064 bytes for the stream and 113,967,104 bytes for the JSON response. Both transports produced identical rows and signatures.
 
 Alpha.24 adds whole-import rollback to History. WordPress checks each receipt during review, keeps the signed selection after the browser closes, and restores selected rows in reverse source order. Live updates and moving eligible created drafts to Trash require separate consent. An editor conflict or uncertain native write stops the worker. [Recovery guide](RECOVERY.md#roll-back-an-entire-import)
 

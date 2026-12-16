@@ -98,6 +98,7 @@ class JournalRequest {
     function get_json_params() { return $this->params; }
 }
 
+function wp_cache_supports($feature) { return false; }
 class RPI_Engine {
     const MAX_ROWS = 1000;
     public static function is_reference($field) { return in_array($field['type'],['pick','file'],true); }
@@ -107,7 +108,7 @@ class RPI_Engine {
     const SEO = [];
     public static function schema($type) { return ['post_title' => ['type' => 'text', 'group' => 'Core']]; }
     public static function values($type, $id, $item) { return array_intersect_key($GLOBALS['records'][$id], $item['core']); }
-    public static function plan($type, $csv, $mapping, $options) {
+    public static function plan_rows($type, $csv, $mapping, $options) {
         $plan = [];
         if (isset($GLOBALS['cache_reads'])) {
             // Exercise the Pods 3.3.9.2 cache hooks on a cold lookup and a repeat lookup.
@@ -154,7 +155,7 @@ class RPI_Work {
     public static function clear_receipts($token) { unset(self::$receipts[RPI_Journal::key($token)]); }
 
     private static $plans = [];
-    public static function stage($token, $source, $items) { self::$plans[RPI_Journal::key($token)] = ['source_token'=>$source,'expires'=>time()+3600,'state'=>'foreground','items'=>$items]; }
+    public static function stage($token, $source, $items) { self::$plans[RPI_Journal::key($token)] = ['source_token'=>$source,'expires'=>time()+3600,'state'=>'foreground','items'=>is_array($items) ? $items : iterator_to_array($items,false)]; }
     public static function state($token) { return self::$plans[RPI_Journal::key($token)] ?? null; }
     public static function item($token, $ordinal) { return self::state($token)['items'][$ordinal]; }
     public static function remove($token) { unset(self::$plans[RPI_Journal::key($token)]); }

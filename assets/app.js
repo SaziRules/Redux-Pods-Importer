@@ -5,7 +5,7 @@
   const {createElement: h, Fragment, useState, useEffect, useRef} = wp.element;
   const config = window.RPI_CONFIG;
 
-  async function api(route, {query = {}, body} = {}) {
+  async function api(route, {query = {}, body, receive} = {}) {
     const url = new URL(config.root, window.location.href);
     if (url.searchParams.has('rest_route')) {
       url.searchParams.set('rest_route', url.searchParams.get('rest_route').replace(/\/$/, '') + '/' + route);
@@ -24,6 +24,31 @@
       }
     }
     const response = await fetch(url, options);
+    if (response.ok && receive) {
+      if (!response.headers.get('Content-Type')?.includes('application/x-ndjson')) throw new Error('WordPress did not return a validation stream.');
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('The browser could not read the validation stream.');
+      const decoder = new TextDecoder('utf-8',{fatal:true});
+      let pending = '';
+      try {
+        for (;;) {
+          const {value,done} = await reader.read();
+          pending += decoder.decode(value,{stream:!done});
+          let start = 0;
+          for (let end=pending.indexOf('\n'); end>=0; end=pending.indexOf('\n',start)) {
+            receive(JSON.parse(pending.slice(start,end)));
+            start=end+1;
+          }
+          pending=pending.slice(start);
+          if (done) break;
+        }
+        if (pending.length) throw new Error('The validation stream ended inside a record.');
+      } catch (problem) {
+        await reader.cancel().catch(()=>{});
+        throw problem;
+      } finally {reader.releaseLock();}
+      return;
+    }
     const data = await response.json().catch(() => {
       throw new Error('WordPress returned an unreadable response. Check REST access and the PHP error log.');
     });

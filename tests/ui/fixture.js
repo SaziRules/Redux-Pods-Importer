@@ -150,7 +150,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       const configuration={mapping:{post_name:'slug',heading:'alternative'},types:{post_name:['Core','slug','',false],heading:['Pods','text','',false]},
         options:{mode:'update',match_by:'post_name',preserve_blank:true,relationship_delimiter:'|',rules:[]}};
       if (json.action==='open') return ok({name:editedName,revision:editRevision,pod:'lab_course',configuration,status:'completed',
-        source:{token:source,headers:Object.keys(sample[0]),...(window.fixtureEditHeaders ? {name:'Saved source columns',schema_only:true,sample:[],count:0} : {name:'courses.csv',sample,count:2})}});
+        source:{token:source,headers:Object.keys(sample[0]),...(window.fixtureEditHeaders ? {name:'Saved source columns',schema_only:true,sample:[],count:0} : {name:'courses.csv',sample,count:window.fixtureReviewStream ? 27 : 2})}});
       if (json.revision!==editRevision) throw Error('Stale import settings');
       if (json.action==='save' && (json.mapping.post_name!=='slug' || json.mapping.heading!=='alternative' || json.options.mode!=='update')) throw Error('Lost saved settings');
       editedName=json.name;
@@ -206,6 +206,21 @@ window.installFixture = function installFixture(root, section, advanced = false)
       if (json.action === 'load') return ok({mapping:savedPreset.mapping,options:savedPreset.options});
       if (json.action === 'delete') savedPreset = null;
       return ok({id:savedPreset?.id || '',presets:savedPreset ? [savedPreset] : []});
+    }
+    if (route==='preflight-stream' && window.fixtureReviewStream) {
+      const attempt=calls.filter(call=>call.route==='preflight-stream').length;
+      const records=Array.from({length:27},(_,i)=>({kind:'row',row:{row:i+2,slug:'course-'+i,id:i+2,action:'update',status:'draft',
+        errors:[],warnings:i===26 ? ['Fixture warning.'] : [],changes:{heading:{before:'Original '+i,after:'Après '+i}}}}));
+      if (attempt===2) records[25].row.row=24;
+      if (attempt>1) records.push({kind:'summary',summary:{total:27,blocked:0,live:0,counts:{create:0,update:27,skip:0},review_hash:'fixture'}});
+      const bytes=new TextEncoder().encode(records.map(r=>JSON.stringify(r)+'\n').join(''));
+      let offset=0;
+      return new Response(new ReadableStream({pull(controller){
+        if (offset>=bytes.length) {controller.close();return;}
+        const end=Math.min(bytes.length,offset+11);
+        controller.enqueue(bytes.subarray(offset,end));
+        offset=end;
+      }}),{headers:{'Content-Type':'application/x-ndjson'}});
     }
     if (route === 'preflight') {
       if (json.pod !== 'lab_course' || json.source !== source)

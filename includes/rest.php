@@ -9,9 +9,10 @@ require_once __DIR__ . '/rollback-run.php';
 
 final class RPI_REST {
     public static function routes(): void {
+        add_filter('rest_pre_serve_request', [self::class,'serve_review_stream'], 10, 3);
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
-            'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'export-presets'=>['POST','export_presets'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
+            'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'export-presets'=>['POST','export_presets'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'preflight-stream'=>['POST','preflight_stream'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
             'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'edit-import'=>['POST','edit_import'], 'partial-review'=>['POST','partial_review'], 'partial-restore'=>['POST','partial_restore'], 'rollback-run'=>['POST','rollback_run'], 'rollback-review'=>['POST','rollback_review'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
@@ -205,11 +206,46 @@ final class RPI_REST {
         });
     }
 
+    public static function preflight_stream($request) {
+        $data = $request->get_json_params();
+        if (!is_array($data) || isset($data['review_hash']) || ($data['preview_only'] ?? true)!==true) {
+            throw new RuntimeException('The review stream accepts preview requests only.',400);
+        }
+        return new WP_REST_Response(['rpi_review_stream'=>true],200,[
+            'Content-Type'=>'application/x-ndjson; charset=UTF-8','Cache-Control'=>'private, no-store','X-Accel-Buffering'=>'no'
+        ]);
+    }
+
+    public static function serve_review_stream(bool $served,$response,$request): bool {
+        if ($served || $request->get_route()!=='/redux-importer/v1/preflight-stream' ||
+            $response->get_status()!==200 || $response->get_data()!==['rpi_review_stream'=>true]) return $served;
+        $line = static function (array $record) {
+            echo wp_json_encode($record,JSON_THROW_ON_ERROR), "\n";
+        };
+        try {
+            $summary = RPI_Schema::read_only(static function () use ($request,$line) {
+                return self::build_plan($request->get_json_params(),true,static function ($row) use ($line) {
+                    $line(['kind'=>'row','row'=>$row]);
+                    if ($row['row']%25===2 && PHP_SAPI!=='cli') {
+                        if ((ob_get_status()['flags'] ?? 0) & PHP_OUTPUT_HANDLER_FLUSHABLE) ob_flush();
+                        flush();
+                        if (connection_aborted()) throw new RuntimeException('The review connection closed.');
+                    }
+                });
+            });
+            unset($summary['rows']);
+            $line(['kind'=>'summary','summary'=>$summary]);
+        } catch (Throwable $error) {
+            $line(['kind'=>'error','message'=>$error instanceof RuntimeException ? $error->getMessage() : 'WordPress could not complete the review.']);
+        }
+        return true;
+    }
+
     private static function preview(array $data): array {
         return RPI_Schema::read_only(static fn()=>self::build_plan($data,true));
     }
 
-    private static function build_plan(array $data, bool $preview): array {
+    private static function build_plan(array $data, bool $preview, ?callable $emit=null): array {
         $source = self::source($data['source'] ?? null, $preview);
         $type = $data['pod'] ?? null;
         $mapping = $data['mapping'] ?? [];
@@ -218,18 +254,6 @@ final class RPI_REST {
             (isset($options['preserve_blank']) && !is_bool($options['preserve_blank']))) {
             throw new RuntimeException('Invalid preflight configuration.');
         }
-        $plan = RPI_Engine::plan($type, $source['csv'], $mapping, $options);
-        $public = [];
-        $blocked = 0;
-        $live = 0;
-        $counts = ['create' => 0, 'update' => 0, 'skip' => 0];
-        foreach ($plan as $item) {
-            if ($item['errors']) $blocked++;
-            if ($item['action'] === 'update' && in_array($item['status'] ?? '', RPI_Engine::LIVE_STATUSES, true)) $live++;
-            if (isset($counts[$item['action']])) $counts[$item['action']]++;
-            $public[] = array_intersect_key($item, array_flip(['row', 'slug', 'id', 'action', 'status', 'errors', 'warnings', 'changes']));
-        }
-        $summary = ['rows' => $public, 'counts' => $counts, 'blocked' => $blocked, 'live' => $live];
         $origin = $data['revision_of']??null;
         if ($origin!==null) {
             $original = RPI_Journal::require_job($origin);
@@ -243,22 +267,44 @@ final class RPI_REST {
         $digest = hash_init('sha256', HASH_HMAC, wp_salt('nonce'));
         hash_update($digest, serialize([get_current_blog_id(), get_current_user_id(), $data['source'], $prior, $type, $mapping, $options]));
         if ($origin!==null) hash_update($digest,serialize([$origin,$data['setup_revision']]));
-        foreach ($plan as $item) hash_update($digest, serialize($item));
-        $hash = hash_final($digest);
-        if ($preview) return ['review_hash' => $hash] + $summary;
-        if (!hash_equals($hash, $data['review_hash'])) {
-            throw new RuntimeException('The source, configuration or records changed. Review a fresh validation before importing.', 409);
+        $summary = ['rows'=>[], 'counts'=>['create'=>0,'update'=>0,'skip'=>0], 'blocked'=>0, 'live'=>0, 'total'=>0];
+        $compact = !$preview && ($data['summary_only'] ?? false) === true;
+        $hash = '';
+        // Both review transports and admission consume exactly the same sequence of private rows.
+        $items = (static function () use ($type,$source,$mapping,$options,$digest,$data,$preview,$compact,$emit,&$summary,&$hash) {
+            $keys = array_flip(['row','slug','id','action','status','errors','warnings','changes']);
+            foreach (RPI_Engine::plan_rows($type,$source['csv'],$mapping,$options) as $item) {
+                ++$summary['total'];
+                if ($item['errors']) ++$summary['blocked'];
+                if ($item['action'] === 'update' && in_array($item['status'] ?? '',RPI_Engine::LIVE_STATUSES,true)) ++$summary['live'];
+                if (isset($summary['counts'][$item['action']])) ++$summary['counts'][$item['action']];
+                hash_update($digest,serialize($item));
+                if (!$compact) {
+                    $public = array_intersect_key($item,$keys);
+                    if ($emit) $emit($public);
+                    else $summary['rows'][] = $public;
+                }
+                yield $item;
+                if ($summary['total']%100===0 && wp_cache_supports('flush_runtime')) wp_cache_flush_runtime();
+            }
+            $hash = hash_final($digest);
+            if (!$preview && !hash_equals($hash,$data['review_hash'])) {
+                throw new RuntimeException('The source, configuration or records changed. Review a fresh validation before importing.',409);
+            }
+            if (!$preview && $summary['blocked']) throw new RuntimeException('Resolve the blocked records and validate again.',409);
+        })();
+        if ($preview) {
+            foreach ($items as $_) {}
+            return ['review_hash'=>$hash]+$summary;
         }
-        if ($blocked) throw new RuntimeException('Resolve the blocked records and validate again.', 409);
-
         $token = bin2hex(random_bytes(20));
-        RPI_Work::stage($token, $data['source'], $plan);
+        RPI_Work::stage($token,$data['source'],$items);
         try {
             $setup = ['revision'=>1,'name'=>$source['info']['name']??'','pod'=>$type,'source'=>$data['source'],'headers'=>$source['csv']['headers'],
                 'delimiter'=>$source['info']['delimiter']??',',
                 'configuration'=>self::saved_configuration($type,$mapping,$options)];
             self::store($token, ['kind'=>'plan','review_hash'=>$hash,'setup'=>$setup,'revision_of'=>$origin,'source'=>$data['source'],'pod'=>$type,
-                'row_count'=>count($plan),'blocked'=>$blocked,'live'=>$live]);
+                'row_count'=>$summary['total'],'blocked'=>$summary['blocked'],'live'=>$summary['live']]);
             if ($prior) self::discard_plan($prior);
             $source['active_plan'] = $token;
             self::store($data['source'], $source);

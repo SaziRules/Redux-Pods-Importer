@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.25
+
+- Stream browser validation above 25 rows when the browser supports readable responses. Field comparisons remain available on demand across pages and filters.
+- Generate signed rows incrementally for review and approval. The wizard requests a compact admission receipt after validation.
+
 ## 0.5.0-alpha.24
 
 - Review every receipt in an import from History and queue a background rollback. Published updates and moving eligible created drafts to Trash require separate opt-ins.

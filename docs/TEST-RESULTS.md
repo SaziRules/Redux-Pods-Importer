@@ -1,5 +1,15 @@
 # Test results
 
+## Alpha.25 · streamed browser validation
+
+The native WordPress REST server delivered 106 ordered validation records and the same final approval as ordinary JSON. No content or importer work rows changed during preview. A stale update in the final record invalidated approval and cleaned up partially staged batches. A fresh review admitted the 106 immutable rows, which completed on WordPress and SQLite. The test verified single-line text normalization and the protected body.
+
+A separate 240-record native review returned identical field comparisons and signatures using both transports. Its streamed response was 21,171,353 bytes. Peak PHP memory was 80,216,064 bytes for streaming and 113,967,104 bytes for the ordinary JSON response. WebKit fixtures rejected missing summaries and duplicate ordinals, handled UTF-8 split across byte chunks and reopened the final row’s comparison through the warnings filter at three viewport widths.
+
+The installed ZIP also passed a native WordPress admin run in WebKit. The browser opened a 27-row saved import, reviewed a comparison on the last page and executed the reviewed revision through 34 authenticated REST dispatches. A separate WordPress process verified the original ID and body and the accented field value. The ZIP contains 38 files and has SHA-256 `90940dd8392f72152ecf0fdc7d6a157def11be408b2f74f79fb3b63478acd006`.
+
+The private, query-only LocalWP copy reproduced the historical mapping on the original 80-row localized-services CSV. Both transports returned identical results across 4,063 mapped field comparisons, with all rows unchanged and zero blocked rows. The database SHA-256 remained identical.
+
 ## Alpha.24 · whole-import rollback
 
 On disposable WordPress 7.2 with Pods 3.3.9.2, Yoast 29.0 and SQLite, an import of 28 source rows spanned two review windows. Tests exercised reverse restoration, an intervening editor change, explicit live and Trash consent, another owner's access, cancellation and delayed retries. A separate PHP worker died during a native save. The following worker stopped at its durable intent. Another process verified the original mapped value before the remaining rows were reviewed and restored. The original body and both editors’ changes survived.
@@ -20,7 +30,7 @@ Disposable WordPress 7.2 with Pods 3.3.9.2, Yoast 29.0 and SQLite exercised repe
 
 ## Alpha.21 · exports scoped to an import run
 
-The installed ZIP passed a native WordPress 7.2 and SQLite export with saved filters, an empty first page, mixed created and updated receipts, original source ordering, rollback between pages, changed identity, cross-owner access and deleted history. Tests also covered a stopped historical journal with inline receipts and refused an incomplete legacy window. The existing five-format export regression passed.
+The final alpha.21 ZIP passed all 34 stages of a fresh WordPress and SQLite installation. The installed ZIP passed a native WordPress 7.2 and SQLite export with saved filters, an empty first page, mixed created and updated receipts, original source ordering, rollback between pages, changed identity, cross-owner access and deleted history. Tests also covered a stopped historical journal with inline receipts and refused an incomplete legacy window. The existing five-format export regression passed.
 
 Real WP-CLI scanned a retained 1,005-receipt import from an older installation under a 128 MiB PHP limit and exported the sole created record. A WebKit admin run selected one import, saved and reapplied the selection, and downloaded its record through seven authenticated WordPress REST dispatches. Explorer fixtures passed at 375, 820 and 1280 pixels. The 36-file ZIP has SHA-256 `72e5a808da1f91ba35bb7f21b1910adb69e1f9832aedccf9c580b86cb6ff23ca`.
 

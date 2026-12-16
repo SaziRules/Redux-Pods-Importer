@@ -1065,9 +1065,18 @@
   function Validation({ plan, fields, edit, next }) {
     const [page, setPage] = useState(0);
     const [filter, setFilter] = useState('all');
-    const rows = plan.rows.filter(
-      (row) => filter === 'all' || (filter === 'errors' ? row.errors?.length : row.warnings?.length)
-    );
+    const rows = useMemo(()=>plan.rows.filter(
+      row=>filter==='all' || (filter==='errors' ? row.errors?.length : row.warnings?.length)
+    ),[plan.rows,filter]);
+    const visible = useMemo(()=>{
+      const decoded=new Map();
+      return rows.slice(page*pageSize,(page+1)*pageSize).map(row=>{
+        if (!row.comparison) return row;
+        const {block,index}=row.comparison;
+        if (!decoded.has(block)) decoded.set(block,JSON.parse(new TextDecoder().decode(block.bytes)));
+        return {...row,changes:decoded.get(block)[index]};
+      });
+    },[rows,page]);
     const unavailable = fields.filter((field) => field.supported === false);
     return h(
       Fragment,
@@ -1127,9 +1136,7 @@
         h(
           'tbody',
           null,
-          rows
-            .slice(page * pageSize, (page + 1) * pageSize)
-            .map((row) =>
+          visible.map((row) =>
               h(
                 'tr',
                 { key: row.row },
@@ -1543,10 +1550,44 @@
         options: { mode, match_by: match, preserve_blank: preserve, relationship_delimiter: separator, rules }
       };
     }
+    async function streamReview(config) {
+      const rows=[];
+      let values=[], page={}, summary=null;
+      function sealPage() {
+        if (!values.length) return;
+        page.bytes=new TextEncoder().encode(JSON.stringify(values));
+        page={};
+        values=[];
+      }
+      await api('preflight-stream',{body:{...config,preview_only:true},receive:record=>{
+        if (record.kind==='error') throw new Error(record.message || 'Validation stopped.');
+        if (summary) throw new Error('Validation continued after its summary.');
+        if (record.kind==='summary') {
+          summary=record.summary;
+          return;
+        }
+        const data=record.row;
+        if (record.kind!=='row' || data?.row!==rows.length+2 || !data.changes) throw new Error('WordPress returned an incomplete validation row.');
+        const {changes,...row}=data;
+        row.comparison={block:page,index:values.length};
+        values.push(changes);
+        rows.push(row);
+        if (values.length===pageSize) {
+          sealPage();
+          setBusy('Validated '+rows.length+' of '+source.count+' source rows…');
+        }
+      }});
+      sealPage();
+      if (!summary?.review_hash || summary.total!==rows.length || rows.length!==source.count) {
+        throw new Error('WordPress did not finish validating this source. Validate again.');
+      }
+      return {...summary,rows};
+    }
     function validate() {
       run('Validating rows…', async () => {
         const config = configuration();
-        const plan = await api('preflight', { body: { ...config, preview_only: true } });
+        const stream = source.count>pageSize && typeof ReadableStream==='function' && typeof TextDecoder==='function' && typeof TextEncoder==='function';
+        const plan = stream ? await streamReview(config) : await api('preflight', { body: { ...config, preview_only: true } });
         if (!plan.review_hash || !Array.isArray(plan.rows) || !plan.counts)
           throw new Error('Validation did not return a reviewable plan. Reload the importer and validate again.');
         setReview({ config, plan });
@@ -1601,7 +1642,7 @@
       run('Import running…', async () => {
         let confirmed;
         try {
-          confirmed = await api('preflight', { body: { ...review.config, review_hash: review.plan.review_hash } });
+          confirmed = await api('preflight', { body: { ...review.config, review_hash: review.plan.review_hash, summary_only:true } });
           if (!confirmed.token || confirmed.blocked || confirmed.live !== review.plan.live)
             throw new Error('The reviewed plan is no longer executable.');
         } catch (problem) {

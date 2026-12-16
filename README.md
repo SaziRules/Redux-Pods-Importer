@@ -1,13 +1,13 @@
 # Redux Pods Importer
 
-**0.5.0-alpha.24 · Large imports, selective exports and recoverable jobs.** A self-contained WordPress admin plugin from Redux Marketing for importing tabular content into existing, meta-backed Pods custom post types. The approved backup population passed private staging. The preceding alpha.9 ZIP passed the MariaDB and authenticated Chromium suite. [Implementation report](docs/IMPLEMENTATION-REPORT.md) · [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
+**0.5.0-alpha.25 · Large imports, selective exports and recoverable jobs.** A self-contained WordPress admin plugin from Redux Marketing for importing tabular content into existing, meta-backed Pods custom post types. The approved backup population passed private staging. The preceding alpha.9 ZIP passed the MariaDB and authenticated Chromium suite. [Implementation report](docs/IMPLEMENTATION-REPORT.md) · [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
 
 All six importer screens suppress WordPress announcements, update nags and promotional panels. The native WordPress sidebar and toolbar remain available beside the Redux workspace. Upload, mapping, history and settings share a blue-to-red gradient and compact controls. [Desktop upload](docs/screenshots/upload-desktop.jpg) · [Mobile upload](docs/screenshots/upload-mobile.jpg) · [Field mapping](docs/screenshots/mapping-desktop.jpg)
 
 ## Install and try a file
 
 1. Activate Pods on your local WordPress site. Yoast SEO is optional. The initial Pods target is 3.3.9.2.
-2. For a fresh installation, upload `dist/redux-pods-importer-0.5.0-alpha.24.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the Redux emblems, the Geist variable font and its license.
+2. For a fresh installation, upload `dist/redux-pods-importer-0.5.0-alpha.25.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the Redux emblems, the Geist variable font and its license.
 3. Open **Redux Pods Importer → Import / Update**. Drop a local UTF-8 CSV, TSV or delimited TXT, upload a ZIP with one such file when supported, or download the two-row **Sample CSV**. Easy mode groups delimiter settings under **CSV options**. Advanced mode shows the selector inline. Preview the parsed rows before choosing a destination.
 4. Choose **Create new only**, **Update existing only** or **Update or create**, then select the destination Pod. Confirm the matching field and blank-cell behavior. New posts are drafts. Existing records retain their IDs, slugs and publication statuses.
 5. In **Visual mapping**, drag a source column onto a destination, or select a column then activate the assignment control for the field. Search the source palette, change sample records or use **Compact table** to edit the same mappings with dropdowns. Open **Mapping templates** to save or reload column assignments. A template is tied to the destination Pod and checks field types and source headers. It contains no record samples or approval. Use **Field rules** for ordered transformations and row filters. **Format calendar date** takes an explicit input and output format. **Join another column** joins populated values with your separator. **Fill blank from another column** retains an existing zero. **Saved presets** retains typed assignments, exclusions, import options and rules for this user and site. Run **Validation** to inspect row-level warnings and field differences.
@@ -81,6 +81,8 @@ add_filter('rpi_https_sources', static function (array $feeds): array {
 - **Privacy.** Source and plan transients have a one-hour lifetime. Persistent history stores mapped before/intended/after values in private per-user options. Use **Remove import history** to remove those snapshots. No telemetry or external content processing is shipped.
 
 In Import History, **Review entire import for rollback** checks every committed receipt. Choose whether to include eligible live updates and created drafts, confirm the selection and close the browser. WordPress cron processes the run and History reports confirmed restorations. [Whole-import recovery](docs/RECOVERY.md#roll-back-an-entire-import)
+
+For sources with more than 25 records, supported browsers receive validation rows as WordPress checks them. A complete summary and signed approval are required before import. Field comparisons open from the validation table. The JSON review remains available for existing clients.
 
 ## Limits for this candidate
 

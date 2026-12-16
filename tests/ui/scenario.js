@@ -391,6 +391,21 @@ window.testSection = async function testSection(section, calls, capture, measure
     await click('Continue to mapping');
     await click('Save import settings');
     await wait(()=>root.textContent.includes('Import settings saved.'),'saved changed mapping');
+    if (window.fixtureReviewStream) {
+      await click('Run validation');
+      await wait(()=>root.textContent.includes('did not finish validating'),'truncated stream rejection');
+      assert(!button('Continue to import'),'Truncated review was actionable');
+      await click('Run validation');
+      await wait(()=>root.textContent.includes('incomplete validation row'),'out-of-order row rejection');
+      await click('Run validation');
+      await wait(()=>button('Continue to import'),'complete review');
+      await choose('Filter validation','warnings');
+      const comparison=await wait(()=>root.querySelector('table[aria-label="Validation results"] details'),'filtered comparison');
+      comparison.querySelector('summary').click();
+      await wait(()=>comparison.textContent.includes('Après 26') && comparison.textContent.includes('Original 26'),'last-page UTF-8 field values');
+      assert(!calls.some(call=>call.route==='execute' || call.route==='preflight'),'Review unexpectedly admitted a job');
+      return;
+    }
     if (window.fixtureEditHeaders) {
       assert(button('Run validation')?.disabled,'Missing input did not block validation');
       await click('Attach source file');

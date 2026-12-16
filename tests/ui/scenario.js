@@ -273,8 +273,8 @@ window.testSection = async function testSection(section, calls, capture, measure
     'courses.csv',
     { type: 'text/csv' }
   );
-  const input = root.querySelector('input[type=file]');
   const setFile = (selected) => {
+    const input = root.querySelector('input[type=file]');
     Object.defineProperty(input, 'files', { configurable: true, value: [selected] });
     input.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -288,6 +288,16 @@ window.testSection = async function testSection(section, calls, capture, measure
     'invalid replacement rejected'
   );
   assert(!calls.some((c) => c.route === 'upload'), 'Invalid replacement submitted a prior file');
+  setFile(new File(['local worksheet fixture'],'catalog.xlsx'));
+  await wait(()=>byLabel('Header row'),'workbook header control');
+  await click('Upload and preview');
+  await wait(()=>byLabel('Worksheet'),'workbook sheet selection');
+  await choose('Worksheet','Catalog');
+  await choose('Header row','2');
+  await click('Upload and preview');
+  await wait(()=>root.textContent.includes('catalog.xlsx') && root.textContent.includes('Header row 2'),'selected sheet preview');
+  await click('Replace file');
+  await wait(()=>root.querySelector('input[type=file]'),'new source after sheet preview');
   setFile(file);
   await click('Upload and preview');
   await wait(() => root.textContent.includes('Introduction to ceramics'), 'CSV sample');

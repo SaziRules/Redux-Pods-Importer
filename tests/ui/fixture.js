@@ -66,7 +66,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       pods: '3.3.9.2',
       yoast: '29.0',
       remoteSources: [{id:'inventory',label:'Inventory feed',format:'json'}],
-      sourceFormats: ['csv','tsv','txt','zip'],
+      sourceFormats: ['csv','tsv','txt','zip','xlsx'],
       maxRows: 1000,
       maxColumns: 200,
       maxCells: 50000,
@@ -140,6 +140,11 @@ window.installFixture = function installFixture(root, section, advanced = false)
       return ok({token:'feed-fixture',name:'inventory.json',headers:Object.keys(sample[0]),sample,count:2,format:'json'});
     }
     if (route === 'upload') {
+      if (opts.body.get('file')?.name==='catalog.xlsx') {
+        if (!opts.body.get('worksheet')) return ok({format:'xlsx',worksheets:['Notes','Catalog']});
+        if (opts.body.get('worksheet')!=='Catalog' || opts.body.get('header_row')!=='2') throw Error('Wrong worksheet selection');
+        return ok({token:'sheet-fixture',headers:Object.keys(sample[0]),name:'catalog.xlsx',worksheet:'Catalog',header_row:2,sample,count:2});
+      }
       if (opts.body.get('file')?.name !== 'courses.csv') throw Error('Expected a multipart CSV upload');
       return ok({ token: source, headers: Object.keys(sample[0]), name: 'courses.csv', sample, count: 2 });
     }

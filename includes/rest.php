@@ -86,7 +86,11 @@ final class RPI_REST {
         }
         $delimiter = $request->get_param('delimiter') ?? ',';
         if (!is_string($delimiter)) throw new RuntimeException('Invalid delimiter.');
-        $source = RPI_CSV::from_upload($file['tmp_name'], $file['name'], $delimiter);
+        $worksheet = $request->get_param('worksheet') ?? '';
+        $header = $request->get_param('header_row') ?? '1';
+        if (!is_string($worksheet) || (!is_int($header) && (!is_string($header) || !ctype_digit($header)))) throw new RuntimeException('Invalid worksheet selection.');
+        $source = RPI_CSV::from_upload($file['tmp_name'], $file['name'], $delimiter, $worksheet, (int)$header);
+        if (isset($source['worksheets'])) return $source;
         return self::intake($source,$file['name']);
     }
 
@@ -110,7 +114,7 @@ final class RPI_REST {
             'count' => count($csv['rows']), 'sample' => array_slice($csv['rows'], 0, 2),
             'format' => $source['format'], 'delimiter' => $source['delimiter'],
             'member' => isset($source['member']) ? sanitize_file_name($source['member']) : null,
-        ];
+        ] + array_intersect_key($source,['worksheet'=>true,'header_row'=>true]);
     }
 
     public static function preflight($request): array {

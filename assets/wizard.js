@@ -94,7 +94,7 @@
     return h(
       'dl',
       { className: 'rw-context', 'aria-label': 'Import configuration' },
-      h('div', null, h('dt', null, 'Source file'), h('dd', null, h('code', null, source.name), source.member && h('code', null, source.member))),
+      h('div', null, h('dt', null, 'Source file'), h('dd', null, h('code', null, source.name), source.member && h('code', null, source.member), source.worksheet && h('span',null,source.worksheet+' · Header row '+source.header_row))),
       destination &&
         h('div', null, h('dt', null, 'Destination Pod'), h('dd', null, destination.label, h('code', null, destination.name))),
       h(
@@ -106,12 +106,12 @@
     );
   }
 
-  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, fetchFeed, replace, next, sizeLimitLabel, advanced, modeControl }) {
+  function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, workbook, setWorkbook, upload, fetchFeed, replace, next, sizeLimitLabel, advanced, modeControl }) {
     const [over, setOver] = useState(false);
     const [connection,setConnection] = useState('');
     const feeds = window.RPI_CONFIG.system.remoteSources || [];
     const chooser = useRef(null);
-    const structured = /\.(jsonl?|ndjson|xml)$/i.test(file?.name || '');
+    const structured = /\.(jsonl?|ndjson|xml|xlsx)$/i.test(file?.name || '');
     const isTsv = /\.tsv$/i.test(file?.name || '');
     const effectiveDelimiter = isTsv ? '\t' : delimiter;
     const delimiterLabel = separators.find(([value]) => value === effectiveDelimiter)?.[1] || effectiveDelimiter;
@@ -139,6 +139,7 @@
           h('div', { className: 'rw-format-body' },
             h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break.' + (sourceFormats().includes('zip') ? ' A ZIP may contain one such file at its top level.' : '')),
             h('p', null, 'JSON accepts an array of flat records. JSON Lines accepts one object per line. Every record needs the same fields.' + (sourceFormats().includes('xml') ? ' XML uses a records root with record children and one element per field.' : '')),
+            sourceFormats().includes('xlsx') && h('p',null,'XLSX imports one visible worksheet. Choose the header row and use literal values for formulas, formatted numbers and dates.'),
             h('dl', null, [
               ['File size', sizeLimitLabel], ['Rows', '1,000'], ['Columns', '200'], ['Data cells', '50,000']
             ].map(([name, limit]) => h('div', { key: name }, h('dt', null, name), h('dd', null, limit + ' max.')))),
@@ -185,9 +186,15 @@
         h(Button, { onClick: () => chooser.current.click(), disabled: busy, primary: true }, 'Browse files')
         ),
         h('div', { className: 'rw-upload-controls' },
+          /\.xlsx$/i.test(file?.name || '') && h(Fragment,null,
+            workbook.sheets.length > 0 && h(Field,{name:'Worksheet'},h(Select,{name:'Worksheet',value:workbook.sheet,
+              options:[['','Choose worksheet'],...workbook.sheets.map(name=>[name,name])],disabled:busy,
+              onChange:sheet=>setWorkbook({...workbook,sheet})})),
+            h(Field,{name:'Header row'},h('input',{type:'number',min:1,max:1048576,'aria-label':'Header row',value:workbook.header,disabled:busy,
+              onChange:e=>setWorkbook({...workbook,header:e.target.value})}))),
           !structured && (advanced ? delimiterControl : h('details', { className: 'rw-file-options' },
             h('summary', null, 'CSV options · ' + delimiterLabel), delimiterControl)),
-          h(Button, { primary: true, onClick: upload, disabled: !file || busy }, 'Upload and preview')
+          h(Button, { primary: true, onClick: upload, disabled: !file || busy || (workbook.sheets.length>0 && !workbook.sheet) }, 'Upload and preview')
         ),
         feeds.length > 0 && h('details',{className:'rw-file-options'},
           h('summary',null,'Fetch a connected feed'),
@@ -1305,6 +1312,7 @@
     const [file, setFile] = useState(null);
     const [source, setSource] = useState(null);
     const [delimiter, setDelimiter] = useState(preferences.delimiter || ',');
+    const [workbook,setWorkbook] = useState({sheets:[],sheet:'',header:'1'});
     const [pod, setPod] = useState(initialPod || '');
     const [schema, setSchema] = useState(null);
     const [schemaLoading, setSchemaLoading] = useState(false);
@@ -1384,6 +1392,7 @@
       setStep(to);
     }
     function chooseFile(files) {
+      setWorkbook({sheets:[],sheet:'',header:'1'});
       if (!files?.length) return;
       setFile(null);
       let issue = '';
@@ -1412,8 +1421,14 @@
         const body = new FormData();
         body.append('file', file);
         body.append('delimiter', delimiter);
+        if (/\.xlsx$/i.test(file.name)) {
+          body.append('worksheet',workbook.sheet);
+          body.append('header_row',workbook.header);
+        }
         const csv = await api('upload', { body });
-        acceptSource(csv);
+        if (Array.isArray(csv.worksheets) && csv.worksheets.length) {
+          setWorkbook({...workbook,sheets:csv.worksheets,sheet:''});
+        } else acceptSource(csv);
       });
     }
     function resetSource() {
@@ -1656,7 +1671,7 @@
           chooseFile,
           delimiter,
           setDelimiter,
-          upload, fetchFeed,
+          workbook, setWorkbook, upload, fetchFeed,
           replace: resetSource,
           next: () => go(1),
           sizeLimitLabel

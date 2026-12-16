@@ -2,6 +2,7 @@
 if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/structured.php';
 require_once __DIR__.'/stream.php';
+require_once __DIR__.'/workbook.php';
 
 /** A bounded, strict CSV reader. Quotes are escaped by doubling them. */
 final class RPI_CSV {
@@ -24,15 +25,17 @@ final class RPI_CSV {
         $formats = ['csv', 'tsv', 'txt', 'json', 'jsonl', 'ndjson'];
         if (class_exists('XMLReader')) $formats[] = 'xml';
         if (class_exists('ZipArchive')) $formats[] = 'zip';
+        if (class_exists('ZipArchive') && class_exists('DOMDocument')) $formats[] = 'xlsx';
         return $formats;
     }
 
     /** Return a single table and its detected format. Never extract archive entries to disk. */
-    public static function from_upload(string $path, string $filename, string $delimiter): array {
+    public static function from_upload(string $path, string $filename, string $delimiter, string $worksheet = '', int $header = 1): array {
         $format = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
         if (!in_array($format, self::upload_formats(), true)) {
             throw new RuntimeException('Choose a supported local data file.');
         }
+        if ($format==='xlsx') return RPI_Workbook::read($path,$worksheet,$header);
         if (in_array($format,['json','jsonl','ndjson','xml'],true)) {
             return ['csv'=>RPI_Structured::read($path,$format),'format'=>$format,'delimiter'=>null];
         }

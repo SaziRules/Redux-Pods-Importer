@@ -19,10 +19,11 @@ if ($file !== null) {
     $path = tempnam(sys_get_temp_dir(), 'rpi-source-');
     try {
         file_put_contents($path, base64_decode($file, true));
-        $source = RPI_CSV::from_upload($path, $name, ',');
+        $source = RPI_CSV::from_upload($path, $name, ',', $query['worksheet']??'', (int)($query['header_row']??1));
     } finally {
         unlink($path);
     }
+    if (isset($source['worksheets'])) { echo wp_json_encode([200,$source]); exit; }
     $token = bin2hex(random_bytes(20));
     $csv = $source['csv'];
     set_transient(RPI_Journal::key($token), ['kind'=>'csv', 'csv'=>$csv], HOUR_IN_SECONDS);

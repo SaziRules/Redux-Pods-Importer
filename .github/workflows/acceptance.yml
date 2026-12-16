@@ -21,6 +21,7 @@ jobs:
           php tests/sources.php
           php tests/stream.php
           php tests/structured.php
+          php tests/workbook.php
           php tests/smoke.php
           php tests/engine.php
           php tests/recovery.php

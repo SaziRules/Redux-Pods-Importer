@@ -59,7 +59,12 @@ final class RPI_Remote {
             $hash = hash_file('sha256',$path);
             if (!$hash || ($expected!==null && !hash_equals($expected,$hash))) throw new RuntimeException('The feed differs from the configured digest.');
             $name = $id.'.'.$feed['format'];
-            return ['name'=>$name,'source'=>RPI_CSV::from_upload($path,$name,$delimiter),'digest'=>$hash];
+            $sheet = $feed['worksheet'] ?? '';
+            $header = $feed['header_row'] ?? 1;
+            if (!is_string($sheet) || !is_int($header)) throw new RuntimeException('Invalid worksheet configuration.');
+            $source = RPI_CSV::from_upload($path,$name,$delimiter,$sheet,$header);
+            if (isset($source['worksheets'])) throw new RuntimeException('Configure the worksheet name for this feed.');
+            return ['name'=>$name,'source'=>$source,'digest'=>$hash];
         } finally { fclose($temp); }
     }
 }

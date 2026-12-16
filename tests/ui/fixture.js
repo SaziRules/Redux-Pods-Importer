@@ -130,6 +130,10 @@ window.installFixture = function installFixture(root, section, advanced = false)
         return ok({ schema: fields, mapping: suggestions, mapping_details: details });
       return ok(url.searchParams.get('pod') === 'lab_course' ? fields : [fields[0]]);
     }
+    if (route === 'export') {
+      if (json.pod !== 'lab_course' || json.filter.status !== 'draft') throw Error('Wrong export scope');
+      return ok({headers:json.columns.map(c=>c.label),rows:[json.columns.map(c=>c.key==='post_name'?'=example, "quoted"':'course')],cursor:json.cursor?null:'next'});
+    }
     if (route === 'upload') {
       if (opts.body.get('file')?.name !== 'courses.csv') throw Error('Expected a multipart CSV upload');
       return ok({ token: source, headers: Object.keys(sample[0]), name: 'courses.csv', sample, count: 2 });

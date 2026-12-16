@@ -36,14 +36,15 @@
     return data;
   }
 
+  function spreadsheetCell(value) {
+    let text = String(value ?? '');
+    if (/^\s*[=+@\-]|^[\t\r\n]/u.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+
   function downloadReport(rows) {
-    const cell = value => {
-      let text = String(value ?? '');
-      if (/^\s*[=+@\-]|^[\t\r\n]/u.test(text)) text = "'" + text;
-      return '"' + text.replace(/"/g, '""') + '"';
-    };
     const columns = ['row', 'slug', 'id', 'status', 'message'];
-    const csv = [columns.join(','), ...rows.map(row => columns.map(key => cell(row[key])).join(','))].join('\r\n');
+    const csv = [columns.join(','), ...rows.map(row => columns.map(key => spreadsheetCell(row[key])).join(','))].join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
     const link = document.createElement('a');
     link.href = url;
@@ -276,6 +277,86 @@
                 hint('Your first import will appear here once execution begins.'))));
   }
 
+  function ContentExport({target, fields}) {
+    const supported = fields.filter(f => f.supported !== false);
+    const [columns, setColumns] = useState(() => supported.filter(f => ['post_name','post_title'].includes(f.key)).map(f => ({key:f.key,label:f.key})));
+    const [add, setAdd] = useState('');
+    const [filter,setFilter] = useState({});
+    const [format,setFormat] = useState('csv');
+    const [busy,setBusy] = useState(false);
+    const [message,setMessage] = useState('');
+    const mounted = useRef(true);
+    useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+    const available = supported.filter(f => !columns.some(c => c.key === f.key));
+    function move(index,offset) {
+      const changed = [...columns];
+      changed.splice(index+offset,0,changed.splice(index,1)[0]);
+      setColumns(changed);
+    }
+    async function download() {
+      if (busy) return;
+      setBusy(true);
+      setMessage('Preparing export…');
+      const mime = {csv:'text/csv',tsv:'text/tab-separated-values',ndjson:'application/x-ndjson'}[format];
+      const filename = target + '.' + format;
+      let sink, cursor = '', total = 0, bytes = 0;
+      const chunks = [];
+      try {
+        if (typeof window.showSaveFilePicker === 'function') {
+          const file = await window.showSaveFilePicker({suggestedName:filename});
+          sink = await file.createWritable();
+        }
+        do {
+          const page = await api('export', {body:{pod:target,columns,filter,cursor}});
+          if (!mounted.current) throw new Error('Export closed.');
+          const lines = format === 'ndjson'
+            ? page.rows.map(values => JSON.stringify(Object.fromEntries(page.headers.map((name,i) => [name,values[i]]))))
+            : [...(cursor ? [] : [page.headers]),...page.rows].map(values => values.map(spreadsheetCell).join(format === 'tsv' ? '\t' : ','));
+          if (lines.length) {
+            const blob = new Blob([lines.join('\r\n')+'\r\n'],{type:mime+';charset=utf-8'});
+            if (sink) await sink.write(blob);
+            else {
+              bytes += blob.size;
+              if (bytes > 32*1024*1024) throw new Error('Browser download limit reached. Narrow the filters or use a browser with direct file saving.');
+              chunks.push(blob);
+            }
+          }
+          total += page.rows.length;
+          cursor = page.cursor;
+          setMessage('Exported '+total+' records…');
+        } while (cursor);
+        if (sink) await sink.close();
+        else {
+          const url = URL.createObjectURL(new Blob(chunks,{type:mime+';charset=utf-8'}));
+          const a = document.createElement('a');
+          a.href = url; a.download = filename; a.click();
+          window.setTimeout(() => URL.revokeObjectURL(url),1000);
+        }
+        setMessage('Exported '+total+' records.');
+      } catch (error) {
+        if (sink) await sink.abort().catch(() => {});
+        if (mounted.current) setMessage(error.name === 'AbortError' ? 'Export cancelled.' : error.message);
+      } finally { if (mounted.current) setBusy(false); }
+    }
+    const updateFilter = (key,value) => setFilter(old => ({...old,[key]:value}));
+    return h('details',null,h('summary',null,'Export records'),
+      h('fieldset',{disabled:busy},
+        columns.length > 0 && table('Export columns',['Field','Column label','Order'],columns.map((c,i) =>
+          row(c.key,code(c.key),h('input',{'aria-label':'Label for '+c.key,value:c.label,maxLength:200,
+            onChange:e=>setColumns(columns.map((item,j)=>j===i?{...item,label:e.target.value}:item))}),
+            actions(button('Up',()=>move(i,-1),i===0,true),button('Down',()=>move(i,1),i===columns.length-1,true),
+              button('Remove',()=>setColumns(columns.filter(item=>item.key!==c.key)),false,true))))),
+        label('Additional field',select('Additional field',add,setAdd,[['','Choose a field'],...available.map(f=>[f.key,f.label+' · '+f.key])])),
+        button('Add column',()=>{setColumns([...columns,{key:add,label:add}]);setAdd('');},!add,true),
+        label('Post status',select('Post status',filter.status || '',v=>updateFilter('status',v),
+          [['','All eligible statuses'],...['draft','pending','publish','private','future'].map(v=>[v,v])])),
+        [['search','Title contains','search'],['author','Author ID','number'],['after','From date','date'],['before','Through date','date']].map(([key,title,type])=>
+          h('label',{key,className:'rpi-label'},h('span',null,title),h('input',{type,value:filter[key] || '',onChange:e=>updateFilter(key,e.target.value)}))),
+        label('File format',select('File format',format,setFormat,[['csv','CSV'],['tsv','TSV'],['ndjson','JSON Lines']])),
+        button('Download records',download,!columns.length || columns.some(c=>!c.label.trim()))),
+      message && h('p',{role:'status'},message));
+  }
+
   function ExplorerFields({target, advanced}) {
     const schema = useRead(() => api('schema',{query:{pod:target}}), [target]);
     const [search,setSearch] = useState('');
@@ -291,6 +372,7 @@
     url.searchParams.set('target',target);
     return h(Fragment, null,
       h('div',{className:'rpi-line'},h('h2',null,'Field definitions'),link('Import to this Pod',url.href,'rpi-btn rpi-secondary')),
+      h(ContentExport, {target, fields}),
       h('div',{className:'rpi-filterbar'},
         label('Search fields',h('input',{type:'search',value:search,onChange:e=>setSearch(e.target.value)})),
         label('Field group',select('Field group',group,setGroup,[['','All groups'],...groups.map(g=>[g,g])]))),

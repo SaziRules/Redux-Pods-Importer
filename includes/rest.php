@@ -8,7 +8,7 @@ final class RPI_REST {
     public static function routes(): void {
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
-            'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
+            'export' => ['POST', 'export'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
             'history' => ['GET', 'history'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
@@ -244,6 +244,12 @@ final class RPI_REST {
             $item = isset($plan['row_count']) ? RPI_Work::item($token, $cursor) : $plan['plan'][$cursor];
             return self::apply_row($job, $item, $allow_live);
         });
+    }
+
+    public static function export($request): array {
+        $config = $request->get_json_params();
+        if (!is_array($config)) throw new RuntimeException('Choose an export configuration.');
+        return RPI_Export::page($config);
     }
 
     public static function presets($request): array {

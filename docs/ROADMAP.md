@@ -37,3 +37,5 @@ The alpha.1 packaged baseline passed its native and Chromium gates in [run 48886
 The approved execution plan is now row-addressable. A durable WordPress cron worker with pause, resume, consent and current-user permission checks passed a 22-draft native round trip across independent processes after source expiration. Large source ingestion, progressive review and paging of accumulated receipts remain scaling work.
 
 The mapper now includes named owner-scoped presets and ordered source-column transforms and predicates. Applying a preset validates its destination types and current headers, invalidates the old review, and retains explicit exclusions. Advanced expressions, date transforms and remote-source schedules remain future work.
+
+Filtered content export now ships in Pods Explorer. The server binds each cursor to its owner, schema and filters. Browser file handles support incremental writes. Remaining export work includes saved export configurations, remote delivery and relationship migration across sites.

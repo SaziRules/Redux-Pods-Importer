@@ -13,6 +13,7 @@ define('RPI_VERSION', '0.5.0-alpha.1');
 require_once __DIR__ . '/includes/engine.php';
 require_once __DIR__ . '/includes/work.php';
 require_once __DIR__ . '/includes/presets.php';
+require_once __DIR__ . '/includes/export.php';
 require_once __DIR__ . '/includes/rest.php';
 register_activation_hook(__FILE__, [RPI_Work::class, 'activate']);
 add_action('admin_init', static function () {

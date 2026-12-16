@@ -167,6 +167,26 @@ window.testSection = async function testSection(section, calls, capture, measure
     await wait(() => root.textContent.includes('Course detail 129'), 'schema populated');
     assert(root.querySelector('a[href*="target=lab_course"]'), 'Missing destination-specific import link');
     await observe('explorer');
+    root.querySelector('summary').click();
+    const chunks=[];
+    let completed=false;
+    window.showSaveFilePicker=async()=>({createWritable:async()=>({
+      write:blob=>new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>{chunks.push(reader.result);resolve();};
+        reader.onerror=reject;
+        reader.readAsText(blob);
+      }),close:async()=>{completed=true;},abort:async()=>{}
+    })});
+    await choose('Post status','draft');
+    await choose('Additional field','heading');
+    await click('Add column');
+    await choose('Label for post_name','Headline');
+    await click('Download records');
+    await wait(()=>completed && root.textContent.includes('Exported 2 records.'),'two-page export download');
+    const csv=chunks.join('');
+    assert(csv.split('Headline').length===2 && csv.includes(`"'=example, ""quoted"""`),'Export repeated headers or failed spreadsheet quoting');
+    root.querySelector('summary').click();
     await choose('Field group', 'Programme links');
     await choose('Search fields', 'parent');
     await wait(() => root.textContent.includes('1 of 136 fields'), 'schema group and search filters');

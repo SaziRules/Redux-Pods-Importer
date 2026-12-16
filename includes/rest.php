@@ -53,8 +53,12 @@ final class RPI_REST {
         }
     }
 
-    private static function source($token, bool $read_only = false): array {
+    private static function source($token, bool $read_only = false, bool $allow_headers=false): array {
         $source = self::load($token, $read_only);
+        if (($source['kind']??'')==='headers') {
+            if ($allow_headers) return $source;
+            throw new RuntimeException('Attach a source file before reviewing or executing an import.',409);
+        }
         if (($source['kind'] ?? null) !== 'csv') throw new RuntimeException('Expected a CSV session.');
         return $source;
     }
@@ -67,7 +71,7 @@ final class RPI_REST {
         $schema = RPI_Engine::schema((string)$request->get_param('pod'));
         $token = $request->get_param('source');
         if ($token === null) return array_values($schema);
-        $headers = self::source($token)['csv']['headers'];
+        $headers = self::source($token,false,true)['csv']['headers'];
         return [
             'schema' => array_values($schema), 'mapping' => RPI_Engine::auto_map($headers, $schema),
             'mapping_details' => RPI_Engine::mapping_details($headers, $schema),
@@ -142,6 +146,17 @@ final class RPI_REST {
                     self::store($fork,['kind'=>'csv','csv'=>$cached['csv'],'info'=>$info]);
                     $preview = self::source_preview($fork,$cached['csv'],$info);
                 }
+                if (!$preview && $job['status']!=='running' && !empty($setup['configuration'])) {
+                    $columns = $setup['headers']??array_values(array_unique(array_filter(array_merge(
+                        array_values($setup['configuration']['mapping']),array_column($setup['configuration']['options']['rules']??[],'column')
+                    ),static fn($column)=>$column!=='')));
+                    if ($columns) {
+                        $fork = bin2hex(random_bytes(20));
+                        $csv = ['headers'=>$columns,'rows'=>[]];
+                        self::store($fork,['kind'=>'headers','csv'=>$csv]);
+                        $preview = self::source_preview($fork,$csv,['name'=>'Saved source columns','schema_only'=>true]);
+                    }
+                }
                 return ['name'=>$setup['name']??'','pod'=>$setup['pod']??$job['pod'],'revision'=>$revision,
                     'configuration'=>$setup['configuration']??null,'status'=>$job['status'],'source'=>$preview];
             }
@@ -151,12 +166,16 @@ final class RPI_REST {
             if (!is_string($name) || strlen($name)>160 || $name!==sanitize_text_field($name) || ($action==='rename' && $name==='')) throw new RuntimeException('Enter a short plain-text import name.');
             if ($action==='save') {
                 if ($job['status']==='running') throw new RuntimeException('Stop the active import before changing its setup.',409);
-                $source = self::source($data['source']??null);
+                $source = self::source($data['source']??null,false,true);
                 $pod = $data['pod']??null;
                 if (!is_string($pod)) throw new RuntimeException('Choose a destination.');
                 $setup['configuration'] = RPI_Presets::configuration($data,RPI_Engine::schema($pod),$source['csv']['headers']);
                 $setup['pod'] = $pod;
-                $setup['source'] = $data['source'];
+                if ($source['kind']==='csv') {
+                    $setup['source'] = $data['source'];
+                    $setup['delimiter'] = $source['info']['delimiter']??',';
+                }
+                $setup['headers'] = $source['csv']['headers'];
             }
             $setup['name'] = $name;
             $setup['revision'] = $revision+1;
@@ -233,7 +252,8 @@ final class RPI_REST {
         $token = bin2hex(random_bytes(20));
         RPI_Work::stage($token, $data['source'], $plan);
         try {
-            $setup = ['revision'=>1,'name'=>$source['info']['name']??'','pod'=>$type,'source'=>$data['source'],
+            $setup = ['revision'=>1,'name'=>$source['info']['name']??'','pod'=>$type,'source'=>$data['source'],'headers'=>$source['csv']['headers'],
+                'delimiter'=>$source['info']['delimiter']??',',
                 'configuration'=>self::saved_configuration($type,$mapping,$options)];
             self::store($token, ['kind'=>'plan','review_hash'=>$hash,'setup'=>$setup,'revision_of'=>$origin,'source'=>$data['source'],'pod'=>$type,
                 'row_count'=>count($plan),'blocked'=>$blocked,'live'=>$live]);
@@ -330,7 +350,7 @@ final class RPI_REST {
         $data = $request->get_json_params();
         if (!is_array($data) || !is_string($data['pod'] ?? null)) throw new RuntimeException('Select a destination Pod.');
         $schema = RPI_Engine::schema($data['pod']);
-        $source = in_array($data['action'] ?? '', ['save','load'], true) ? self::source($data['source'] ?? null, true) : null;
+        $source = in_array($data['action'] ?? '', ['save','load'], true) ? self::source($data['source'] ?? null, true,true) : null;
         return RPI_Presets::request($data, $schema, $source['csv']['headers'] ?? []);
     }
 

@@ -4,7 +4,7 @@ Each administrator has a private history on each site. WordPress stores the jour
 
 ## Edit or delete an import
 
-Choose **Edit import** in History to rename a job or reopen its setup. New jobs retain typed field assignments and options. A cached source opens as an independent editing copy. After expiry, attach a file and review the columns again. Earlier jobs can be renamed and configured from their destination and a replacement source. A running job can be renamed immediately. Choose **Stop job and edit configuration** to stop remaining rows before changing its setup.
+Choose **Edit import** in History to rename a job or reopen its setup. New jobs retain typed field assignments and options. A cached source opens as an independent editing copy. After expiry, use the saved column names to edit the mapping, options and rules. Choose **Attach source file** to supply the rows for a new review. Large command-line imports also keep their headers for this editor. Earlier jobs can be renamed and configured from their destination and a replacement source. A running job can be renamed immediately. Choose **Stop job and edit configuration** to stop remaining rows before changing its setup.
 
 Use **Save import settings** in Field mapping to retain changes without writing to posts. A separately reviewed execution creates a new job linked to the original. Revision checks prevent one editor from silently replacing another editor’s settings. Editing preserves prior receipts and recovery snapshots.
 

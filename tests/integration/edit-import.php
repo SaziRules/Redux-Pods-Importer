@@ -42,7 +42,19 @@ $revised=rpi_response(rpi_http('history',$owner,null,null,['token'=>$revision['t
 rpi_expect($revised['revision_of']===$token,'Lost revision lineage.');
 delete_transient(RPI_Journal::key($config['source']));
 $expired=rpi_response(rpi_http('edit-import',$owner,$open),'Open expired source');
-rpi_expect($expired['source']===null && $expired['configuration']['mapping']['attribute_02']==='second','Source expiration erased saved settings.');
+$columns=$expired['source'];
+rpi_expect($columns['schema_only'] && !$columns['sample'] && $columns['headers']===['slug','first','second']
+    && $expired['configuration']['mapping']['attribute_02']==='second','Source expiration erased headers or settings.');
+$assigned=rpi_response(rpi_http('schema',$owner,null,null,['pod'=>'lab_campus','source'=>$columns['token']]),'Load columns without raw input');
+rpi_expect(!empty($assigned['schema']),'Missing current destination fields.');
+$save['source']=$columns['token'];
+$save['revision']=$expired['revision'];
+$save['mapping']['attribute_02']='first';
+$stored=rpi_response(rpi_http('edit-import',$owner,$save),'Save configuration after source expiration');
+rpi_expect($stored['configuration']['mapping']['attribute_02']==='first','Saved columns could not be edited.');
+rpi_expect(rpi_http('preflight',$owner,['source'=>$columns['token'],'pod'=>'lab_campus','mapping'=>$save['mapping'],'options'=>$save['options']])[0]===409,'Column names passed execution review without row data.');
+clean_post_cache($id);
+rpi_expect(get_post_meta($id,'attribute_02',true)==='Revised value','Editing a historic configuration changed content.');
 rpi_expect(rpi_http('forget',$owner,['token'=>$token])[0]>=400,'Unconfirmed deletion succeeded.');
 rpi_response(rpi_http('forget',$owner,['token'=>$token,'confirm'=>true]),'Delete selected import');
 rpi_expect(!RPI_Journal::setup($token) && rpi_http('history',$owner,null,null,['token'=>$token])[0]===404,'Deleted job retained private settings.');

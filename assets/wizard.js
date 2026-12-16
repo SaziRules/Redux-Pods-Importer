@@ -94,14 +94,14 @@
     return h(
       'dl',
       { className: 'rw-context', 'aria-label': 'Import configuration' },
-      h('div', null, h('dt', null, 'Source file'), h('dd', null, h('code', null, source.name), source.member && h('code', null, source.member), source.worksheet && h('span',null,source.worksheet+' · Header row '+source.header_row))),
+      h('div', null, h('dt', null, source.schema_only ? 'Configuration' : 'Source file'), h('dd', null, h('code', null, source.name), source.member && h('code', null, source.member), source.worksheet && h('span',null,source.worksheet+' · Header row '+source.header_row))),
       destination &&
         h('div', null, h('dt', null, 'Destination Pod'), h('dd', null, destination.label, h('code', null, destination.name))),
       h(
         'div',
         { className: 'rw-volume' },
         h('dt', { className: 'rpi-sr' }, 'Source dimensions'),
-        h('dd', null, source.count + (source.count === 1 ? ' row' : ' rows') + ' · ' + source.headers.length + ' columns')
+        h('dd', null, (source.schema_only ? '' : source.count + (source.count === 1 ? ' row' : ' rows') + ' · ') + source.headers.length + ' columns')
       )
     );
   }
@@ -1025,7 +1025,7 @@
         Actions,
         null,
         h(Button, { onClick: back, disabled: busy }, 'Back to configuration'),
-        h(Button, { onClick: validate, disabled: busy || !hasIdentity, primary: true }, 'Run validation')
+        h(Button, { onClick: validate, disabled: busy || !hasIdentity || source.schema_only, primary: true }, 'Run validation')
       )
     );
   }
@@ -1359,6 +1359,7 @@
       if (saved.source) { setSource(saved.source); go(1); }
       setEditMessage(saved.status==='running' ? 'Stop the active job to change its configuration.' :
         !saved.configuration ? 'This earlier import has no saved assignments. Review the mappings for the replacement run.' :
+        saved.source?.schema_only ? 'Edit the saved columns here. Attach a source file before running a new review.' :
         !saved.source ? 'Attach a source file to edit the saved mapping.' : 'Review the saved configuration before running a revision.');
     }
     useEffect(()=>{
@@ -1843,6 +1844,7 @@
             editor.status==='running' && h(Button,{disabled:status,onClick:()=>run('Stopping import…',async()=>{
               await api('discard',{body:{token:editToken}}); await openEditor();
             })},'Stop job and edit configuration'),
+            source?.schema_only && h(Button,{disabled:status,onClick:resetSource},'Attach source file'),
             step===2 && h(Button,{onClick:()=>saveEdit('save'),disabled:status || !schema},'Save import settings')),
           editMessage && h('p',{role:'status'},editMessage)),
         (!editToken || (editor && editor.status!=='running')) && content

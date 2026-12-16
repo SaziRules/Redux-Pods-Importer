@@ -143,7 +143,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       const configuration={mapping:{post_name:'slug',heading:'alternative'},types:{post_name:['Core','slug','',false],heading:['Pods','text','',false]},
         options:{mode:'update',match_by:'post_name',preserve_blank:true,relationship_delimiter:'|',rules:[]}};
       if (json.action==='open') return ok({name:editedName,revision:editRevision,pod:'lab_course',configuration,status:'completed',
-        source:{token:source,name:'courses.csv',headers:Object.keys(sample[0]),sample,count:2}});
+        source:{token:source,headers:Object.keys(sample[0]),...(window.fixtureEditHeaders ? {name:'Saved source columns',schema_only:true,sample:[],count:0} : {name:'courses.csv',sample,count:2})}});
       if (json.revision!==editRevision) throw Error('Stale import settings');
       if (json.action==='save' && (json.mapping.post_name!=='slug' || json.mapping.heading!=='alternative' || json.options.mode!=='update')) throw Error('Lost saved settings');
       editedName=json.name;

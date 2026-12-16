@@ -44,6 +44,32 @@ try {
     rpi_expect($job['status']==='completed' && $job['cursor']===1005 && !isset($job['results']),'Large job did not complete from the immutable rows.');
     $last=RPI_Journal::results($job,999,6);
     rpi_expect(count($last)===6 && $last[5]['status']==='created' && pods('lab_campus',$last[5]['id'])->raw('description_html')===str_repeat('q',4250),'Missing final receipt or field value.');
+    $setup=RPI_Journal::setup($token);
+    rpi_expect($setup['headers']===['slug','title','include','text'],'Streaming import omitted reusable columns.');
+    $stream=fopen($file,'wb');
+    fputcsv($stream,$setup['headers'],',','"','');
+    fputcsv($stream,[$prefix.'-revision','Revised source','yes','Second run'],',','"','');
+    fclose($stream);
+    $recipe=['from-import'=>$token];
+    $cli->review([$file],$recipe);
+    $digest=WP_CLI::$last['review_hash'];
+    $setup['revision']++;
+    RPI_Journal::save_setup($token,$setup);
+    try {
+        $cli->queue([$file],$recipe+['confirm'=>true,'review-hash'=>$digest]);
+        throw new LogicException('Stale settings were admitted.');
+    } catch (RuntimeException $expected) {
+        rpi_expect(str_contains($expected->getMessage(),'fresh review'),'Unexpected stale revision error.');
+    }
+    $cli->review([$file],$recipe);
+    rpi_expect(WP_CLI::$last['counts']['create']===1 && WP_CLI::$last['review_hash']!==$digest,'Saved recipe or revision was ignored.');
+    $cli->queue([$file],$recipe+['confirm'=>true,'review-hash'=>WP_CLI::$last['review_hash']]);
+    $revised=WP_CLI::$last['token'];
+    RPI_Work::tick();
+    $child=RPI_Journal::require_job($revised);
+    $record=RPI_Journal::results($child,0,1)[0];
+    rpi_expect($child['revision_of']===$token && $child['status']==='completed' && $record['status']==='created'
+        && pods('lab_campus',$record['id'])->raw('description_html')==='Second run','Saved import lost lineage or native field values.');
     echo "PASS streamed 1,005-row review, idempotent admission, source removal, paged ledger and native read-back\n";
 } finally {
     if (file_exists($file)) unlink($file);

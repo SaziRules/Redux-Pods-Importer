@@ -276,6 +276,11 @@ window.testSection = async function testSection(section, calls, capture, measure
     await click('Continue to mapping');
     await click('Save import settings');
     await wait(()=>root.textContent.includes('Import settings saved.'),'saved changed mapping');
+    if (window.fixtureEditHeaders) {
+      assert(button('Run validation')?.disabled,'Missing input did not block validation');
+      await click('Attach source file');
+      await wait(()=>root.querySelector('input[type=file]'),'reattach a source');
+    }
     assert(!calls.some(c=>['execute','preflight'].includes(c.route)),'Editing dispatched an execution or staged an approval');
     return;
   }

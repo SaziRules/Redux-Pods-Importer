@@ -18,9 +18,27 @@ final class RPI_CLI {
         $path = self::local($args[0]??'');
         $ext = strtolower(pathinfo($path,PATHINFO_EXTENSION));
         if (!in_array($ext,['csv','tsv','txt'],true)) throw new RuntimeException('Streaming imports accept CSV, TSV or delimited TXT.');
-        $file = self::local($assoc['config']??'');
-        $json = file_get_contents($file,false,null,0,262145);
-        $config = is_string($json) && strlen($json)<=262144 ? json_decode($json,true) : null;
+        $origin = $assoc['from-import']??null;
+        if (isset($assoc['config']) === ($origin!==null)) throw new RuntimeException('Choose one configuration with --config or --from-import.');
+        if ($origin!==null) {
+            $job = RPI_Journal::require_job($origin);
+            $setup = RPI_Journal::setup($origin);
+            if (in_array($job['status'],['running','forgetting'],true) || empty($setup['configuration'])) throw new RuntimeException('Stop the active import and save its configuration in Import History.');
+            $saved = $setup['configuration'];
+            $config = ['pod'=>$setup['pod'],'mapping'=>array_filter($saved['mapping'],static fn($column)=>$column!==''),'options'=>$saved['options']];
+            $schema = RPI_Schema::read_only(static fn()=>RPI_Engine::schema($setup['pod']));
+            foreach ($config['mapping'] as $key=>$_) {
+                $field = $schema[$key]??null;
+                if (!$field || !($field['supported']??true) || [$field['group'],$field['type'],$field['target']??'',!empty($field['multiple'])]!==($saved['types'][$key]??null)) {
+                    throw new RuntimeException('A saved destination changed. Update the configuration in Import History.');
+                }
+            }
+            $config['delimiter']=$setup['delimiter']??',';
+        } else {
+            $file = self::local($assoc['config']);
+            $json = file_get_contents($file,false,null,0,262145);
+            $config = is_string($json) && strlen($json)<=262144 ? json_decode($json,true) : null;
+        }
         if (!is_array($config) || !is_string($config['pod']??null) || !is_array($config['mapping']??null) ||
             !is_array($config['options']??[]) || array_diff_key($config,array_flip(['pod','mapping','options','delimiter']))) {
             throw new RuntimeException('The JSON configuration needs a Pod, a destination-to-column mapping and valid import options.');
@@ -28,6 +46,10 @@ final class RPI_CLI {
         $config['options'] ??= [];
         $config['delimiter'] = $ext==='tsv' ? "\t" : ($config['delimiter']??',');
         if (!in_array($config['delimiter'],[',',';',"\t"],true)) throw new RuntimeException('Unsupported delimiter.');
+        if ($origin!==null) {
+            $config['revision_of']=$origin;
+            $config['setup_revision']=$setup['revision'];
+        }
         ksort($config['mapping']);
         ksort($config['options']);
         return [$path,$config];
@@ -47,7 +69,7 @@ final class RPI_CLI {
                     yield $record;
                 }
             })();
-            $summary = ['total'=>0,'blocked'=>0,'live'=>0,'counts'=>['create'=>0,'update'=>0,'skip'=>0]];
+            $summary = ['headers'=>$table['headers'],'total'=>0,'blocked'=>0,'live'=>0,'counts'=>['create'=>0,'update'=>0,'skip'=>0]];
             foreach (RPI_Engine::plan_rows($config['pod'],$table,$config['mapping'],$config['options'],self::MAX_BYTES) as $item) {
                 ++$summary['total'];
                 if ($item['errors']) ++$summary['blocked'];
@@ -69,8 +91,11 @@ final class RPI_CLI {
      * <source>
      * : Local CSV, TSV or delimited TXT file.
      *
-     * --config=<path>
+     * [--config=<path>]
      * : Local JSON file with pod, mapping, options and optional delimiter.
+     *
+     * [--from-import=<token>]
+     * : Use the current saved configuration of an import in your History.
      */
     public function review($args,$assoc): void {
         try {
@@ -94,8 +119,11 @@ final class RPI_CLI {
      * <source>
      * : Local source used for review.
      *
-     * --config=<path>
+     * [--config=<path>]
      * : Reviewed configuration.
+     *
+     * [--from-import=<token>]
+     * : Use the same saved import configuration as the review.
      *
      * --review-hash=<digest>
      * : Digest from the final JSON review line.
@@ -139,8 +167,11 @@ final class RPI_CLI {
                 $job = RPI_Journal::find($token);
                 if ($job && ($job['status']!=='running' || ($state['state']??'')==='queued')) return $job;
                 if (!$state || $state['state']!=='foreground' || (int)$state['expires']<=time()) throw new RuntimeException('The queued review has expired. Review again.');
-                $job ??= RPI_Journal::start($token,['pod'=>$config['pod'],'row_count'=>$summary['total'],'live'=>$summary['live'],
-                    'setup'=>['revision'=>1,'name'=>sanitize_file_name(basename($path)),'pod'=>$config['pod'],
+                $origin=$config['revision_of']??null;
+                if ($origin!==null && (in_array(RPI_Journal::require_job($origin)['status'],['running','forgetting'],true)
+                    || (RPI_Journal::setup($origin)['revision']??0)!==$config['setup_revision'])) throw new RuntimeException('The saved import changed. Review again.');
+                $job ??= RPI_Journal::start($token,['pod'=>$config['pod'],'row_count'=>$summary['total'],'live'=>$summary['live'],'revision_of'=>$origin,
+                    'setup'=>['revision'=>1,'name'=>sanitize_file_name(basename($path)),'pod'=>$config['pod'],'headers'=>$summary['headers'],'delimiter'=>$config['delimiter'],
                         'configuration'=>RPI_REST::saved_configuration($config['pod'],$config['mapping'],$config['options'])]]);
                 $job['background'] = true;
                 $job['live_consent'] = $live;

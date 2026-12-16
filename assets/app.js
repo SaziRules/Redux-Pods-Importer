@@ -197,7 +197,7 @@
     const number = selectedRow?.selected_row;
     const record = detail?.results?.find(item => item.row === number);
     const needsLive = !!detail?.live;
-    const queueAction = {foreground:['start','Start background job'],queued:['pause','Pause background job'],paused:['resume','Resume background job']}[detail?.queue_state];
+    const queueAction = {foreground:['start','Start background job'],queued:['pause','Pause background job'],scheduled:['pause','Pause scheduled job'],paused:['resume','Resume background job']}[detail?.queue_state];
     const approveLive = needsLive && checkbox('Allow changes to published, private or scheduled records.', allowLive, setAllowLive, busy);
     return h(Fragment, null,
       h('div', {className: 'rpi-line'}, h('h2', null, detail ? 'Import details' : 'Saved imports'),
@@ -236,13 +236,14 @@
             button('Restore row', () => rollback(number), busy || !confirmed || (needsLive && !allowLive)))),
         detail.background && detail.status === 'running' && !selectedRow && h(Fragment, null,
           h('p', null, 'Background job · ' + detail.queue_state),
+          !!detail.scheduled_for && h('p',null,'Earliest start · '+new Date(detail.scheduled_for*1000).toLocaleString()),
           detail.queue_error && note(detail.queue_error),
-          detail.queue_state !== 'queued' && approveLive,
+          queueAction?.[0] !== 'pause' && approveLive,
           queueAction && button(queueAction[1],
             () => run('Updating background job…', async () => {
               await api('queue', {body:{token:detail.token, action:queueAction[0], confirm:true, allow_live:allowLive}});
               await refresh(detail.token);
-            }), busy || (detail.queue_state !== 'queued' && needsLive && !allowLive))),
+            }), busy || (queueAction?.[0] !== 'pause' && needsLive && !allowLive))),
         mayResume && !selectedRow && h(Fragment, null, checkbox('Continue this approved import from its saved position.', confirmed, setConfirmed, busy),
           approveLive, button('Continue import', resume, busy || !confirmed || (needsLive && !allowLive))),
         !selectedRow && !deleting && actions(editLink(detail),button('Delete import',()=>{setConfirmed(false);setDeleting(true);},busy,true)),

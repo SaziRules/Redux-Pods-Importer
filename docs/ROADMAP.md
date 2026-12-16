@@ -48,3 +48,5 @@ Server-provisioned HTTPS feeds now enter the existing review and execution workf
 Native Pods file fields now support parent-preserving Media Library reuse. Ingestion of new media, handling unparented files with explicit ownership consent and remote asset deduplication remain separate work.
 
 WP-CLI now streams large delimited reviews and queues a verified immutable plan. Operator-facing browser intake and progressive browser review retain the existing limits. Admin history pages and downloadable reports use the indexed receipt ledger.
+
+Approved imports can now start at a chosen time from the wizard or WP-CLI. Repeat schedules and scheduled refreshes from a remote source remain open.

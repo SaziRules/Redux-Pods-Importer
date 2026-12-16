@@ -57,6 +57,14 @@ final class RPI_Recovery {
         }
     }
 
+    public static function receipt_snapshot(string $token,array $receipt): array {
+        $snapshot=RPI_Journal::snapshot($token,$receipt['row']);
+        if (empty($snapshot['id']) || (int)$snapshot['id']!==(int)$receipt['id'] || $snapshot['slug']!==$receipt['slug']) {
+            throw new RuntimeException('The stored snapshot differs from this receipt. Inspect the record individually.',409);
+        }
+        return $snapshot;
+    }
+
     public static function verify_update(string $type,array $snapshot,bool $allow_live): array {
         if (empty($snapshot['id']) || empty($snapshot['expected_after']) || !isset($snapshot['before_storage'])) {
             throw new RuntimeException('A reviewed existing-record update with its saved expected values is required.',409);
@@ -84,8 +92,8 @@ final class RPI_Recovery {
     }
 
     /** All validation happens before the recovery write-intent checkpoint. */
-    public static function prepare(string $type, array $snap, bool $allow_live, bool $verify_restored = false): array {
-        $schema = RPI_Engine::schema($type);
+    public static function prepare(string $type, array $snap, bool $allow_live, bool $verify_restored = false, ?array $schema = null): array {
+        $schema ??= RPI_Engine::schema($type);
         if (hash('sha256', serialize($schema)) !== $snap['schema_hash'] || !self::supported($snap, $schema)) {
             throw new RuntimeException('Schema changed or the row needs manual recovery.', 409);
         }
@@ -98,7 +106,7 @@ final class RPI_Recovery {
         foreach ($snap['fields'] as $group => $keys) {
             $restore[$group] = array_intersect_key($snap['before'], array_flip($keys));
         }
-        $current = RPI_Engine::values($type, $snap['id'], $restore);
+        $current = RPI_Engine::values($type, $snap['id'], $restore, $schema);
         if ($verify_restored && $current !== $snap['before']) {
             throw new RuntimeException('Current values differ from the before image. Inspect the record before reconciling the rollback.', 409);
         }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.6 · 2026-12-16
+
+- Review up to 50 import receipts together and restore selected updates. Each row carries its own approval, live-record confirmation and fresh conflict check. Completed restores remain visible if a later row stops the batch.
+- Show the import ID and link revisions to their original history.
+
 ## 0.5.0-alpha.5 · 2026-12-16
 
 - Edit saved field assignments after the source expires. Use the same settings from WP-CLI with a new local file and retain the link to the original import.

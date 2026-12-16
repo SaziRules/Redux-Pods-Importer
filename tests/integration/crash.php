@@ -69,7 +69,12 @@ foreach (['create', 'update', 'rollback'] as $case) {
     $rollback = ['token'=>$token, 'row'=>2, 'confirm'=>true];
     if ($case === 'rollback') rpi_response(rpi_http('execute', $owner, $execute), 'Seed completed row');
     $undo = $case === 'rollback';
-    rpi_kill_during_save($owner, $undo ? 'rollback' : 'execute', $undo ? $rollback : $execute, $slug, $undo ? $before : $after);
+    $payload=$execute;
+    if ($undo) {
+        $review=rpi_response(rpi_http('rollback-review',$owner,['token'=>$token,'limit'=>1]),'Review restore before killing worker');
+        $payload=$rollback+['expires'=>$review['expires'],'approval'=>$review['rows'][0]['approval']];
+    }
+    rpi_kill_during_save($owner, $undo ? 'rollback' : 'execute', $payload, $slug, $undo ? $before : $after);
     $history = rpi_response(rpi_http('history', $owner, null, null, ['token'=>$token,'row'=>2]), 'Read interrupted journal');
     rpi_expect($history['status'] === 'interrupted' && $history['pending']['row'] === 2 && $history['pending']['operation'] === ($undo ? 'rollback' : 'import'), 'Lost pending intent.');
     $matches = RPI_Engine::matches('lab_campus', $slug);

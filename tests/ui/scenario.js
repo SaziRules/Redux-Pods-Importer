@@ -241,6 +241,20 @@ window.testSection = async function testSection(section, calls, capture, measure
     assert(editHref && new URL(editHref).searchParams.get('edit_import')==='job-fixture','History missing the selected import editor');
     await observe('history');
     await click('Inspect import');
+    if (window.fixtureRollbackPage) {
+      await click('Review rollback for this page');
+      await wait(()=>root.textContent.includes('Mapped values changed since import.'),'conflicting record');
+      await check('Restore 2 mapped fields on row 2');
+      assert(button('Restore selected rows')?.disabled,'Empty selection allowed');
+      await check('Restore 2 mapped fields on row 2');
+      await check('Restore the selected rows');
+      assert(button('Restore selected rows')?.disabled,'Bulk live restore missed separate consent');
+      await check('Allow changes to published');
+      await click('Restore selected rows');
+      await wait(()=>root.textContent.includes('Restored') && !root.querySelector('[aria-label="Review rollback"]'),'confirmed bulk result');
+      assert(calls.filter(c=>c.route==='rollback').length===1,'Retried or restored a conflicting row');
+      return;
+    }
     await click('Inspect row 2');
     await wait(() => root.textContent.includes('Original heading'), 'saved snapshot');
     await check('Restore this row');

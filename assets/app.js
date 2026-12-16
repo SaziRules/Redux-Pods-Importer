@@ -106,11 +106,15 @@
     const [detail, setDetail] = useState(null);
     const [selectedRow, setSelectedRow] = useState(null);
     const [deleting,setDeleting] = useState(false);
+    const [batch,setBatch] = useState(null);
+    const [chosen,setChosen] = useState([]);
     const [allowLive, setAllowLive] = useState(false);
     const [confirmed, setConfirmed] = useState(false);
 
     function resetSelection() {
       setSelectedRow(null);
+      setBatch(null);
+      setChosen([]);
       setDeleting(false);
       setConfirmed(false);
       setAllowLive(false);
@@ -157,6 +161,32 @@
         await refresh(detail.token);
       });
     }
+    function reviewRollback() {
+      run('Reviewing rollback…',async()=>{
+        const result=await api('rollback-review',{body:{token:detail.token,offset:detail.result_offset || 0,limit:50}});
+        resetSelection();
+        setBatch(result);
+        setChosen(result.rows.filter(row=>row.approval).map(row=>row.row));
+      });
+    }
+    function restoreChosen() {
+      run('Restoring selected rows…',async()=>{
+        let restored=0;
+        try {
+          for (const row of batch.rows) {
+            if (!chosen.includes(row.row)) continue;
+            const result=await api('rollback',{body:{token:detail.token,row:row.row,confirm:true,allow_live:allowLive,
+              expires:batch.expires,approval:row.approval}});
+            if (!result.rolled_back || result.row!==row.row) throw new Error('The server did not confirm this row.');
+            restored++;
+          }
+        } catch (problem) {
+          throw new Error(restored+' confirmed before the batch stopped. '+problem.message+' Inspect history before retrying.');
+        } finally {
+          await refresh(detail.token,detail.result_offset || 0);
+        }
+      });
+    }
     function resume() {
       run('Resuming import…', async () => {
         let cursor = detail.cursor;
@@ -197,6 +227,7 @@
     const number = selectedRow?.selected_row;
     const record = detail?.results?.find(item => item.row === number);
     const needsLive = !!detail?.live;
+    const bulkLive = batch?.rows.some(row=>row.live && chosen.includes(row.row));
     const queueAction = {foreground:['start','Start background job'],queued:['pause','Pause background job'],scheduled:['pause','Pause scheduled job'],paused:['resume','Resume background job']}[detail?.queue_state];
     const approveLive = needsLive && checkbox('Allow changes to published, private or scheduled records.', allowLive, setAllowLive, busy);
     return h(Fragment, null,
@@ -207,6 +238,9 @@
         row(job.token, h(Fragment,null,job.name && h('strong',null,job.name),code(job.pod)), h(StartedAt, {seconds:job.started}), job.cursor + ' / ' + job.total,
           h(ImportStatus, {value:job.status}), actions(button('Inspect import', () => inspect(job.token), busy, true),editLink(job),button('Delete import',()=>confirmDeletion(job.token),busy,true))))),
       detail && h(Fragment, null, detail.name && h('h3',null,detail.name), h('p', null, detail.pod + ' · ' + detail.status + ' · ' + detail.cursor + ' / ' + detail.total + ' records'),
+        h('details',{className:'rpi-details'},h('summary',null,'Import ID'),code(detail.token),
+          detail.revision_of && h('p',null,'Original import ',jobs?.some(job=>job.token===detail.revision_of)
+            ? button('Inspect original import',()=>inspect(detail.revision_of),busy,true) : code(detail.revision_of))),
         (detail.pending || detail.status === 'interrupted') && note('A row may have been partially written. Check its record and snapshot before taking further action.'),
         detail.pending && h('p', null, 'Pending row ', detail.pending.row, ' ', code(detail.pending.slug)),
         detail.pending?.row && button('Inspect pending row', () => inspectRow(detail.pending.row), busy, true),
@@ -217,6 +251,20 @@
           button('Previous receipts',()=>page(detail.result_offset-50),busy || !detail.result_offset,true),
           h('span',null,(detail.result_offset+1)+'–'+(detail.result_offset+detail.results.length)+' of '+detail.cursor),
           button('Next receipts',()=>page(detail.result_offset+50),busy || detail.result_offset+50>=detail.cursor,true)),
+        terminal && !selectedRow && !deleting && !batch && detail.results?.some(row=>row.can_rollback && !row.rolled_back) &&
+          button('Review rollback for this page',reviewRollback,busy,true),
+        batch && h('section',{className:'rpi-section','aria-label':'Review rollback'},
+          h('h3',null,'Review rollback'),
+          table('Rollback review',['Row','Record','Recovery'],batch.rows.map(item=>row(item.row,item.row,code(item.slug),
+            item.approval ? checkbox('Restore '+item.fields+' mapped field'+(item.fields===1?'':'s')+' on row '+item.row+
+              (item.live?' (live record)':''),chosen.includes(item.row),checked=>{
+                setChosen(current=>checked ? [...current,item.row] : current.filter(n=>n!==item.row));
+                setConfirmed(false);setAllowLive(false);
+              },busy) : item.message))),
+          chosen.length>0 && checkbox('Restore the selected rows to their recorded values.',confirmed,setConfirmed,busy),
+          bulkLive && checkbox('Allow changes to published, private or scheduled records.',allowLive,setAllowLive,busy),
+          actions(button('Restore selected rows',restoreChosen,busy || !chosen.length || !confirmed || (bulkLive && !allowLive)),
+            button('Cancel rollback review',resetSelection,busy,true))),
         selectedRow && h('section', {className: 'rpi-section'}, h('h3', null, 'Recovery for row ' + number),
           snapshot ? table('Recovery snapshot', ['Field', 'Before import', 'Intended', 'After import'],
             [...new Set([...Object.keys(snapshot.before || {}), ...Object.keys(snapshot.intended || {}), ...Object.keys(snapshot.after || {})])].map(key =>
@@ -246,7 +294,7 @@
             }), busy || (queueAction?.[0] !== 'pause' && needsLive && !allowLive))),
         mayResume && !selectedRow && h(Fragment, null, checkbox('Continue this approved import from its saved position.', confirmed, setConfirmed, busy),
           approveLive, button('Continue import', resume, busy || !confirmed || (needsLive && !allowLive))),
-        !selectedRow && !deleting && actions(editLink(detail),button('Delete import',()=>{setConfirmed(false);setDeleting(true);},busy,true)),
+        !selectedRow && !deleting && !batch && actions(editLink(detail),button('Delete import',()=>{setConfirmed(false);setDeleting(true);},busy,true)),
         deleting && h('section',{className:'rpi-section','aria-label':'Confirm import deletion'},
           h('h3',null,'Delete this import?'),
           h('p',null,(detail.status==='running'?'Remaining work will stop. ':'')+

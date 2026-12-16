@@ -22,6 +22,10 @@ Complete or stop the import. Select an updated row marked eligible for rollback 
 
 New drafts, failed rows and unsupported operations require manual recovery. Older snapshots keep their original eligibility. New snapshots distinguish absent and present-empty metadata, capture physical numeric representations, and permit supported one-way relationships after checking the original target identities and permissions. Unique Pods fields retain manual recovery. Retrieve the before and intended values from history, compare with the actual record, then use a fresh reviewed import, native editor or staging backup as appropriate. Restore cannot reverse site-specific hook side effects or an external service. Coordinating editors and taking a verified backup remain necessary for staging tests. An interrupted rollback keeps its snapshot for inspection and disables automatic retries.
 
+In **Import details**, choose **Review rollback for this page** to check up to 50 receipts. The review identifies eligible updates, conflicts, created records and previously restored rows. Select the updates to restore and confirm the selection. Live records require the additional live-record confirmation. Each approved row is checked again against its snapshot immediately before its restore. The batch stops on a conflict or an unacknowledged response. Reopen the page to see which rows WordPress has restored.
+
+The import ID appears in the details panel and can be used with WP-CLI. A revision also shows its original import. When the original history still exists, **Inspect original import** opens it.
+
 ## REST operations
 
 All endpoints use the existing admin capability, session owner and WordPress REST nonce. History tokens are 40 hexadecimal characters. CSV row numbers are integers, including the header as row 1.

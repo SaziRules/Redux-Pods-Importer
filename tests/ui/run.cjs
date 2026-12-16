@@ -109,6 +109,7 @@ function html(section, root, bridge) {
         JSON.stringify(version) +
         ';window.fixtureEditImport='+JSON.stringify(section==='import' && ['1','headers'].includes(process.env.RPI_TEST_EDIT))+
         ';window.fixtureEditHeaders='+JSON.stringify(process.env.RPI_TEST_EDIT==='headers')+
+        ';window.fixtureRollbackPage='+JSON.stringify(section==='history' && process.env.RPI_TEST_ROLLBACK_PAGE==='1')+
         ';window.fixtureSchedule='+JSON.stringify(section==='import' && process.env.RPI_TEST_SCHEDULE==='1')+';'
     ) +
     script(read(path.join(__dirname, 'fixture.js'))) +

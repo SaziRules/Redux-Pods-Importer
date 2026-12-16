@@ -254,11 +254,22 @@ window.installFixture = function installFixture(root, section, advanced = false)
       Object.assign(interrupted,{pending:null,status:'stopped',cursor:1,results:[{...record,message:'Mapped values verified after interruption.'}]});
       return ok(interrupted);
     }
+    if (route==='rollback-review') {
+      if (json.token!==saved || json.offset!==0 || json.limit!==50) throw Error('Unexpected rollback page');
+      return ok({offset:0,expires:4999999999,rows:[
+        {row:2,slug:record.slug,fields:2,live:true,approval:'fixture-digest'},
+        {row:3,slug:'recent-edit',message:'Mapped values changed since import.'}
+      ]});
+    }
     if (route === 'rollback') {
       if (json.row !== 2 || json.token !== saved || !json.confirm || !json.allow_live)
         throw Error('Invalid rollback approval');
       record.rolled_back = true;
       record.can_rollback = false;
+      if (json.approval) {
+        if (json.approval!=='fixture-digest' || json.expires!==4999999999) throw Error('Lost reviewed row');
+        return ok({row:2,rolled_back:true});
+      }
       return ok(job);
     }
     if (route === 'discard') {

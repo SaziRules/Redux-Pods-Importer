@@ -28,7 +28,9 @@ Routes use the `redux-importer/v1` namespace, WordPress cookie authentication, `
 | POST preferences | Validated subset of current-user mode and new-import defaults | Complete saved settings |
 | POST execute | Plan token, expected integer cursor, confirmation and live approval | Saved cursor, results, done/stopped state and pending intent |
 | GET history | Optional token and CSV row | Owner’s jobs, one job, or its mapped row snapshot |
-| POST rollback | Token, row number, confirmation and live approval as applicable | Verified bounded restoration results |
+| POST edit-import | Import token, action and revision for saving | Owner's saved setup and a source or column-only editor |
+| POST rollback-review | Import token, receipt offset and limit up to 50 | Current eligibility, row-specific expiring approvals and live-record flags |
+| POST rollback | Token, row number, confirmation and live approval as applicable | Verified restoration. A batch approval binds the original snapshot, row, owner and site and returns a compact receipt. |
 | POST discard / forget | Token, plus confirmation for forget | Executable session revocation or removal of a job and snapshots |
 
 ## Boundaries to qualify

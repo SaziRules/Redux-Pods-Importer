@@ -14,7 +14,7 @@ Prioritize the Import Workspace, Pods Explorer and recovery history. Keep additi
 
 1. Run the current ZIP on the pinned MariaDB/WordPress and authenticated Chromium matrix. The published CI result covers the earlier alpha.1 baseline. The separate WordPress 7.2 and SQLite lab has exercised independent worker death, recovery, protected fields and native read-back.
 2. The backed-up staging run passed for five matched published services, ten draft areas and seventy draft children. The operator excluded the unmatched service and its ten children. Qualify actual hosted placement once a service template binding the fields and an authenticated staging environment are available.
-3. Continue scalable browser admission and review, bulk recovery and safe handling of newly created drafts. Extend the existing native media and export workflows, schedule approved runs, and qualify additional destination adapters against independent schemas.
+3. Continue scalable browser admission and review, bulk recovery and safe handling of newly created drafts. Extend native media acquisition and export delivery, add recurring schedules, and qualify additional destination adapters against independent schemas.
 4. Continue keyboard, screen-reader and hosted admin qualification, release packaging and compatibility coverage for each runtime change.
 
 ## Platform milestones
@@ -29,24 +29,13 @@ Prioritize the Import Workspace, Pods Explorer and recovery history. Keep additi
 | F | Streaming remote sources, scheduler and unattended export, external SQL readers, service credentials, webhooks and approved cloud destinations. | Prove encryption/ownership for stored secrets, least-privilege access, retry/backoff and cursor persistence. A changed remote source or schema invalidates approval. Exercise revoked credentials, missed schedules and duplicate events. |
 | G | Relationship-aware migration bundles, database snapshots and restore tools, translation/specialist adapters, feeds. | Restore a complete backed-up lab to a fresh database, reconcile attachment and relationship IDs and verify protected layouts and URLs. Qualify each destination and explicit scope before exposing it. |
 
-The reviewed one-row update/restore and three-schema bulk fixture passed against the installed Pods version in Redux Labs. The next native milestone is a fresh ZIP installation, separate-process read-back and interruption/restart against a disposable database, followed by backed-up staging acceptance. The clone inspection tool can establish a read-only baseline before any controlled write. A browser fixture or successful codec call cannot satisfy the database gate. [Feature-by-feature breakdown](FEATURE-PARITY.md)
+## Delivered and outstanding work
 
-The alpha.1 packaged baseline passed its native and Chromium gates in [run 48886549115](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/48886549115). The disposable runner now includes forced termination during create, update and rollback, simultaneous lock contention, post-crash replay, manual reconciliation and snapshot erasure. Record its independent execution before closing the crash gate. Staging requires the backed-up client clone with native read-back and rendered Elementor and Yoast evidence.
+| Workstream | Delivered on local develop | Open work |
+| --- | --- | --- |
+| Staging and crash recovery | Installed from ZIP, ran independent WordPress processes through forced termination during create, update and restore, and verified the approved private backup population. | Current MariaDB and authenticated Chromium run, hosted Elementor placement, safe recovery of newly created drafts and mixed writes. |
+| Processing and history | Durable indexed plans and receipts, scheduled starts, pause and resume, large delimited WP-CLI review, editing and deleting individual imports, conflict-checked multi-row rollback. | Larger browser intake, progressive review and unattended whole-job rollback. |
+| Mapping and sources | Named import and export presets, ordered field transformations and predicates, flat JSON, JSON Lines, XML, and XLSX worksheet and header selection. | Nested record paths, binary XLS, date and cross-column transformations. |
+| Export, remote data and media | Filtered, paged CSV, TSV and JSON Lines downloads, provisioned HTTPS feeds and reuse of existing Media Library attachments. | Live transport qualification, recurring feed refresh, export delivery, new media acquisition and additional source providers. |
 
-The approved execution plan is now row-addressable. A durable WordPress cron worker with pause, resume, consent and current-user permission checks passed a 22-draft native round trip across independent processes after source expiration. Large source ingestion, progressive review and paging of accumulated receipts remain scaling work.
-
-The mapper now includes named owner-scoped presets and ordered source-column transforms and predicates. Applying a preset validates its destination types and current headers, invalidates the old review, and retains explicit exclusions. Advanced expressions, date transforms and remote-source schedules remain future work.
-
-Filtered content export now ships in Pods Explorer. The server binds each cursor to its owner, schema and filters. Browser file handles support incremental writes. Remaining export work includes saved export configurations, remote delivery and relationship migration across sites.
-
-Flat JSON, JSON Lines and XML source readers now share the import review, queue and recovery contracts. Spreadsheets, selectable XML record paths and nested data transforms remain open.
-
-The backed-up client-shaped staging run verified 70 child drafts and 140 parent IDs. The operator excluded the ten rows with the unmatched parent. All eligible child relationships passed. Native Elementor tag and rendered Yoast checks appear in [release acceptance](RELEASE-ACCEPTANCE.md). An unchanged published service template binding is still needed for visual placement acceptance.
-
-Server-provisioned HTTPS feeds now enter the existing review and execution workflow. Live transport qualification, interactive connection management, scheduled polling and cloud-provider adapters remain open.
-
-Native Pods file fields now support parent-preserving Media Library reuse. Ingestion of new media, handling unparented files with explicit ownership consent and remote asset deduplication remain separate work.
-
-WP-CLI now streams large delimited reviews and queues a verified immutable plan. Operator-facing browser intake and progressive browser review retain the existing limits. Admin history pages and downloadable reports use the indexed receipt ledger.
-
-Approved imports can now start at a chosen time from the wizard or WP-CLI. Repeat schedules and scheduled refreshes from a remote source remain open.
+The [implementation report](IMPLEMENTATION-REPORT.md) links to the release evidence. The [feature-parity register](FEATURE-PARITY.md) tracks individual benchmark capabilities.

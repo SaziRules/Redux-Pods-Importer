@@ -140,23 +140,25 @@ final class RPI_Recovery {
 
     public static function restore(string $type, array $snap, array $restore): void {
         $id = $snap['id'];
-        if ($restore['data']) {
-            $saved = pods($type, $id)->save($restore['data'], null, $id, ['allow_custom_fields'=>false]);
-            if (is_wp_error($saved) || !is_numeric($saved) || (int)$saved !== $id) {
-                throw new RuntimeException('Pods could not restore all mapped fields.');
-            }
-        }
-        if ($restore['core'] || $restore['seo']) {
-            $seo = $restore['seo'];
-            foreach ($seo as $key=>$value) {
-                if (isset($snap['before_storage']) && array_key_exists($key,$snap['before_storage']) && $snap['before_storage'][$key]===null) {
-                    delete_post_meta($id,RPI_Engine::seo_meta_key($key));
-                    unset($seo[$key]);
+        RPI_Post_Identity::preserve($id, static function () use ($id, $type, $restore, $snap) {
+            if ($restore['data']) {
+                $saved = pods($type, $id)->save($restore['data'], null, $id, ['allow_custom_fields'=>false]);
+                if (is_wp_error($saved) || !is_numeric($saved) || (int)$saved !== $id) {
+                    throw new RuntimeException('Pods could not restore all mapped fields.');
                 }
             }
-            $saved = wp_update_post(wp_slash(['ID' => $id] + RPI_Engine::post_fields($restore['core'],$seo)), true);
-            if (is_wp_error($saved) || (int)$saved !== $id) throw new RuntimeException('WordPress could not restore the core fields.');
-        }
+            if ($restore['core'] || $restore['seo']) {
+                $seo = $restore['seo'];
+                foreach ($seo as $key=>$value) {
+                    if (isset($snap['before_storage']) && array_key_exists($key,$snap['before_storage']) && $snap['before_storage'][$key]===null) {
+                        delete_post_meta($id,RPI_Engine::seo_meta_key($key));
+                        unset($seo[$key]);
+                    }
+                }
+                $saved = wp_update_post(wp_slash(['ID' => $id] + RPI_Engine::post_fields($restore['core'],$seo)), true);
+                if (is_wp_error($saved) || (int)$saved !== $id) throw new RuntimeException('WordPress could not restore the core fields.');
+            }
+        });
         self::identity($type, $snap);
         if (RPI_Engine::values($type, $id, $restore) !== $snap['before'] ||
             (isset($snap['after_storage']) && RPI_Engine::storage($id,$restore,RPI_Engine::schema($type))!==$snap['before_storage'])) {

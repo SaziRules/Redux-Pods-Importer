@@ -64,7 +64,7 @@ function apply_filters($hook, $value, ...$args) {
 function current_user_can($cap, ...$args) { return get_current_user_id() === 7 || get_current_user_id() === 9; }
 function wp_verify_nonce($nonce, $action) { return $nonce === 'valid' && $action === 'wp_rest'; }
 function get_post_type_object($type) { return (object)['cap' => (object)['edit_posts' => 'edit_posts']]; }
-function get_post($id) { return (object)['post_type' => 'specimen', 'post_name' => 'item-' . $id, 'post_status' => 'publish']; }
+function get_post($id) { return (object)['guid'=>'test-'.$id, 'post_date'=>'prior', 'post_date_gmt'=>'prior', 'post_type' => 'specimen', 'post_name' => 'item-' . $id, 'post_status' => 'publish']; }
 function is_wp_error($value) { return false; }
 function wp_slash($data) { return $data; }
 function wp_update_post($fields, $errors) {

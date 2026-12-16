@@ -4,6 +4,7 @@ if (!defined('ABSPATH')) exit;
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/journal.php';
 require_once __DIR__ . '/recovery.php';
+require_once __DIR__ . '/seo-index.php';
 
 final class RPI_REST {
     public static function routes(): void {
@@ -448,6 +449,7 @@ final class RPI_REST {
                 RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
                 $result['can_rollback'] = !empty($snapshot['created_draft']) || RPI_Recovery::supported($snapshot, RPI_Engine::schema($job['pod']));
                 $result['status'] = $item['action'] === 'create' ? 'created' : 'updated';
+                $result['message'] = RPI_SEO_Index::receipt($result['message'], $result['id'], array_keys($item['seo']), $item['status'] ?? null);
             } catch (Throwable $error) {
                 if ($error instanceof RPI_Row_Write_Error && isset($snapshot)) {
                     $result['id'] = $error->record_id;
@@ -562,8 +564,9 @@ final class RPI_REST {
                 : RPI_Schema::read_only(static fn()=>RPI_Recovery::supported($snapshot,RPI_Engine::schema($job['pod'])));
             $held = RPI_Work::hold_interrupted($job);
             RPI_Journal::save_snapshot($job['token'],$row,$snapshot);
+            $message = $created && !$can_restore ? 'Draft creation verified. The worker stopped before saving a complete Trash snapshot.' : 'Mapped values verified after interruption. Check any external save hooks separately.';
             RPI_Journal::record($job,['row'=>$row,'slug'=>$snapshot['slug'],'id'=>$snapshot['record_id'],'status'=>$created ? 'created' : 'updated','reconciled'=>true,
-                'rolled_back'=>false,'can_rollback'=>$can_restore,'message'=>$created && !$can_restore ? 'Draft creation verified. The worker stopped before saving a complete Trash snapshot.' : 'Mapped values verified after interruption. Check any external save hooks separately.']);
+                'rolled_back'=>false,'can_rollback'=>$can_restore,'message'=>RPI_SEO_Index::receipt($message, $snapshot['record_id'], $snapshot['fields']['seo'] ?? [], $snapshot['status'] ?? null)]);
             $job['cursor']++;
             $job['pending'] = null;
             $job['status'] = $held ? 'running' : 'stopped';
@@ -662,6 +665,7 @@ final class RPI_REST {
             if ($recovering && $verify) {
                 $result['rolled_back'] = true;
                 $result['can_rollback'] = false;
+                if (!$created) $result['message'] = RPI_SEO_Index::receipt('Mapped fields restored.', $result['id'], $snapshot['fields']['seo'] ?? [], $snapshot['status'] ?? null);
                 $job['status'] = ($pending['previous_status'] ?? '') === 'completed' ? 'completed' : 'stopped';
                 $job['pending'] = null;
                 RPI_Journal::record($job,$result);
@@ -680,6 +684,7 @@ final class RPI_REST {
             }
             $result['rolled_back'] = true;
             $result['can_rollback'] = false;
+            if (!$created) $result['message'] = RPI_SEO_Index::receipt('Mapped fields restored.', $result['id'], $snapshot['fields']['seo'] ?? [], $snapshot['status'] ?? null);
             $job['status'] = $prior_status;
             $job['pending'] = null;
             RPI_Journal::record($job,$result);

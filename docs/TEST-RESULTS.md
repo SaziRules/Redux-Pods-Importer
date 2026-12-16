@@ -1,5 +1,9 @@
 # Test results
 
+## Alpha.15 · native identity and published SEO
+
+WordPress 7.2, PHP 8.2.29, Pods 3.3.9.2 and Yoast 29.0 on a disposable SQLite database reproduced raw GUID changes with the alpha.14 package. The new shared identity guard passed published and floating-draft updates and rollback, preserving dates, native permalinks, bodies and a separate page’s stored Elementor fixture. With Yoast indexing disabled, the receipt check identified stale metadata and the refresh refused to override site policy. With indexing enabled, targeted refresh passed post-row and full metadata preservation. Tests also cover the wrong post type, unauthorized access and stale review signatures. The earlier alpha.14 completed its full fresh WordPress and SQLite suite. Hosted template placement and the current candidate’s MariaDB/browser run remain open.
+
 ## 0.4.0-alpha.1 · 11 December 2026
 
 [Current packaged acceptance runs on develop](https://github.com/SaziRules/Redux-Pods-Importer/actions/workflows/acceptance.yml?query=branch%3Adevelop). A green run includes a fresh ZIP installation, native REST writes, separate-process read-back, desktop and mobile Chromium imports, and report downloads. The successful job publishes the tested ZIP.

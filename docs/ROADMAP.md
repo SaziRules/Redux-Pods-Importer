@@ -13,7 +13,7 @@ Prioritize the Import Workspace, Pods Explorer and recovery history. Keep additi
 ## Current qualification and next work
 
 1. The alpha.9 ZIP passed the pinned WordPress/MariaDB and authenticated Chromium matrix. Continue applying that gate to subsequent candidates alongside the separate WordPress 7.2 and SQLite crash and recovery suite. [GitHub acceptance run](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49803778299)
-2. The backed-up staging run passed for five matched published services, ten draft areas and seventy draft children. The operator excluded the unmatched service and its ten children. Qualify actual hosted placement once a service template binding the fields and an authenticated staging environment are available.
+2. The backed-up staging run passed for five matched published services, ten draft areas and seventy draft children. The operator excluded the unmatched service and its ten children. The separate 96-row LocalWP audit identified stale SEO rendering and one stored Elementor change. Alpha.15 adds index diagnostics and immutable raw post identity. Trace the page-save callback on a disposable clone. Qualify actual hosted placement once a service template binding the fields and an authenticated staging environment are available.
 3. Continue scalable browser admission and review, whole-job rollback and recovery of mixed native writes. Extend native media acquisition and export delivery, add recurring schedules, and qualify additional destination adapters against independent schemas.
 4. Continue keyboard, screen-reader and hosted admin qualification, release packaging and compatibility coverage for each runtime change.
 

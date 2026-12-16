@@ -1,5 +1,9 @@
 # Alpha audit
 
+## LocalWP audit follow-up
+
+Alpha.15 preserves and checks raw GUID and publication dates for the target WordPress ID across native saves, restore and draft Trash. Published SEO receipts check the provider index after native metadata verification. The operator can review one published record and request a targeted provider refresh in an indexing-enabled environment. The after-import audit also identified an unrelated Elementor settings write on the same database connection shortly after the service import. Its origin and hosted template placement remain open. [Acceptance evidence](RELEASE-ACCEPTANCE.md)
+
 The subsequent administration audit covers navigation, mapping, validation and the redesigned six-step workflow. [Interface audit and design references](UI-REDESIGN.md)
 
 

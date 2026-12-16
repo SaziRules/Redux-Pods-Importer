@@ -3,6 +3,7 @@
 if (PHP_SAPI !== 'cli') exit;
 if (!defined('ABSPATH')) define('ABSPATH', __DIR__);
 define('WPSEO_VERSION', 'fixture');
+require_once __DIR__ . '/post-hook-fixture.php';
 require __DIR__ . '/../includes/engine.php';
 
 function check($value, string $description): void {
@@ -43,6 +44,7 @@ function get_post_types($args) {
 function get_post_type_object($type) { return get_post_types([])[$type]; }
 function post_type_exists($type) { return $type === 'course'; }
 function current_user_can($cap, $id = null) { return $GLOBALS['permit']; }
+function get_current_blog_id() { return 1; }
 function get_post($id) { return $GLOBALS['posts'][$id] ?? null; }
 function get_post_type($id) { return get_post($id)->post_type; }
 function get_post_field($key, $id, $context) { return get_post($id)->$key; }
@@ -76,12 +78,13 @@ function wp_insert_post($data, $return_error) {
     $id = max(array_keys($GLOBALS['posts'])) + 1;
     foreach ($data['meta_input'] ?? [] as $key=>$value) update_post_meta($id,$key,$value);
     unset($data['meta_input']);
-    $GLOBALS['posts'][$id] = (object)($data + ['ID'=>$id, 'post_modified_gmt'=>'clock', 'post_excerpt'=>'', 'post_content'=>'']);
+    $GLOBALS['posts'][$id] = (object)($data + ['ID'=>$id, 'guid'=>'draft-'.$id, 'post_date'=>'local', 'post_date_gmt'=>'gmt', 'post_modified_gmt'=>'clock', 'post_excerpt'=>'', 'post_content'=>'']);
     return $id;
 }
 function wp_update_post($data, $return_error) {
     foreach ($data['meta_input'] ?? [] as $key=>$value) update_post_meta($data['ID'],$key,$value);
     unset($data['meta_input']);
+    $data = apply_filters('wp_insert_post_data', $data, $data);
     $p = get_post($data['ID']);
     foreach ($data as $key => $value) $p->$key = $value;
     return $p->ID;
@@ -115,7 +118,7 @@ foreach ([
     $fields[$key] = new FieldDouble($options + ['name'=>$key,'label'=>ucfirst($key),'type'=>'text']);
 }
 $post = (object)['ID'=>5, 'post_type'=>'course', 'post_status'=>'publish', 'post_name'=>'algebra',
-    'post_title'=>'Old', 'post_excerpt'=>'', 'post_content'=>'Hand authored', 'post_modified_gmt'=>'clock'];
+    'guid'=>'original-guid', 'post_date'=>'local', 'post_date_gmt'=>'gmt', 'post_title'=>'Old', 'post_excerpt'=>'', 'post_content'=>'Hand authored', 'post_modified_gmt'=>'clock'];
 $posts = [5=>$post, 8=>(object)array_merge((array)$post, ['ID'=>8, 'post_type'=>'foreign']),
     9=>(object)array_merge((array)$post, ['ID'=>9, 'post_name'=>'draft-parent', 'post_status'=>'draft', 'post_title'=>'Draft Parent'])];
 $meta = [5=>['code'=>'T-5','headline'=>'Old', '_elementor_data'=>'layout', '_thumbnail_id'=>'123', 'extra'=>'keep']];

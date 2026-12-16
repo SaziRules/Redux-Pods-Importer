@@ -1,5 +1,11 @@
 # Release acceptance
 
+## 16 December · LocalWP post-import audit
+
+The user's three completed imports produced 96 receipts, five published updates and 91 drafts. A fresh site SQL export and an independent transaction-log reconstruction agreed on all audited native records. All 5,348 source cells matched the uploads. Native Pods and WordPress reads confirmed 160 parent IDs, 576 mapped Yoast values and 165 preserved public or attachment URLs. The audit used read-only private copies with the installed WordPress, Pods, Yoast and theme code.
+
+Two populated source columns had no destination. Nineteen rows carrying an editorial existing-live label created drafts alongside existing same-slug pages of a different type. One unmatched service draft received ten child references. This differs from the earlier staged exclusion. Five published records had a re-encoded GUID and stale rendered SEO. Eight text settings on an unrelated Elementor page changed ampersand representation with equivalent decoded text. The transaction log identifies the connection and timing of the Elementor write. The responsible PHP callback remains unverified. No repair or reindex was performed on client data. Public URL preservation and native field agreement passed. An unconditional release sign-off remains open.
+
 ## Published alpha.9 package
 
 Commit `080211b` on `develop` contains the tested alpha.9 release. The published acceptance job passed on WordPress 6.8.3, PHP 8.2.29 and MariaDB 10.11.11. Chromium at 1280 and 375 px used native WordPress HTTP endpoints, completed a signed import, downloaded the report, edited the saved import and deleted it after confirmation. The 31-file plugin ZIP has SHA-256 `2401b2d0709a2d7be3f466590dbcd249542d37c36776e482b3d3e58ff4b21aa0`. The build-time qualification note in the ZIP predates this result. [GitHub acceptance run](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49803778299) · [Tested build artifact](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49803778299/artifacts/17004141858)

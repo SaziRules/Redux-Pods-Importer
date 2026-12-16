@@ -8,9 +8,8 @@ if (!is_file($pods_directory . '/classes/fields/currency.php')) {
     exit(2);
 }
 define('ABSPATH', __DIR__);
+require_once __DIR__ . '/post-hook-fixture.php';
 function __($message, $domain = '') { return $message; }
-function add_filter($hook, $callback, ...$arguments) { return true; }
-function apply_filters($hook, $value, ...$arguments) { return $value; }
 function wp_unslash($value) { return stripslashes($value); }
 
 require $pods_directory . '/includes/data.php';

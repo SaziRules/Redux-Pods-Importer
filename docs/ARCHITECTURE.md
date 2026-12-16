@@ -1,5 +1,9 @@
 # Architecture
 
+## Native identity and Yoast index verification
+
+A site- and ID-scoped final WordPress post-data filter reapplies the original raw GUID and both publication dates during each native write. The writer removes the filter in a finally block and verifies the unchanged fields. For published SEO writes the receipt reads the provider’s index table and reports missing or differing fields. The read path avoids the provider ORM’s automatic migrations. A confirmed single-post CLI refresh delegates writes to Yoast, rechecks native values and respects the provider environment setting.
+
 The plugin registers six capability-gated WordPress admin pages in `includes/admin.php`. The first native submenu opens Import / Update. The existing dashboard and import URLs remain directly addressable. Each screen renders a product rail within the plugin root on viewports wider than 1100 px. At smaller widths the rail becomes a brand header with a contextual action. The native WordPress sidebar and mobile drawer retain the layout and behavior that core provides. The shared page heading supplies the Redux gradient. Upload and Dashboard add a bundled illustration, while later wizard steps use a compact heading. Only Import loads the wizard entry point and its stylesheet. All brand assets and fonts are local.
 
 Configuration selects a real strategy and discovered destination. The visual palette and compact table edit the same destination-to-header mapping. Assignments made with a pointer, keyboard or touch follow the same state update and review invalidation path. The sample CSV is generated in the browser using the active delimiter. Import totals and recent activity derive from returned execution receipts.

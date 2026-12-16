@@ -61,6 +61,36 @@ final class RPI_CLI {
     }
 
     /**
+     * Inspect the Yoast search index for one published Pods post.
+     *
+     * ## OPTIONS
+     *
+     * <pod>
+     * : Destination Pod machine name.
+     *
+     * <post-id>
+     * : Published WordPress post ID.
+     *
+     * [--refresh]
+     * : Ask Yoast to refresh this post in an environment where indexing is enabled.
+     *
+     * [--review-hash=<hash>]
+     * : Digest from the preceding read-only review for this post and administrator.
+     *
+     * @subcommand seo-index
+     */
+    public function seo_index(array $args, array $assoc): void {
+        try {
+            if (!ctype_digit($args[1]) || (int)$args[1] < 1) throw new RuntimeException('Choose a valid WordPress post ID.');
+            $refresh = ($assoc['refresh'] ?? false) === true;
+            if ($refresh !== isset($assoc['review-hash'])) throw new RuntimeException('Use --refresh with the current --review-hash.');
+            $result = $refresh ? RPI_SEO_Index::refresh($args[0], (int)$args[1], $assoc['review-hash'])
+                : RPI_SEO_Index::review($args[0], (int)$args[1]);
+            WP_CLI::line(wp_json_encode($result, JSON_THROW_ON_ERROR));
+        } catch (Throwable $error) { WP_CLI::error($error->getMessage()); }
+    }
+
+    /**
      * List the current user's saved export preset IDs and names.
      *
      * ## OPTIONS

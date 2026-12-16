@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__ . '/post-identity.php';
 
 /** Evidence for moving a newly imported, unchanged draft to the native Trash. */
 final class RPI_Draft_Recovery {
@@ -170,22 +171,10 @@ final class RPI_Draft_Recovery {
     public static function trash(string $type, array $snapshot): void {
         // Recheck after the durable intent checkpoint, immediately before the native write.
         self::check($type, $snapshot, false);
-        global $wpdb;
         $id = $snapshot['record_id'];
-        $identity = self::rows($wpdb->prepare("SELECT guid, post_date, post_date_gmt FROM $wpdb->posts WHERE ID = %d", $id))[0];
-        // Native updates otherwise re-date floating drafts and re-escape stored GUIDs with query parameters.
-        $preserve = static function (array $data, array $postarr) use ($id, $identity): array {
-            if ((int)($postarr['ID'] ?? 0) === $id && $data['post_status'] === 'trash') {
-                $data = wp_slash($identity) + $data;
-            }
-            return $data;
-        };
-        add_filter('wp_insert_post_data', $preserve, PHP_INT_MAX, 2);
-        try {
+        RPI_Post_Identity::preserve($id, static function () use ($id) {
             if (!wp_trash_post($id)) throw new RuntimeException('WordPress could not move this draft to Trash.', 409);
-        } finally {
-            remove_filter('wp_insert_post_data', $preserve, PHP_INT_MAX);
-        }
+        });
         self::check($type, $snapshot, true);
     }
 }

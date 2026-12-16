@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) exit;
 require_once __DIR__ . '/csv.php';
+require_once __DIR__ . '/post-identity.php';
 require_once __DIR__ . '/media.php';
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/mapping.php';
@@ -442,14 +443,16 @@ final class RPI_Engine {
         }
         try {
             if (get_post_field('post_name', $id, 'raw') !== $slug) throw new RuntimeException('WordPress changed the requested slug.');
-            if ($item['data']) {
-                $saved = pods($type, $id)->save($item['data'], null, $id, ['allow_custom_fields'=>false]);
-                if (is_wp_error($saved) || !is_numeric($saved) || (int) $saved !== $id) throw new RuntimeException('Pods did not confirm the record save.');
-            }
-            if ($item['id'] && $post_fields) {
-                $saved = wp_update_post(wp_slash(['ID'=>$id] + $post_fields), true);
-                if (is_wp_error($saved) || !$saved) throw new RuntimeException('Core update failed.');
-            }
+            RPI_Post_Identity::preserve($id, static function () use ($id, $item, $type, $post_fields) {
+                if ($item['data']) {
+                    $saved = pods($type, $id)->save($item['data'], null, $id, ['allow_custom_fields'=>false]);
+                    if (is_wp_error($saved) || !is_numeric($saved) || (int) $saved !== $id) throw new RuntimeException('Pods did not confirm the record save.');
+                }
+                if ($item['id'] && $post_fields) {
+                    $saved = wp_update_post(wp_slash(['ID'=>$id] + $post_fields), true);
+                    if (is_wp_error($saved) || !$saved) throw new RuntimeException('Core update failed.');
+                }
+            });
             $post = get_post($id);
             if (!$post || $post->post_type !== $type || $post->post_name !== $slug || $post->post_status !== $item['status']) {
                 throw new RuntimeException('Post identity or status changed.');

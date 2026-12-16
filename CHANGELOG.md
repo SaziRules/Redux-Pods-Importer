@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.15
+
+Preserve the stored WordPress GUID and original publication dates through Pods, WordPress, rollback and draft Trash writes. Published SEO receipts flag missing or differing Yoast index entries. Administrators can inspect a single published Pods record with WP-CLI and request a reviewed native refresh when the site enables Yoast indexing.
+
 ## 0.5.0-alpha.14 · 2026-12-16
 
 - Preserve remaining approved background rows after worker termination. Verify the interrupted record, then explicitly continue from its saved position in History. Live records require fresh consent. Operators can discard remaining work and keep recovery history.

@@ -102,7 +102,7 @@ final class RPI_Work {
 
     public static function transition(string $token, string $from, string $to): void {
         global $wpdb;
-        $updated = $wpdb->update(self::table('jobs'), ['state'=>$to,'expires'=>0,'last_run'=>time()],
+        $updated = $wpdb->update(self::table('jobs'), ['state'=>$to,'expires'=>0,'last_run'=>(int)floor(microtime(true)*1000)],
             ['owner_id'=>get_current_user_id(),'token'=>$token,'state'=>$from]);
         if ($updated !== 1) throw new RuntimeException('The job state changed. Refresh import history.', 409);
     }
@@ -145,6 +145,13 @@ final class RPI_Work {
                 try {
                     RPI_Journal::locked(static function () use ($owner, $entry, $wpdb, $table) {
                         $token = $entry['token'];
+                        if (get_current_user_id()!==$owner || !get_userdata($owner)) {
+                            // Leave the owner's recovery journal intact. A missing account cannot run content jobs.
+                            $changed = $wpdb->query($wpdb->prepare("UPDATE $table SET state='unowned', expires=0 WHERE token=%s AND owner_id=%d
+                                AND NOT EXISTS (SELECT ID FROM $wpdb->users WHERE ID=%d)",$token,$owner,$owner));
+                            if ($changed===false) throw new RuntimeException('Cannot pause a job with an unavailable owner.',503);
+                            return [];
+                        }
                         $state = self::state($token);
                         if (!$state) return [];
                         if ($state['expires'] && (int)$state['expires'] <= time()) {
@@ -168,7 +175,7 @@ final class RPI_Work {
                             }
                             $progress = RPI_REST::apply_row($job, $item, (bool)$job['live_consent']);
                             if (!$progress['done'] && !$progress['stopped']) {
-                                $wpdb->update($table, ['last_run'=>time()], ['token'=>$token]);
+                                $wpdb->update($table, ['last_run'=>(int)floor(microtime(true)*1000)], ['token'=>$token]);
                                 return [];
                             }
                         }

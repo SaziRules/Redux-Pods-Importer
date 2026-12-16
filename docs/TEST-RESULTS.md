@@ -129,3 +129,5 @@ Flat JSON, JSON Lines and XML produced the same draft identity, UTF-8 text and l
 Yoast index qualification on WordPress 7.2 and Yoast 29.0 verified that an SEO-only update and rollback both changed the provider’s stored indexable description immediately. The test explicitly enabled Yoast indexing on the disposable local host. Separate-process crash tests passed after moving approved Yoast metadata into the native WordPress save operation.
 
 Dedicated native recovery tests restored an absent Pods field, a present-empty Pods field, an absent Yoast key, the original relationship target and the exact stored currency value. A trashed parent blocked rollback before writes. A change from absent to present-empty stopped stale execution, and multiple stored values blocked review of a single-valued field. [Private staging evidence](RELEASE-ACCEPTANCE.md)
+
+A deleted synthetic administrator with a queued plan was marked unowned by a separate WordPress worker. A second administrator then completed 22 draft records across bounded ticks on the same database.

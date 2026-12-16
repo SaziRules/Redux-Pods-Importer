@@ -12,6 +12,17 @@ function queue_tick(): void {
     $child = proc_open([PHP_BINARY, __FILE__, 'tick'], [0=>['file','/dev/null','r'],1=>STDOUT,2=>STDERR], $pipes);
     rpi_expect(is_resource($child) && proc_close($child) === 0, 'Independent cron worker failed.');
 }
+// A deleted owner used to monopolize every tick. Keep private recovery records and continue other owners.
+$deleted = wp_insert_user(['user_login'=>'queue-'.bin2hex(random_bytes(4)),'user_pass'=>wp_generate_password(),'role'=>'administrator']);
+wp_set_current_user($deleted);
+RPI_Work::install();
+$orphan = bin2hex(random_bytes(20));
+RPI_Work::stage($orphan,bin2hex(random_bytes(20)),[['row'=>2]]);
+RPI_Work::transition($orphan,'foreground','queued');
+wp_delete_user($deleted);
+queue_tick();
+global $wpdb;
+rpi_expect($wpdb->get_var($wpdb->prepare("SELECT state FROM {$wpdb->prefix}rpi_work_jobs WHERE token=%s",$orphan))==='unowned','Deleted owner remained runnable.');
 $owner = rpi_session((int)get_user_by('login','labadmin')->ID);
 $prefix = 'queued-' . bin2hex(random_bytes(4)) . '-';
 $rows = [];

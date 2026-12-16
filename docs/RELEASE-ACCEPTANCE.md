@@ -73,3 +73,5 @@ The 0.5.0-alpha.7 archive repeated the five-history, 85-record import and 88-rec
 The 0.5.0-alpha.8 package repeated the five-history, 85-record and 88-receipt reviews on the same private backup. It proposed zero writes, and all three content-table digests matched.
 
 The 0.5.0-alpha.9 archive returned the same 85 already-current staging records, opened the five historic imports and checked 88 historic receipts. The backed-up posts, metadata and Pods relationship tables again matched byte-for-byte digest inputs after the review.
+
+Five separate frontend requests with alpha.9 installed resolved the approved service IDs. The private clone again verified 20 native Elementor dynamic values, 20 widget outputs and 15 rendered Yoast values. After rendering, all protected service columns, service metadata, standard content and Elementor template records and non-cache metadata matched their private baseline. Hosted template placement remains open.

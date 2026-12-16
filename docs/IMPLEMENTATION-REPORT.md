@@ -6,7 +6,7 @@ The approved private staging population passed. All six original published servi
 
 ## Managing an existing import
 
-Open **Redux Pods Importer → Import History**. **Edit import** reopens the saved configuration. You can rename the job, save mapping and rule changes, and supply a new file for a separately reviewed run. **Delete import** removes that job’s receipts and recovery snapshots after confirmation. Its WordPress records and separate revision histories remain available. [Recovery and retention](RECOVERY.md)
+Open **Redux Pods Importer → Import History**. **Edit import** reopens the saved configuration. You can rename the job, save mapping and rule changes, and supply a new file for a separately reviewed run. **Delete import** removes that job’s receipts and recovery snapshots after confirmation. Its WordPress records and separate revision histories remain available. A WebKit run with native WordPress admin markup and authenticated REST dispatch exercised this sequence and verified the result against the database. [Recovery and retention](RECOVERY.md)
 
 ## Operator evidence
 

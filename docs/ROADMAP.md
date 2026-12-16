@@ -41,3 +41,5 @@ The mapper now includes named owner-scoped presets and ordered source-column tra
 Filtered content export now ships in Pods Explorer. The server binds each cursor to its owner, schema and filters. Browser file handles support incremental writes. Remaining export work includes saved export configurations, remote delivery and relationship migration across sites.
 
 Flat JSON, JSON Lines and XML source readers now share the import review, queue and recovery contracts. Spreadsheets, selectable XML record paths and nested data transforms remain open.
+
+The backed-up client-shaped staging run verified 70 child drafts and 140 parent IDs. The remaining ten depend on one source-to-service identity decision. Native Elementor tag and rendered Yoast checks appear in [release acceptance](RELEASE-ACCEPTANCE.md). An unchanged published service template binding is still needed for visual placement acceptance.

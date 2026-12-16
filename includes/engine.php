@@ -277,6 +277,7 @@ final class RPI_Engine {
                     if (self::lookup($type, ['title'=>$title])) throw new RuntimeException('A record with the same title already exists.');
                 }
                 self::check_required($type, $id, $item['required_checks'], $schema);
+                if ($id) $item['before_storage'] = self::storage($id,$item,$schema);
                 $before = $id ? self::values($type, $id, $item, $schema) : [];
                 foreach ($item['core'] + $item['data'] + $item['seo'] as $key => $after) {
                     $item['changes'][$key] = ['before'=>$before[$key] ?? null, 'after'=>self::stored($schema[$key], $after)];
@@ -330,6 +331,24 @@ final class RPI_Engine {
             return $number !== '0' && $m[1] === '-' ? '-' . $number : $number;
         }
         return $s;
+    }
+
+    /** Preserve absence and detect physical metadata drift that normalized field reads can hide. */
+    public static function storage(int $id,array $item,array $schema): array {
+        $state = [];
+        foreach ($item['data'] + $item['seo'] as $key=>$_) {
+            $field = $schema[$key];
+            if ($field['type']==='pick') continue;
+            $meta = $field['group']==='SEO' ? self::seo_meta_key($key) : $key;
+            $raw = get_post_meta($id,$meta,false);
+            if (count($raw)>1 || ($raw && !is_scalar($raw[0]))) {
+                throw new RuntimeException("The single-valued field $key contains ambiguous metadata.",409);
+            }
+            $state[$key] = $raw ? ['digest'=>hash('sha256',(string)$raw[0])] : null;
+            if ($raw && in_array($field['type'],['currency','number'],true)) $state[$key]['literal'] = (string)$raw[0];
+        }
+        ksort($state);
+        return $state;
     }
 
     public static function values(string $type, int $id, array $item, ?array $schema = null): array {

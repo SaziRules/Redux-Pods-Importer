@@ -99,6 +99,7 @@ class JournalRequest {
 }
 
 class RPI_Engine {
+    public static function storage($id,$item,$schema) { return []; }
     public static function post_fields(array $core,array $seo): array { return $core; }
     const LIVE_STATUSES = ['publish', 'private', 'future'];
     const SEO = [];

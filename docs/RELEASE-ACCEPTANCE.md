@@ -1,5 +1,21 @@
 # Release acceptance
 
+## December 16 private staging run
+
+A private copy of the Redux Labs SQL backup restored all 60 tables and 16,808 rows. Per-table counts matched the dump. The copy ran WordPress 7.2, Pods 3.3.9.2, Hello Elementor, Elementor 4.4.3, Elementor Pro 4.2.1 and Yoast 29.0 on SQLite. HTTP calls and mail were disabled. Tests entered WordPress through its PHP request and template APIs. The supplied public domain was outside the test.
+
+| Staging check | Observed result |
+| --- | --- |
+| One published service | One approved update, zero creates, all 52 mapped values read back. The ID, permalink slug, published status, author, parent and post content matched the backup. |
+| Remaining services | The six-row review found four additional updates, one already-current service and one unmatched slug. Five matching records accounted for 264 verified mapped values across the complete file. All six original published service IDs survived. |
+| Service areas | Ten drafts created, 465 mapped values verified. |
+| Area services | The original 80-row review blocked 10 rows on one unresolved parent identity. A separately reviewed batch of 70 matching children produced 70 drafts and 3,555 verified values. A fresh WordPress process independently resolved all 140 parent IDs against the source slugs. Twenty parent links remain outstanding. |
+| Rendering and indexing | The service permalink resolved to its original record. The installed Elementor Pro Pods tag returned the expected heading and body across all four required fields. The backup has no published service-specific Elementor template using those tags, so its actual template placement remains unverified. After enabling Yoast’s local indexing filter and reindexing the copy, the rendered document had exactly one matching title and description and one canonical tag. |
+| Content preservation | Standard post, page and Elementor template records, their stored content and non-cache metadata, service identity and protected builder/thumbnail metadata matched the backup. Rendering populated Elementor’s CSS, element and page-assets caches. |
+| Qualification boundary | The local database adapter and PHP request harness do not qualify the new changes on MariaDB, authenticated HTTP or the hosted installation. The published URL alone supplied no connected staging session. |
+
+The reference data uses a different slug for the remaining published service. Its original slug is preserved. Completing the remaining ten child records requires a confirmed source-to-existing-record mapping. The private database and source data stay outside the product repository.
+
 ## 0.4.0-alpha.1 development candidate
 
 The local clone confirmed discovery of all 133 configured fields and 28 groups, native scalar reads for six existing records and six unblocked identity matches. The live Chrome wizard uploaded a TSV, reviewed one skipped row and confirmed rejection of an invalid REST nonce. Local source handling, native numeric codecs, mandatory review and mapping templates passed their regression suites. Use the ZIP for development evaluation. [Evidence and archive checksum](TEST-RESULTS.md)

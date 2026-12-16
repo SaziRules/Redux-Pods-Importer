@@ -10,7 +10,10 @@ final class RPI_Recovery {
         foreach ($before as $key => $value) {
             if ($value !== $item['changes'][$key]['before']) throw new RuntimeException('Record changed before checkpoint. Run preflight again.', 409);
         }
+        $storage = $item['id'] ? RPI_Engine::storage($item['id'],$item,RPI_Engine::schema($type)) : [];
+        if (isset($item['before_storage']) && $storage!==$item['before_storage']) throw new RuntimeException('Field storage changed after review.',409);
         return [
+            'before_storage'=>$storage,
             'id' => $item['id'], 'record_id' => $item['id'], 'slug' => $item['slug'], 'status' => $item['status'] ?? null,
             'schema_hash' => $item['schema_hash'] ?? null, 'before' => $before,
             'intended' => $fields['core'] + $fields['data'] + $fields['seo'], 'after' => null,
@@ -27,10 +30,16 @@ final class RPI_Recovery {
                 if ($group === 'core') {
                     if (!in_array($key, ['post_title', 'post_excerpt'], true)) return false;
                 } else {
-                    // Empty and previously absent metadata cannot be distinguished by the value API.
-                    if (!is_string($snap['before'][$key]) || $snap['before'][$key] === '') return false;
-                    if ($group === 'data' && (!empty($field['unique']) ||
-                        !in_array($field['type'], ['text', 'paragraph', 'wysiwyg', 'website', 'email', 'phone'], true))) return false;
+                    if (!empty($field['unique']) || ($group==='data' && !in_array($field['type'],
+                        ['text','paragraph','wysiwyg','website','email','phone','number','currency','boolean','pick'],true))) return false;
+                    $before = $snap['before'][$key];
+                    if (isset($snap['after_storage'],$snap['before_storage'])) {
+                        if ($field['type']!=='pick' && (!array_key_exists($key,$snap['before_storage']) || !array_key_exists($key,$snap['after_storage']))) return false;
+                        if (!empty($field['required']) && ($before==='' || $before===[] || ($field['type']==='pick' && !$before))) return false;
+                    } else {
+                        if (!is_string($before) || $before==='') return false;
+                        if ($group==='data' && !in_array($field['type'],['text','paragraph','wysiwyg','website','email','phone'],true)) return false;
+                    }
                     if ($group === 'seo' && $field['group'] !== 'SEO') return false;
                 }
             }
@@ -67,6 +76,20 @@ final class RPI_Recovery {
         if (!$verify_restored && $current !== $snap['after']) {
             throw new RuntimeException('Mapped values changed since import. Review the snapshot manually.', 409);
         }
+        if (isset($snap['after_storage'])) {
+            $physical = RPI_Engine::storage($snap['id'],$restore,$schema);
+            if ($physical!==$snap[$verify_restored?'before_storage':'after_storage']) throw new RuntimeException('Mapped metadata storage changed. Inspect the snapshot.',409);
+            foreach ($restore['data'] as $key=>$value) {
+                $field = $schema[$key];
+                if ($field['type']==='pick') {
+                    if ($value && RPI_Engine::relationship($field,implode('|',(array)$value),'|')!==$value) throw new RuntimeException('Original relationship targets changed.',409);
+                } elseif ($snap['before_storage'][$key]===null) {
+                    $restore['data'][$key] = null;
+                } elseif (isset($snap['before_storage'][$key]['literal'])) {
+                    $restore['data'][$key] = $snap['before_storage'][$key]['literal'];
+                }
+            }
+        }
         return $restore;
     }
 
@@ -79,11 +102,19 @@ final class RPI_Recovery {
             }
         }
         if ($restore['core'] || $restore['seo']) {
-            $saved = wp_update_post(wp_slash(['ID' => $id] + RPI_Engine::post_fields($restore['core'],$restore['seo'])), true);
+            $seo = $restore['seo'];
+            foreach ($seo as $key=>$value) {
+                if (isset($snap['before_storage']) && array_key_exists($key,$snap['before_storage']) && $snap['before_storage'][$key]===null) {
+                    delete_post_meta($id,RPI_Engine::seo_meta_key($key));
+                    unset($seo[$key]);
+                }
+            }
+            $saved = wp_update_post(wp_slash(['ID' => $id] + RPI_Engine::post_fields($restore['core'],$seo)), true);
             if (is_wp_error($saved) || (int)$saved !== $id) throw new RuntimeException('WordPress could not restore the core fields.');
         }
         self::identity($type, $snap);
-        if (RPI_Engine::values($type, $id, $restore) !== $snap['before']) {
+        if (RPI_Engine::values($type, $id, $restore) !== $snap['before'] ||
+            (isset($snap['after_storage']) && RPI_Engine::storage($id,$restore,RPI_Engine::schema($type))!==$snap['before_storage'])) {
             throw new RuntimeException('Restored values differ from the saved snapshot.');
         }
     }

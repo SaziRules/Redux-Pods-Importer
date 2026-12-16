@@ -46,7 +46,10 @@ function current_user_can($cap, $id = null) { return $GLOBALS['permit']; }
 function get_post($id) { return $GLOBALS['posts'][$id] ?? null; }
 function get_post_type($id) { return get_post($id)->post_type; }
 function get_post_field($key, $id, $context) { return get_post($id)->$key; }
-function get_post_meta($id, $key, $single) { return $GLOBALS['meta'][$id][$key] ?? ''; }
+function get_post_meta($id, $key, $single) {
+    if ($single) return $GLOBALS['meta'][$id][$key] ?? '';
+    return isset($GLOBALS['meta'][$id][$key]) ? [$GLOBALS['meta'][$id][$key]] : [];
+}
 function update_post_meta($id, $key, $value) { $GLOBALS['meta'][$id][$key] = $value; }
 function get_post_stati() { return ['publish','draft','trash','pending','future','private']; }
 function get_posts($query) {

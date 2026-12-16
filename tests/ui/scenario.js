@@ -474,12 +474,13 @@ window.testSection = async function testSection(section, calls, capture, measure
     await wait(()=>root.textContent.includes('Import settings saved.'),'saved changed mapping');
     if (window.fixtureReviewStream) {
       await click('Run validation');
-      await wait(()=>root.textContent.includes('did not finish validating'),'truncated stream rejection');
+      await wait(()=>root.textContent.includes('25 of 27 rows are retained'),'retained validation checkpoint');
       assert(!button('Continue to import'),'Truncated review was actionable');
-      await click('Run validation');
+      await click('Resume validation');
       await wait(()=>root.textContent.includes('incomplete validation row'),'out-of-order row rejection');
       await click('Run validation');
-      await wait(()=>button('Continue to import'),'complete review');
+      await click('Resume validation');
+      await wait(()=>button('Continue to import'),'complete resumed review');
       await choose('Filter validation','warnings');
       const comparison=await wait(()=>root.querySelector('table[aria-label="Validation results"] details'),'filtered comparison');
       comparison.querySelector('summary').click();

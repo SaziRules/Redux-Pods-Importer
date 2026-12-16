@@ -46,7 +46,7 @@ start_site() {
     done
 }
 start_site compose
-for step in core plugins lifecycle admin-menu admin-announcements schemas constraints verify readback review-stream browser-intake transfer crash queue presets export export-run structured seo-index post-identity typed-recovery remote media stream-queue stream-json-lines receipt-audit retention workbook edit-import reservation scheduled rollback-page rollback-run column-rules skip-recovery draft-recovery queue-continuation preparation-crash package; do
+for step in core plugins lifecycle admin-menu admin-announcements schemas constraints verify readback review-stream review-checkpoints browser-intake transfer crash queue presets export export-run structured seo-index post-identity typed-recovery remote media stream-queue stream-json-lines receipt-audit retention workbook edit-import reservation scheduled rollback-page rollback-run column-rules skip-recovery draft-recovery queue-continuation preparation-crash package; do
     compose exec -T -u www-data wordpress php "/rpi-tests/$step.php"
 done
 

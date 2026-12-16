@@ -900,7 +900,7 @@
         h('span',{role:'status'},notice)));
   }
 
-  function Mapping({ pod, options, changeRules, applyPreset, api, schema, source, mapping, setField, applyTemplate, run, reset, match, issues, busy, validate, back }) {
+  function Mapping({ pod, options, changeRules, applyPreset, api, schema, source, mapping, setField, applyTemplate, run, reset, match, issues, busy, validate, validationLabel, back }) {
     const [view, setView] = useState(() => mappingViews.get(source) || 'visual');
     const changeView = (value) => {
       mappingViews.set(source, value);
@@ -1129,7 +1129,7 @@
         Actions,
         null,
         h(Button, { onClick: back, disabled: busy }, 'Back to configuration'),
-        h(Button, { onClick: validate, disabled: busy || !hasIdentity || source.schema_only, primary: true }, 'Run validation')
+        h(Button, { onClick: validate, disabled: busy || !hasIdentity || source.schema_only, primary: true }, validationLabel)
       )
     );
   }
@@ -1441,6 +1441,7 @@
     const [rules, setRules] = useState([]);
     const [fieldErrors, setFieldErrors] = useState({});
     const [review, setReview] = useState(null);
+    const reviewCheckpoint = useRef(null);
     const [approval, setApproval] = useState(false);
     const [allowLive, setAllowLive] = useState(false);
     const [token, setToken] = useState('');
@@ -1547,6 +1548,7 @@
         });
     }
     function clearReview() {
+      reviewCheckpoint.current=null;
       setReview(null);
       setApproval(false);
       setAllowLive(false);
@@ -1726,7 +1728,14 @@
       };
     }
     async function streamReview(config) {
-      const rows=[];
+      const key=JSON.stringify(config);
+      if (reviewCheckpoint.current?.key!==key) reviewCheckpoint.current=null;
+      const retained=reviewCheckpoint.current;
+      const rows=retained?.rows || [];
+      function invalidate(message) {
+        reviewCheckpoint.current=null;
+        throw new Error(message);
+      }
       let values=[], page={}, summary=null;
       function sealPage() {
         if (!values.length) return;
@@ -1734,32 +1743,49 @@
         page={};
         values=[];
       }
-      await api('preflight-stream',{body:{...config,preview_only:true},receive:record=>{
-        if (record.kind==='error') throw new Error(record.message || 'Validation stopped.');
-        if (summary) throw new Error('Validation continued after its summary.');
-        if (record.kind==='summary') {
-          summary=record.summary;
-          return;
+      try {
+        const body={...config,preview_only:true,checkpoints:true};
+        if (retained) body.resume=retained.checkpoint;
+        await api('preflight-stream',{body,receive:record=>{
+          if (record.kind==='error') invalidate(record.message || 'Validation stopped.');
+          if (summary) invalidate('Validation continued after its summary.');
+          if (record.kind==='summary') {
+            summary=record.summary;
+            return;
+          }
+          const data=record.row;
+          if (record.kind!=='row' || data?.row!==rows.length+2 || !data.changes) invalidate('WordPress returned an incomplete validation row.');
+          const {changes,...row}=data;
+          row.comparison={block:page,index:values.length};
+          values.push(changes);
+          rows.push(row);
+          if (record.checkpoint) {
+            const {cursor,proof}=record.checkpoint;
+            if (cursor!==rows.length || typeof proof!=='string' || !/^[0-9a-f]{64}$/.test(proof)) invalidate('Invalid validation checkpoint.');
+            sealPage();
+            reviewCheckpoint.current={key,rows,checkpoint:{cursor,proof}};
+          }
+          if (values.length===pageSize) sealPage();
+          if (rows.length%pageSize===0) setBusy('Validated '+rows.length+' of '+source.count+' source rows…');
+        }});
+        if (!summary) throw new Error('WordPress did not finish validating this source. Validate again.');
+        if (!summary.review_hash || summary.total!==rows.length || rows.length!==source.count) invalidate('The validation summary does not match the received rows. Validate again.');
+        sealPage();
+      } catch (error) {
+        if ([400,403,404,409,410].includes(error.status)) reviewCheckpoint.current=null;
+        if (reviewCheckpoint.current) {
+          const cursor=reviewCheckpoint.current.checkpoint.cursor;
+          rows.length=cursor;
+          throw new Error('Validation stopped. '+cursor+' of '+source.count+' rows are retained in this tab. Resume validation to recheck them and continue.');
         }
-        const data=record.row;
-        if (record.kind!=='row' || data?.row!==rows.length+2 || !data.changes) throw new Error('WordPress returned an incomplete validation row.');
-        const {changes,...row}=data;
-        row.comparison={block:page,index:values.length};
-        values.push(changes);
-        rows.push(row);
-        if (values.length===pageSize) {
-          sealPage();
-          setBusy('Validated '+rows.length+' of '+source.count+' source rows…');
-        }
-      }});
-      sealPage();
-      if (!summary?.review_hash || summary.total!==rows.length || rows.length!==source.count) {
-        throw new Error('WordPress did not finish validating this source. Validate again.');
+        throw error;
       }
+      reviewCheckpoint.current=null;
       return {...summary,rows};
     }
     function validate() {
       run('Validating rows…', async () => {
+        setReview(null);setApproval(false);setAllowLive(false);
         const config = configuration();
         const stream = (source.streamed_source || source.count>pageSize) && typeof ReadableStream==='function' && typeof TextDecoder==='function' && typeof TextEncoder==='function';
         if (source.streamed_source && !stream) throw new Error('Review this file in a browser with streaming support, or split it into smaller files.');
@@ -2033,7 +2059,7 @@
           match,
           issues: fieldErrors,
           busy: status,
-          validate,
+          validate, validationLabel:reviewCheckpoint.current ? 'Resume validation' : 'Run validation',
           back: () => {
             clearReview();
             go(1);
@@ -2065,7 +2091,7 @@
         fields.map(key=>h('label',{key,className:'rw-check'},h('input',{type:'checkbox',checked:mapping[key]===key,
           disabled:status || !schema,onChange:event=>setField(key,event.target.checked?key:'')}),' '+key)),
         h(Actions,null,h(Button,{disabled:status,onClick:resetSource},bundle?'Back to package':'Back to source'),
-          h(Button,{primary:true,disabled:status || !schema || !fields.some(key=>mapping[key]===key),onClick:validate},'Run validation')));
+          h(Button,{primary:true,disabled:status || !schema || !fields.some(key=>mapping[key]===key),onClick:validate},reviewCheckpoint.current?'Resume validation':'Run validation')));
     }
     return h(
       'div',

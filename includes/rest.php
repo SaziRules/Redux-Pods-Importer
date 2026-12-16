@@ -277,6 +277,13 @@ final class RPI_REST {
         if (!is_array($data) || isset($data['review_hash']) || ($data['preview_only'] ?? true)!==true) {
             throw new RuntimeException('The review stream accepts preview requests only.',400);
         }
+        if (isset($data['checkpoints']) && !is_bool($data['checkpoints'])) throw new RuntimeException('Invalid validation checkpoint mode.');
+        if (array_key_exists('resume',$data)) {
+            $resume=$data['resume'];
+            if (empty($data['checkpoints']) || !is_array($resume) || !is_int($resume['cursor']??null) ||
+                $resume['cursor']<1 || $resume['cursor']>RPI_Browser_Source::MAX_ROWS || !is_string($resume['proof']??null) ||
+                !preg_match('/^[a-f0-9]{64}$/D',$resume['proof'])) throw new RuntimeException('Invalid validation checkpoint.');
+        }
         return new WP_REST_Response(['rpi_review_stream'=>true],200,[
             'Content-Type'=>'application/x-ndjson; charset=UTF-8','Cache-Control'=>'private, no-store','X-Accel-Buffering'=>'no'
         ]);
@@ -290,14 +297,34 @@ final class RPI_REST {
         };
         try {
             $summary = RPI_Schema::read_only(static function () use ($request,$line) {
-                return self::build_plan($request->get_json_params(),true,static function ($row) use ($line) {
-                    $line(['kind'=>'row','row'=>$row]);
-                    if ($row['row']%25===2 && PHP_SAPI!=='cli') {
+                $data=$request->get_json_params();
+                $checkpointed=!empty($data['checkpoints']);
+                $resume=$data['resume']??null;
+                $emit=static function ($row,$digest) use ($checkpointed,&$resume,$line) {
+                    $cursor=$row['row']-1;
+                    $record=['kind'=>'row','row'=>$row];
+                    if ($checkpointed && ($cursor%25===0 || $cursor===($resume['cursor']??0))) {
+                        // Bind this prefix to the private plan. A checkpoint must never be a final approval.
+                        $prefix=hash_final(hash_copy($digest));
+                        $proof=hash_hmac('sha256',serialize(['review-checkpoint-v1',$cursor,$prefix]),wp_salt('nonce'));
+                        if ($resume && $cursor===$resume['cursor']) {
+                            if (!hash_equals($proof,$resume['proof'])) throw new RuntimeException('The retained validation rows changed. Run validation again.',409);
+                            $resume=null;
+                            return;
+                        }
+                        $record['checkpoint']=['cursor'=>$cursor,'proof'=>$proof];
+                    }
+                    if ($resume) return;
+                    $line($record);
+                    if (($cursor===1 || $cursor%25===0) && PHP_SAPI!=='cli') {
                         if ((ob_get_status()['flags'] ?? 0) & PHP_OUTPUT_HANDLER_FLUSHABLE) ob_flush();
                         flush();
                         if (connection_aborted()) throw new RuntimeException('The review connection closed.');
                     }
-                });
+                };
+                $summary=self::build_plan($data,true,$emit);
+                if ($resume) throw new RuntimeException('The retained validation cursor exceeds this source. Run validation again.',409);
+                return $summary;
             });
             unset($summary['rows']);
             $line(['kind'=>'summary','summary'=>$summary]);
@@ -362,7 +389,7 @@ final class RPI_REST {
                 hash_update($digest,serialize($item));
                 if (!$compact) {
                     $public = array_intersect_key($item,$keys);
-                    if ($emit) $emit($public);
+                    if ($emit) $emit($public,$digest);
                     else $summary['rows'][] = $public;
                 }
                 yield $item;

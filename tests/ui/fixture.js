@@ -253,8 +253,17 @@ window.installFixture = function installFixture(root, section, advanced = false)
       const attempt=calls.filter(call=>call.route==='preflight-stream').length;
       const records=Array.from({length:27},(_,i)=>({kind:'row',row:{row:i+2,slug:'course-'+i,id:i+2,action:'update',status:'draft',
         errors:[],warnings:i===26 ? ['Fixture warning.'] : [],changes:{heading:{before:'Original '+i,after:'Après '+i}}}}));
-      if (attempt===2) records[25].row.row=24;
-      if (attempt>1) records.push({kind:'summary',summary:{total:27,blocked:0,live:0,counts:{create:0,update:27,skip:0},review_hash:'fixture'}});
+      const checkpoint={cursor:25,proof:'3'.repeat(64)};
+      if (!json.checkpoints) throw Error('Checkpointed review expected');
+      if (attempt===2 || attempt===4) {
+        if (json.resume?.cursor!==25 || json.resume?.proof!==checkpoint.proof) throw Error('Missing retained checkpoint');
+        records.splice(0,25);
+      } else {
+        if (json.resume) throw Error('Unexpected retained checkpoint');
+        records[24].checkpoint=checkpoint;
+      }
+      if (attempt===2) records[0].row.row=24;
+      if (attempt===2 || attempt===4) records.push({kind:'summary',summary:{total:27,blocked:0,live:0,counts:{create:0,update:27,skip:0},review_hash:'fixture'}});
       const bytes=new TextEncoder().encode(records.map(r=>JSON.stringify(r)+'\n').join(''));
       let offset=0;
       return new Response(new ReadableStream({pull(controller){

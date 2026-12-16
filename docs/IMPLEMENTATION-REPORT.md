@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.34` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.35` · Local development candidate
+
+Alpha.35 lets an operator resume a disconnected validation in the same tab. The server revalidates the prefix, compares its signed checkpoint and sends the remaining rows. A final whole-source review signature still controls admission. [Native and browser tests](TEST-RESULTS.md)
 
 Alpha.34 accepts native Pods definition JSON in the upload wizard. A definition-only upload previews all groups’ fields, creates missing compatible Pods on confirmation and returns to file selection for a later records import. [Native schema acceptance](TEST-RESULTS.md)
 

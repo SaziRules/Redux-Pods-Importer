@@ -1,5 +1,13 @@
 # Test results
 
+## Alpha.35 · resumed validation
+
+On an independent WordPress 7.2 installation with Pods 3.3.9.2, Yoast 29.0 and a file-backed SQLite database, a PHP REST worker was killed after returning a checkpoint for row 50 of 1,005. A second request returned the remaining 955 comparisons. The combined rows and final approval matched uninterrupted validation. Two other tests covered a duplicate identity spanning an inline-source checkpoint and a lost summary after its last row.
+
+A changed retained field, changed mapping options, another owner, an altered proof and an out-of-range cursor each failed. A change after the checkpoint appeared in the new comparison and invalidated the earlier approval. The checkpoint could not authorize execution. These reviews left the content and private work table counts unchanged. Final approval staged all 1,005 rows, and the first confirmed update preserved the original post body. The existing native regression also completed its 106-row background import.
+
+In native WordPress admin with a local authenticated WebKit request bridge, the first stream stopped after 27 of 52 rows. The wizard retained 25, discarded the unconfirmed tail, resumed at source row 27 and reached the separate approval screen. No job was staged. Responsive fixtures at 375, 820 and 1280 pixels verified a malformed resumed sequence, fresh validation and the last-page field differences after recovery. The hosted MariaDB and Chromium run remains open.
+
 ## Alpha.34 · upload a native Pods definitions file
 
 Two WordPress 7.2 installations with Pods 3.3.9.2 and separate SQLite databases exercised a JSON file produced by the installed Pods Migrate Packages exporter. Redux previewed two missing Pods, including a required field, unused fields and a relationship. After confirmation a fresh native export matched the source definitions. The receiving site contained zero records of either post type. The fixture also covered standard JSON records, a UTF-8 BOM and whitespace, mixed site settings, conflicting definitions and repeat confirmation.

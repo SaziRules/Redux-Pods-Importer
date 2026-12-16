@@ -3,7 +3,7 @@ Contributors: reduxmarketing
 Tags: pods, csv, importer, custom post types
 Requires at least: 6.5
 Requires PHP: 8.0
-Stable tag: 0.5.0-alpha.34
+Stable tag: 0.5.0-alpha.35
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,6 +20,8 @@ Local tabular import workspace for configured, meta-backed Pods custom post type
 7. To recreate Pods on another installation, choose Download in Import History. In Import / Update on the destination, upload the .pods.zip file, review the definitions, create missing Pods, then review and import the included record sets in the displayed order. For a package with Media Library originals, review the files and their destination parents, then confirm the additions or reuse before importing the records. Use Restore circular relationships to review and apply deferred links after the records exist.
 
 8. To create empty Pods with their field groups and settings, upload pods.json from the History package, or a definitions-only JSON export from Pods Migrate Packages. Review the fields, confirm creation and then choose your records file.
+
+9. If streamed validation disconnects, select Resume validation in the same tab. WordPress verifies the retained comparisons and continues from the last confirmed group of 25. A changed source or earlier record requires fresh validation.
 
 == Scope ==
 Browser and WP-CLI imports of delimited text and flat JSON Lines accept up to 64 MiB, 20,000 records, 200 columns and 500,000 data cells. Browser uploads also obey the WordPress site limit. For delimited text and flat JSON Lines over 256 KiB, reselect the same file and delimiter after a connection loss to resume verified parts for up to an hour. JSON arrays, XML, XLSX and single-table ZIP files retain the 4 MiB, 1,000-row and 50,000-cell limits. New records are drafts. Recovery restores eligible existing field values after a conflict check. History can move a verified, unchanged import-created draft to WordPress Trash after separate consent. For an interrupted creation, History can verify the original draft identity and every reviewed value. New drafts can carry a private random creation identifier. A changed or referenced draft, a partial write or an unproven identity requires individual review. MySQL/MariaDB uses connection-owned named locks. WordPress file-backed SQLite uses a process-owned database-volume lock.

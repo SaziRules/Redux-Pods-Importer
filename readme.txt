@@ -3,7 +3,7 @@ Contributors: reduxmarketing
 Tags: pods, csv, importer, custom post types
 Requires at least: 6.5
 Requires PHP: 8.0
-Stable tag: 0.5.0-alpha.1
+Stable tag: 0.5.0-alpha.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,10 +12,11 @@ Local tabular import workspace for configured, meta-backed Pods custom post type
 == Installation ==
 1. Install WordPress, the Pods Framework and optionally Yoast SEO on the disposable site. The initial compatibility target is Pods 3.3.9.2.
 2. Upload this archive in Plugins > Add New > Upload Plugin. Activate Redux Pods Importer and open Import / Update in its WordPress admin menu.
-3. Upload a CSV, TSV or delimited TXT. A host with ZipArchive can also read a ZIP containing one such file. Alternatively use the Sample CSV download. Configure the destination and mapping, validate the changes, approve the import, then verify the resulting values through Pods. An explicit approval is required to update published, private or scheduled content.
-4. Open Import History to inspect the result, recover supported existing fields or remove stored snapshots.
+3. Choose a delimited file, flat JSON, JSON Lines, XML or XLSX. The available formats depend on the host PHP extensions. A named HTTPS feed can also be provisioned on the site.
+4. Select the destination, configure mappings and rules, and inspect the signed review. Explicitly approve live updates. Use Import History to monitor a background job or recover supported existing fields.
+5. Open Pods Explorer to export an ordered selection of fields with status, date, author and title filters.
 
-== Limitations ==
-Parsed tables support up to 4 MiB, 1,000 data rows, 200 columns and 50,000 data cells. New posts are drafts. Restricted or conditional field configurations and bidirectional relationships require manual handling. Automatic rollback covers only supported updates to existing records. Created drafts and partial rows require manual review. MySQL/MariaDB connection-level named locks are required.
+== Scope ==
+Browser imports accept up to 4 MiB, 1,000 rows, 200 columns and 50,000 data cells. WP-CLI delimited imports accept up to 64 MiB, 20,000 records and 500,000 cells. New records are drafts. Recovery restores eligible existing field values after a conflict check. New drafts, partially applied writes and restricted field configurations require individual review. MySQL/MariaDB uses connection-owned named locks. WordPress file-backed SQLite uses a process-owned database-volume lock.
 
-The WordPress integration, live browser and backed-up staging acceptance gates are open. The plugin needs no Node server. WordPress provides React and Dashicons. The Redux emblems, Geist variable font and its license ship in the ZIP.
+Private backed-up staging passed for the authorized population. Hosted template placement and the current MariaDB and Chromium build await verification. WordPress supplies React and Dashicons. The ZIP includes the Redux emblems, Geist variable font and license.

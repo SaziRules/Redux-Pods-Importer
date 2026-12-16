@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0-alpha.2 · 2026-12-16
+
+- Review and enqueue large CSV, TSV and TXT imports with WP-CLI. Store paged receipts and resume bounded snapshot erasure after interruption.
+- Import XLSX worksheets, flat JSON, JSON Lines and XML. Fetch fixed HTTPS feeds through WordPress and review their snapshots.
+- Save named mapping presets with ordered transforms and filters. Export selected and renamed fields to CSV, TSV or JSON Lines.
+- Import existing Media Library selections. Restore eligible relationships, media selections, numeric values and the physical presence of mapped metadata. Update the Yoast index through native save hooks.
+- Qualify the approved five-service staging population, ten draft areas and seventy draft children on a private backup, including all 140 parent links.
+
 ## 0.5.0-alpha.1 · 2026-12-16
 
 - Store approved rows individually and offer durable background execution, pause and resume in the existing admin workspace.

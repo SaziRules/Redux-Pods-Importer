@@ -1,5 +1,13 @@
 # Test results
 
+## Alpha.27 · resumable browser transfers
+
+On disposable WordPress 7.2 with Pods 3.3.9.2, Yoast 29.0 and SQLite, independent authenticated REST requests resumed a CSV after a missing acknowledgment. Out-of-order parts, changed bytes and an unrelated administrator were rejected. A second file with the same name and byte count received its own handle. A forced process termination after the lease was saved and before the preview was published recovered on replay. Independent edit leases shared the data. Changing the last stored part rejected approval. The confirmed background update completed after removal of the input and preserved the original post body. JSON Lines tests included a split UTF-8 character, changed key order and a final line without a newline. A malformed final line released its allocated storage.
+
+The WordPress admin in WebKit resumed at part three after losing the second acknowledgment. All 17 parts of a file larger than 4 MiB were sent once. Across 25 authenticated dispatches the operator reviewed five rows and started the background job. A separate WordPress worker verified the original post ID, slug, body and updated accented field. A second run terminated the browser process after part two. A fresh browser reselected the original file and finished the transfer with 17 sends and 26 authenticated dispatches end to end. Both runs used a local request bridge. Both Web Crypto and the local HTTP fallback matched independent SHA-256 calculations at ten lengths. Import fixtures passed at 375, 820 and 1280 pixels. The 40-file ZIP has SHA-256 `8a5707055f3999cae40b60667a188ada3b8c01cc109c5bbd8efc5d9898fed1ab`. Hosted Chromium and MariaDB acceptance remain outstanding.
+
+The release runner now checks the original 96-record fixture immediately after its import, before additional transfer tests create their own records in the same Pod.
+
 ## 0.5.0-alpha.26 large browser sources
 
 The installed ZIP on WordPress 7.2, Pods 3.3.9.2, Yoast 29.0 and SQLite accepted a 1,005-row CSV in 16 private blocks. A second administrator could not read it. Changing the last block invalidated review and approval, removed the partial work reservation and preserved content. Restoring the block allowed approval. The complete 1,005-row background job ran after the last upload lease closed. Native reads verified the final accented field and the original post body.

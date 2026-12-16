@@ -18,6 +18,10 @@
     if (body !== undefined) {
       options.method = 'POST';
       if (body instanceof FormData) options.body = body;
+      else if (body instanceof Blob) {
+        options.body = body;
+        options.headers['Content-Type'] = 'application/octet-stream';
+      }
       else {
         options.body = JSON.stringify(body);
         options.headers['Content-Type'] = 'application/json';

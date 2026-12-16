@@ -3,10 +3,10 @@ if (!defined('ABSPATH')) exit;
 
 /** Immutable approved rows, addressed by owner, plan and ordinal. */
 final class RPI_Work {
-    private const VERSION = '5';
+    private const VERSION = '6';
     const TICK = 'rpi_process_import_queue';
 
-    private static function table(string $suffix): string {
+    public static function table(string $suffix): string {
         global $wpdb;
         return $wpdb->prefix . 'rpi_work_' . $suffix;
     }
@@ -32,6 +32,7 @@ final class RPI_Work {
             last_run bigint(20) unsigned NOT NULL,
             available_at bigint(20) unsigned NOT NULL DEFAULT 0,
             source_bytes bigint(20) unsigned NOT NULL DEFAULT 0,
+            upload_manifest longtext NULL,
             PRIMARY KEY  (token),
             KEY ready (state,last_run),
             KEY source_owner (owner_id,source_token,state),
@@ -57,7 +58,7 @@ final class RPI_Work {
                 throw new RuntimeException('Cannot install durable import storage.', 503);
             }
         }
-        $wpdb->get_results("SELECT row_token,available_at,source_bytes FROM $jobs WHERE 1=0");
+        $wpdb->get_results("SELECT row_token,available_at,source_bytes,upload_manifest FROM $jobs WHERE 1=0");
         if ($wpdb->last_error) throw new RuntimeException('Cannot verify the upgraded job schema.',503);
         update_option('rpi_work_schema', self::VERSION, false);
     }
@@ -92,6 +93,16 @@ final class RPI_Work {
         }
     }
 
+    /** Serialize quota checks and reservations under the site writer lock. */
+    public static function check_source_allowance(int $source_bytes): void {
+        global $wpdb;
+        $jobs=self::table('jobs');
+        $owner=get_current_user_id();
+        $retained=$wpdb->get_var($wpdb->prepare("SELECT SUM(source_bytes) FROM $jobs WHERE owner_id=%d AND source_bytes>0",$owner));
+        if ($wpdb->last_error) throw new RuntimeException('Cannot check private source storage.',503);
+        if ((int)$retained+$source_bytes>RPI_Browser_Source::OWNER_BYTES) throw new RuntimeException('The private upload allowance is full. Close an unused source or let its cache expire.',409);
+    }
+
     public static function stage(string $token, string $source, iterable $items, int $source_bytes=0): void {
         if (!self::installed()) throw new RuntimeException('Open the importer in WordPress admin to upgrade its job storage.', 503);
         self::schedule();
@@ -102,9 +113,7 @@ final class RPI_Work {
         $owner = get_current_user_id();
         $reserve = static function () use ($wpdb,$jobs,$token,$owner,$source,$batch,$source_bytes) {
             if ($source_bytes) {
-                $retained=$wpdb->get_var($wpdb->prepare("SELECT SUM(source_bytes) FROM $jobs WHERE owner_id=%d AND source_bytes>0",$owner));
-                if ($wpdb->last_error) throw new RuntimeException('Cannot check private source storage.',503);
-                if ((int)$retained+$source_bytes>RPI_Browser_Source::OWNER_BYTES) throw new RuntimeException('The private upload allowance is full. Close an unused source or let its cache expire.',409);
+                self::check_source_allowance($source_bytes);
             }
             if (!$wpdb->insert($jobs, ['token'=>$token,'owner_id'=>$owner,'source_token'=>$source,'row_token'=>$batch,
                     'state'=>'building','expires'=>time()+HOUR_IN_SECONDS,'last_run'=>0,'source_bytes'=>$source_bytes])) {
@@ -173,18 +182,29 @@ final class RPI_Work {
         if (($state['state']??'')!=='source' || (int)$state['expires']<=time()) throw new RuntimeException('The original upload expired. Attach a source file again.',410);
         $table=self::table('jobs');
         $expires=time()+HOUR_IN_SECONDS;
-        if ($wpdb->update($table,['expires'=>$expires],['owner_id'=>get_current_user_id(),'token'=>$dataset,'state'=>'source'])===false ||
-            !$wpdb->insert($table,['token'=>$lease,'owner_id'=>get_current_user_id(),'source_token'=>$dataset,'state'=>'lease','expires'=>$expires,'last_run'=>0])) {
+        if ($wpdb->update($table,['expires'=>$expires],['owner_id'=>get_current_user_id(),'token'=>$dataset,'state'=>'source'])===false) {
+            throw new RuntimeException('Cannot renew the private upload.',503);
+        }
+        $prior=self::state($lease);
+        if ($prior && $prior['state']==='lease' && $prior['source_token']===$dataset) {
+            if ($wpdb->update($table,['expires'=>$expires],['token'=>$lease,'state'=>'lease','owner_id'=>get_current_user_id()])===false) throw new RuntimeException('Cannot renew the upload session.',503);
+            return;
+        }
+        if (!$wpdb->insert($table,['token'=>$lease,'owner_id'=>get_current_user_id(),'source_token'=>$dataset,'state'=>'lease','expires'=>$expires,'last_run'=>0])) {
             throw new RuntimeException('Cannot retain the private upload for this session.',503);
+        }
+    }
+
+    public static function require_lease(string $lease,string $dataset): void {
+        $link=self::state($lease);
+        if (($link['state']??'')!=='lease' || $link['source_token']!==$dataset || (int)$link['expires']<=time()) {
+            throw new RuntimeException('The private upload expired. Attach the source file again.',410);
         }
     }
 
     public static function source_records(string $lease,string $dataset,int $count): Generator {
         global $wpdb;
-        $link=self::state($lease);
-        if (($link['state']??'')!=='lease' || $link['source_token']!==$dataset || (int)$link['expires']<=time()) {
-            throw new RuntimeException('The private upload expired. Attach the source file again.',410);
-        }
+        self::require_lease($lease,$dataset);
         $jobs=self::table('jobs');
         $rows=self::table('rows');
         // Each stored item is a bounded block of input rows. Fetch one block on demand.
@@ -287,7 +307,7 @@ final class RPI_Work {
         return $periods;
     }
 
-    private static function schedule(): void {
+    public static function schedule(): void {
         if (!wp_next_scheduled(self::TICK)) {
             $result = wp_schedule_event(time()+60, 'rpi_minute', self::TICK, [], true);
             if (is_wp_error($result) || !$result) throw new RuntimeException('WordPress could not schedule import maintenance.', 503);

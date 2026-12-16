@@ -32,7 +32,10 @@ function rpi_http(string $path, array $auth, ?array $json = null, ?string $csv =
     ]);
     $file = null;
     try {
-        if ($csv !== null) {
+        if ($path==='upload-part' && $csv!==null) {
+            $headers[]='Content-Type: application/octet-stream';
+            curl_setopt($curl,CURLOPT_POSTFIELDS,$csv);
+        } elseif ($csv !== null) {
             $file = tempnam(sys_get_temp_dir(), 'rpi-http-');
             file_put_contents($file, $csv);
             curl_setopt($curl, CURLOPT_POSTFIELDS, ['file' => new CURLFile($file, 'application/octet-stream', $filename), 'delimiter' => ',']);

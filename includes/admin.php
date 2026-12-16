@@ -120,6 +120,7 @@ final class RPI_Admin {
                 'sourceFormats' => RPI_CSV::upload_formats(),
                 'maxUploadBytes' => min(wp_max_upload_size(), RPI_Engine::MAX_BYTES),
                 'streamUploadBytes' => min(wp_max_upload_size(), RPI_Browser_Source::MAX_BYTES),
+                'uploadPartBytes' => RPI_Transfer::PART_BYTES,
                 'streamFormats' => RPI_Browser_Source::FORMATS,
                 'streamRows' => RPI_Browser_Source::MAX_ROWS, 'streamCells' => RPI_Browser_Source::MAX_CELLS,
                 'maxRows' => RPI_Engine::MAX_ROWS, 'maxColumns' => RPI_Engine::MAX_COLS,

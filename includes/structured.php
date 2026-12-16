@@ -56,7 +56,7 @@ final class RPI_Structured {
     private static function line_records($stream, int $max_bytes): Generator {
         $bytes = 0;
         $line_number = 0;
-        while (($line = fgets($stream, RPI_Engine::MAX_BYTES + 7)) !== false) {
+        foreach (RPI_Input::lines($stream,RPI_Engine::MAX_BYTES+5) as $line) {
             ++$line_number;
             $bytes += strlen($line);
             if ($bytes > $max_bytes) throw new RuntimeException('JSON Lines source exceeds the size limit.');
@@ -79,7 +79,6 @@ final class RPI_Structured {
             }
             yield $fields;
         }
-        if (!feof($stream)) throw new RuntimeException('Could not finish reading the JSON Lines source.');
     }
 
     private static function ordered(array $fields, array $headers, int $count, int $max_rows, int $max_cells): array {

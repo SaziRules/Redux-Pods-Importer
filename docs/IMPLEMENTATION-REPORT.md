@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.26` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.27` · Local development candidate
+
+Alpha.27 adds resumable browser transfers. A reselected file resumes from its acknowledged parts. A sealed source supplies the same verified bytes to validation and approval. In a disposable WordPress admin, WebKit recovered a lost acknowledgment and completed a 17-part file with one transmission per part. A separate worker completed the five-row approved job and preserved the original post ID, slug and body.
 
 Alpha.26 extends browser uploads of delimited text and flat JSON Lines to the CLI row, byte and cell ceilings, subject to the WordPress upload limit. The installed plugin reviewed 1,005 CSV records, rejected damaged cached data before approval, and completed the approved run after releasing the upload. A second run in the WordPress admin used WebKit to select a CSV larger than 4 MiB, validate it and start a separate background worker. [Test results](TEST-RESULTS.md)
 

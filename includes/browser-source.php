@@ -9,19 +9,35 @@ final class RPI_Browser_Source {
     const OWNER_BYTES = 268435456;
     const FORMATS = ['csv','tsv','txt','jsonl','ndjson'];
 
+    public static function delimiter(string $format,string $delimiter): ?string {
+        if (in_array($format,['jsonl','ndjson'],true)) return null;
+        return $format==='tsv' ? "\t" : $delimiter;
+    }
+
+    public static function table($input,string $format,?string $delimiter): array {
+        return in_array($format,['ndjson','jsonl'],true)
+            ? RPI_Structured::json_lines($input,self::MAX_BYTES,self::MAX_ROWS,self::MAX_CELLS)
+            : RPI_Delimited::table($input,$delimiter,self::MAX_BYTES,self::MAX_ROWS,self::MAX_CELLS);
+    }
+
+    public static function sample(array $row,bool &$truncated): array {
+        foreach ($row as $key=>$value) {
+            if (strlen($value)>512 && preg_match('/\A.{0,128}/us',$value,$match)) {
+                $row[$key]=$match[0].'…';
+                $truncated=true;
+            }
+        }
+        return $row;
+    }
+
     public static function read(string $path,string $format,string $delimiter): array {
         $stream=fopen($path,'rb');
         if (!$stream) throw new RuntimeException('Cannot read the uploaded file.');
         try {
             $bytes=filesize($path);
             if (!$bytes || $bytes>self::MAX_BYTES) throw new RuntimeException('The file is empty or exceeds the streaming upload limit.');
-            if (in_array($format,['ndjson','jsonl'],true)) {
-                $table=RPI_Structured::json_lines($stream,self::MAX_BYTES,self::MAX_ROWS,self::MAX_CELLS);
-                $delimiter=null;
-            } else {
-                $delimiter=$format==='tsv' ? "\t" : $delimiter;
-                $table=RPI_Delimited::table($stream,$delimiter,self::MAX_BYTES,self::MAX_ROWS,self::MAX_CELLS);
-            }
+            $delimiter=self::delimiter($format,$delimiter);
+            $table=self::table($stream,$format,$delimiter);
             $headers=$table['headers'];
             $input=$table['rows'];
             $prefix=[];
@@ -58,15 +74,7 @@ final class RPI_Browser_Source {
                         $block=[]; $size=0;
                     }
                     if ($count<2) {
-                        $preview=[];
-                        foreach ($row as $key=>$value) {
-                            if (strlen($value)>512 && preg_match('/\A.{0,128}/us',$value,$match)) {
-                                $value=$match[0].'…';
-                                $truncated=true;
-                            }
-                            $preview[$key]=$value;
-                        }
-                        $sample[]=$preview;
+                        $sample[]=self::sample($row,$truncated);
                     }
                     ++$count;
                     hash_update($digest,$packed);
@@ -85,7 +93,10 @@ final class RPI_Browser_Source {
         $digest=hash_init('sha256');
         hash_update($digest,serialize($headers));
         $count=0;
-        foreach (RPI_Work::source_records($lease,$dataset['id'],$dataset['blocks']) as $cells) {
+        $records=($dataset['storage']??'')==='bytes'
+            ? RPI_Transfer::records($lease,$headers,$dataset['id'])
+            : RPI_Work::source_records($lease,$dataset['id'],$dataset['blocks']);
+        foreach ($records as $cells) {
             if (!is_array($cells) || count($cells)!==count($headers) || array_keys($cells)!==range(0,count($cells)-1) ||
                 ++$count>$dataset['count']) throw new RuntimeException('The cached source structure changed. Upload it again.',409);
             foreach ($cells as $cell) if (!is_string($cell)) throw new RuntimeException('A cached source cell changed type. Upload it again.',409);

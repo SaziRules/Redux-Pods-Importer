@@ -12,7 +12,7 @@ if ($cookie[0] === LOGGED_IN_COOKIE && isset($cookie[1])) {
 $request = new WP_REST_Request($json !== null || $file !== null ? 'POST' : 'GET', '/redux-importer/v1/' . $route);
 $request->set_header('X-WP-Nonce', $auth['nonce'] ?? '');
 $request->set_query_params($query);
-if ($file !== null) {
+if ($file !== null && $route!=='upload-part') {
     // PHP CLI has no multipart SAPI. Exercise the same file decoder and seed the owner-bound source.
     // The Apache matrix separately exercises the shipping HTTP upload endpoint.
     if (!RPI_REST::authorize($request) || $route !== 'upload') throw new RuntimeException('Unauthorized fixture upload.');
@@ -26,7 +26,10 @@ if ($file !== null) {
         $reply=[in_array($status,[403,404,409,410,503],true) ? $status : 400,['message'=>$error->getMessage()]];
     } finally { unlink($path); }
 } else {
-    if ($json !== null) {
+    if ($route==='upload-part' && $file!==null) {
+        $request->set_header('content-type','application/octet-stream');
+        $request->set_body(base64_decode($file,true));
+    } elseif ($json !== null) {
         $request->set_header('content-type', 'application/json');
         $request->set_body(wp_json_encode($json));
     }

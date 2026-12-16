@@ -46,12 +46,32 @@ async function check() {
       await entry.click();
       const workspace = page.locator('#rpi-app');
       const proposed = 'Browser review ' + width;
-      await workspace.locator('input[type=file]').setInputFiles({
-        name: 'review.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from('slug,attribute_02\ncampus-1,' + proposed + '\n')
-      });
+      const file = {
+        name: 'review.csv', mimeType: 'text/csv',
+        buffer: Buffer.from(mobile ? 'slug,attribute_02\ncampus-1,'+proposed+'\n' :
+          'slug,attribute_02,unmapped\ncampus-1,'+proposed+','+'a'.repeat(600000)+'\n')
+      };
+      const parts=[];
+      if (!mobile) {
+        await page.route(url=>(url.searchParams.get('rest_route') || url.pathname).endsWith('/upload-part'),async route=>{
+          const part=Number(new URL(route.request().url()).searchParams.get('part'));
+          parts.push(part);
+          if (parts.length!==1) return route.continue();
+          const ack=await route.fetch();
+          assert.equal(ack.status(),200);
+          await route.abort('connectionreset');
+        });
+      }
+      await workspace.locator('input[type=file]').setInputFiles(file);
       await workspace.getByRole('button', { name: 'Upload and preview' }).click();
+      if (!mobile) {
+        await workspace.getByRole('alert').filter({hasText:'resume'}).waitFor();
+        await page.reload();
+        await workspace.locator('input[type=file]').setInputFiles(file);
+        await workspace.getByRole('button', { name: 'Upload and preview' }).click();
+        await workspace.getByRole('button', { name: 'Continue to configuration' }).waitFor();
+        assert.deepEqual(parts,[0,1,2]);
+      }
       await workspace.getByRole('button', { name: 'Continue to configuration' }).click();
       await workspace.locator('input[type="radio"][value="lab_campus"]').check();
       await workspace.locator('input[type="radio"][value="update"]').check();

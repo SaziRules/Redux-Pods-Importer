@@ -1,6 +1,40 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
+/** File streams and verified database blocks feed the same parsers. */
+final class RPI_Input {
+    public static function chunks($input): Generator {
+        if (is_iterable($input)) {
+            yield from $input;
+            return;
+        }
+        while (!feof($input)) {
+            $chunk=fread($input,65536);
+            if ($chunk===false || ($chunk==='' && !feof($input))) throw new RuntimeException('Could not read the source stream.');
+            if ($chunk!=='') yield $chunk;
+        }
+    }
+
+    public static function lines($input,int $limit): Generator {
+        $pending='';
+        foreach (self::chunks($input) as $chunk) {
+            $offset=0;
+            while ($offset<strlen($chunk)) {
+                $end=strpos($chunk,"\n",$offset);
+                $size=($end===false ? strlen($chunk) : $end+1)-$offset;
+                if (strlen($pending)+$size>$limit) throw new RuntimeException('JSON Lines record exceeds the row size limit.');
+                $pending.=substr($chunk,$offset,$size);
+                $offset+=$size;
+                if ($end!==false) {
+                    yield $pending;
+                    $pending='';
+                }
+            }
+        }
+        if ($pending!=='') yield $pending;
+    }
+}
+
 /** Strict delimited records. The lexer retains the current row across read and UTF-8 boundaries. */
 final class RPI_Delimited {
     public static function table($stream,string $delimiter,int $bytes,int $rows,int $cells): array {
@@ -33,9 +67,7 @@ final class RPI_Delimited {
         $cells = [];
         $cell_bytes = $total = 0;
         $skip_lf = false;
-        while (!feof($stream)) {
-            $chunk = fread($stream,65536);
-            if ($chunk===false || ($chunk==='' && !feof($stream))) throw new RuntimeException('Could not read the source stream.');
+        foreach (RPI_Input::chunks($stream) as $chunk) {
             $pos = $total===0 && str_starts_with($chunk,"\xEF\xBB\xBF") ? 3 : 0;
             $length = strlen($chunk);
             $total += $length;

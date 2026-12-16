@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.27
+
+- Resume interrupted browser uploads of delimited text and flat JSON Lines over 256 KiB. Verify the complete source before exposing its preview and recheck its bytes during validation and approval.
+- Reopen a transfer after a lost acknowledgment or a browser restart by selecting the same file. Existing small files and structured formats continue using their current upload paths.
+
 ## 0.5.0-alpha.26
 
 - Import larger CSV, TSV, delimited TXT and flat JSON Lines files through the existing wizard. WordPress upload limits apply.

@@ -106,6 +106,47 @@
     );
   }
 
+  const hexBytes = bytes => Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+
+  // Local WordPress HTTP origins can lack SubtleCrypto. Hash one bounded file part at a time.
+  async function partDigest(buffer) {
+    if (window.crypto?.subtle) return hexBytes(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)));
+    const initial = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    const constants = [
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+    ];
+    const rotate = (n,k) => (n>>>k) | (n<<(32-k));
+    const message = new Uint8Array(Math.ceil((buffer.byteLength+9)/64)*64);
+    message.set(new Uint8Array(buffer));
+    message[buffer.byteLength]=128;
+    const view=new DataView(message.buffer);
+    view.setUint32(message.length-4,buffer.byteLength*8);
+    const words=new Uint32Array(64);
+    const state=initial.slice();
+    for (let pos=0;pos<message.length;pos+=64) {
+      for (let t=0;t<16;t++) words[t]=view.getUint32(pos+4*t);
+      for (let t=16;t<64;t++) {
+        const x=words[t-15], y=words[t-2];
+        words[t]=words[t-16]+(rotate(x,7)^rotate(x,18)^(x>>>3))+words[t-7]+(rotate(y,17)^rotate(y,19)^(y>>>10));
+      }
+      let [a,b,c,d,e,f,g,h]=state;
+      for (let t=0;t<64;t++) {
+        const temp1=(h+(rotate(e,6)^rotate(e,11)^rotate(e,25))+((e&f)^(~e&g))+constants[t]+words[t])>>>0;
+        const temp2=((rotate(a,2)^rotate(a,13)^rotate(a,22))+((a&b)^(a&c)^(b&c)))>>>0;
+        h=g; g=f; f=e; e=(d+temp1)>>>0; d=c; c=b; b=a; a=(temp1+temp2)>>>0;
+      }
+      [a,b,c,d,e,f,g,h].forEach((n,i)=>{state[i]=(state[i]+n)>>>0;});
+    }
+    return state.map(n=>n.toString(16).padStart(8,'0')).join('');
+  }
+
   function bytesLabel(bytes) {
     return bytes >= 1048576
       ? (bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' MiB'
@@ -1336,6 +1377,7 @@
     const [importName,setImportName] = useState('');
     const [editMessage,setEditMessage] = useState('');
     const savedMapping = useRef(null);
+    const uploadAttempts=useRef(new Map());
     const [file, setFile] = useState(null);
     const [source, setSource] = useState(null);
     const [delimiter, setDelimiter] = useState(preferences.delimiter || ',');
@@ -1492,8 +1534,47 @@
         acceptSource(await api('remote',{body:{connection,delimiter}}));
       });
     }
+    async function transferFile(partBytes) {
+      const parts=[];
+      for (let start=0;start<file.size;start+=partBytes) {
+        if (!mounted.current) return;
+        parts.push(await partDigest(await file.slice(start,start+partBytes).arrayBuffer()));
+      }
+      const {handle,next}=await api('upload-begin',{body:{name:file.name,bytes:file.size,delimiter,parts}});
+      if (!/^[a-f0-9]{40}$/.test(handle) || !Number.isInteger(next) || next<0 || next>parts.length) throw new Error('WordPress returned invalid upload progress.');
+      const key='redux-importer/transfer/'+handle;
+      let attempt=uploadAttempts.current.get(key);
+      try { attempt=attempt || sessionStorage.getItem(key); } catch (_) {}
+      if (!/^[a-f0-9]{32}$/.test(attempt || '')) attempt=hexBytes(crypto.getRandomValues(new Uint8Array(16)));
+      uploadAttempts.current.set(key,attempt);
+      try { sessionStorage.setItem(key,attempt); } catch (_) {}
+      let part=next;
+      while (part<parts.length) {
+        if (!mounted.current) return;
+        setBusy('Uploading part '+(part+1)+' of '+parts.length+'…');
+        const reply=await api('upload-part',{query:{handle,part},body:file.slice(part*partBytes,(part+1)*partBytes)});
+        if (!Number.isInteger(reply.next) || reply.next<=part || reply.next>parts.length) throw new Error('WordPress did not acknowledge the uploaded part.');
+        part=reply.next;
+      }
+      if (!mounted.current) return;
+      setBusy('Verifying uploaded file…');
+      const preview=await api('upload-finish',{body:{handle,attempt}});
+      if (!mounted.current) return;
+      acceptSource(preview);
+      uploadAttempts.current.delete(key);
+      try { sessionStorage.removeItem(key); } catch (_) {}
+    }
     function upload() {
       run('Reading source file…', async () => {
+        const extension=file.name.split('.').pop().toLowerCase();
+        if (system.uploadPartBytes>0 && file.size>system.uploadPartBytes && limits.streamFormats.includes(extension)) {
+          try { await transferFile(system.uploadPartBytes); }
+          catch (problem) {
+            if (problem.status===400 || problem.status===403) throw problem;
+            throw new Error((problem.message || 'Upload interrupted.')+' Select the same file and choose Upload and preview to resume.');
+          }
+          return;
+        }
         const body = new FormData();
         body.append('file', file);
         body.append('delimiter', delimiter);

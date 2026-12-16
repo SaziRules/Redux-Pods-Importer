@@ -3,6 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/browser-source.php';
+require_once __DIR__ . '/transfer.php';
 require_once __DIR__ . '/journal.php';
 require_once __DIR__ . '/recovery.php';
 require_once __DIR__ . '/seo-index.php';
@@ -13,7 +14,8 @@ final class RPI_REST {
         add_filter('rest_pre_serve_request', [self::class,'serve_review_stream'], 10, 3);
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
-            'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'export-presets'=>['POST','export_presets'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'preflight-stream'=>['POST','preflight_stream'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
+            'upload-begin'=>['POST',[RPI_Transfer::class,'begin']], 'upload-part'=>['POST',[RPI_Transfer::class,'part']],
+            'upload-finish'=>['POST',[RPI_Transfer::class,'finish']], 'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'export-presets'=>['POST','export_presets'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'preflight-stream'=>['POST','preflight_stream'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
             'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'edit-import'=>['POST','edit_import'], 'partial-review'=>['POST','partial_review'], 'partial-restore'=>['POST','partial_restore'], 'rollback-run'=>['POST','rollback_run'], 'rollback-review'=>['POST','rollback_review'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
@@ -21,7 +23,8 @@ final class RPI_REST {
                 'methods' => $method, 'permission_callback' => [self::class, 'authorize'],
                 'callback' => static function ($request) use ($fn) {
                     try {
-                        return rest_ensure_response(self::$fn($request));
+                        $action=is_array($fn) ? $fn : [self::class,$fn];
+                        return rest_ensure_response($action($request));
                     } catch (RuntimeException $error) {
                         $status = $error->getCode();
                         if (!in_array($status, [400, 403, 404, 409, 410, 503], true)) $status = 400;
@@ -52,7 +55,8 @@ final class RPI_REST {
     }
 
     private static function store(string $token, array $data): void {
-        if (!set_transient(RPI_Journal::key($token), $data, HOUR_IN_SECONDS)) {
+        $key=RPI_Journal::key($token);
+        if (!set_transient($key,$data,HOUR_IN_SECONDS) && get_transient($key)!==$data) {
             throw new RuntimeException('Could not save import session.', 503);
         }
     }
@@ -140,6 +144,16 @@ final class RPI_REST {
         return self::source_preview($token,$csv,$info);
     }
 
+    /** Called under the writer lock after the complete transfer was verified. */
+    public static function transfer_preview(string $token,array $parsed,array $spec): array {
+        $info=['name'=>$spec['name'],'format'=>$spec['format'],'delimiter'=>$spec['delimiter'],'member'=>null];
+        $session=get_transient(RPI_Journal::key($token));
+        if (!is_array($session) || ($session['dataset']['id']??null)!==$parsed['dataset']['id']) {
+            $session=['kind'=>'csv','csv'=>['headers'=>$parsed['headers'],'rows'=>[]],'info'=>$info,'dataset'=>$parsed['dataset']];
+        }
+        return self::attach_source($token,$session);
+    }
+
     /** Create a private lease and its editable session while holding the site lock. */
     private static function attach_source(string $token,array $session): array {
         $dataset=$session['dataset'];
@@ -147,7 +161,8 @@ final class RPI_REST {
         try {
             self::store($token,$session);
         } catch (Throwable $error) {
-            RPI_Work::remove($token);
+            // A sealed transfer can replay completion after a storage or connection failure.
+            if (($dataset['storage']??'')!=='bytes') RPI_Work::remove($token);
             throw $error;
         }
         return ['token'=>$token,'headers'=>$session['csv']['headers'],'count'=>$dataset['count'],

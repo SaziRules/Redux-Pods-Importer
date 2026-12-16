@@ -812,7 +812,7 @@
           (filter === 'mapped' && !state.value) ||
           (filter === 'unmapped' && (state.value || f.supported === false)) ||
           (filter === 'required' && !required) ||
-          (filter === 'relationships' && f.type !== 'pick') ||
+          (filter === 'relationships' && !['pick','file'].includes(f.type)) ||
           (filter === 'errors' && !state.error) ||
           (filter === 'ambiguous' && !state.ambiguous)
         )

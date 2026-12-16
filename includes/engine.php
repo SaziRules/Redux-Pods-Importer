@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) exit;
 require_once __DIR__ . '/csv.php';
+require_once __DIR__ . '/media.php';
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/mapping.php';
 require_once __DIR__ . '/rules.php';
@@ -66,6 +67,8 @@ final class RPI_Engine {
         return self::lookup($type, ['name'=>$slug]);
     }
 
+    public static function is_reference(array $field): bool { return in_array($field['type'],['pick','file'],true); }
+
     public static function relationship(array $field, string $value, string $delimiter): mixed {
         $tokens = $field['multiple'] ? explode($delimiter, $value) : [$value];
         $ids = [];
@@ -73,7 +76,9 @@ final class RPI_Engine {
             $token = trim($token);
             if ($token === '') throw new RuntimeException('Empty relationship token.');
             $target = $field['target'];
-            if (ctype_digit($token)) {
+            if ($field['type']==='file') {
+                $found = [RPI_Media::id($field,$token)];
+            } elseif (ctype_digit($token)) {
                 $found = [(int) $token];
             } else {
                 $found = sanitize_title($token) === $token ? self::matches($target, $token) : [];
@@ -84,7 +89,7 @@ final class RPI_Engine {
             }
             if (count($found) !== 1 || !$found[0]) throw new RuntimeException("Missing or ambiguous relationship: $token ($target).");
             $post = get_post($found[0]);
-            if (!$post || $post->post_type !== $target || !in_array($post->post_status, $field['target_statuses'], true)
+            if (!$post || $post->post_type !== $target || ($field['type']!=='file' && !in_array($post->post_status, $field['target_statuses'], true))
                 || !current_user_can('read_post', $post->ID)) throw new RuntimeException("Unavailable relationship: $token ($target).");
             if (in_array((int) $post->ID, $ids, true)) throw new RuntimeException("Duplicate relationship: $token.");
             $ids[] = (int) $post->ID;
@@ -96,12 +101,13 @@ final class RPI_Engine {
     public static function convert(array $field, string $value, string $delimiter): mixed {
         if (trim($value) === '') {
             if (!empty($field['required'])) throw new RuntimeException('Required field cannot be blank.');
-            return $field['type'] === 'pick' ? ($field['multiple'] ? [] : 0) : '';
+            return self::is_reference($field) ? ($field['multiple'] ? [] : 0) : '';
         }
         if (!empty($field['max_length']) && preg_match_all('/./us', $value) > $field['max_length']) {
             throw new RuntimeException('Value exceeds the configured field length.');
         }
         switch ($field['type']) {
+            case 'file':
             case 'pick': return self::relationship($field, $value, $delimiter);
             case 'number':
             case 'currency':
@@ -262,7 +268,7 @@ final class RPI_Engine {
                         }
                         if ($key === $match && $value !== $identity) throw new RuntimeException('Identity must match the stored form exactly.');
                         if (!empty($field['required']) && $value === '') throw new RuntimeException('Required field became empty.');
-                        if ($field['type'] === 'pick' && trim($raw) !== '') $item['relationships'][$key] = $raw;
+                        if (self::is_reference($field) && trim($raw) !== '') $item['relationships'][$key] = $raw;
                         $bucket = ['Core'=>'core', 'SEO'=>'seo', 'Pods'=>'data'][$field['group']];
                         $item[$bucket][$key] = $value;
                     } catch (RuntimeException $error) {
@@ -298,7 +304,7 @@ final class RPI_Engine {
         if (!$keys) return;
         $values = self::values($type, $id, ['data'=>$keys, 'core'=>[], 'seo'=>[]], $schema);
         foreach ($values as $key => $value) {
-            if ($value === '' || $value === [] || ($schema[$key]['type'] === 'pick' && !$value)) {
+            if ($value === '' || $value === [] || (self::is_reference($schema[$key]) && !$value)) {
                 throw new RuntimeException("Required field is empty: $key.");
             }
         }
@@ -306,7 +312,7 @@ final class RPI_Engine {
 
     /** Compare database representations without rounding decimal strings or treating an unchecked box as missing. */
     private static function stored(array $field, $value): mixed {
-        if ($field['type'] === 'pick') {
+        if (self::is_reference($field)) {
             if ($value === false || $value === null || $value === '' || $value === 0 || $value === '0') $value = [];
             $ids = [];
             foreach ((array) $value as $id) {
@@ -338,7 +344,7 @@ final class RPI_Engine {
         $state = [];
         foreach ($item['data'] + $item['seo'] as $key=>$_) {
             $field = $schema[$key];
-            if ($field['type']==='pick') continue;
+            if (self::is_reference($field)) continue;
             $meta = $field['group']==='SEO' ? self::seo_meta_key($key) : $key;
             $raw = get_post_meta($id,$meta,false);
             if (count($raw)>1 || ($raw && !is_scalar($raw[0]))) {
@@ -363,7 +369,7 @@ final class RPI_Engine {
                 case 'Core': $value = get_post_field($key, $id, 'raw'); break;
                 case 'SEO': $value = get_post_meta($id, self::seo_meta_key($key), true); break;
                 case 'Pods':
-                    $value = $field['type'] === 'pick'
+                    $value = self::is_reference($field)
                         ? $pod->field(['name'=>$key, 'output'=>'ids', 'raw'=>true])
                         : $pod->raw($key);
                     break;

@@ -45,3 +45,5 @@ Flat JSON, JSON Lines and XML source readers now share the import review, queue 
 The backed-up client-shaped staging run verified 70 child drafts and 140 parent IDs. The remaining ten depend on one source-to-service identity decision. Native Elementor tag and rendered Yoast checks appear in [release acceptance](RELEASE-ACCEPTANCE.md). An unchanged published service template binding is still needed for visual placement acceptance.
 
 Server-provisioned HTTPS feeds now enter the existing review and execution workflow. Live transport qualification, interactive connection management, scheduled polling and cloud-provider adapters remain open.
+
+Native Pods file fields now support parent-preserving Media Library reuse. Ingestion of new media, handling unparented files with explicit ownership consent and remote asset deduplication remain separate work.

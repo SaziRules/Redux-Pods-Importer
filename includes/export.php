@@ -103,7 +103,7 @@ final class RPI_Export {
             $record = [];
             foreach ($selected as $key=>$field) {
                 $value = $values[$key];
-                if ($field['type']==='pick') {
+                if (RPI_Engine::is_reference($field)) {
                     foreach ((array)$value as $related) {
                         if ($related && (get_post_type($related)!==$field['target'] || !current_user_can('read_post',$related))) {
                             throw new RuntimeException('A selected relationship contains an unavailable record.',403);

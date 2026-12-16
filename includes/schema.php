@@ -66,6 +66,8 @@ final class RPI_Schema {
                     // The effective separators can change with the site locale even if the field options stay the same.
                     $descriptor['numeric_format'] = $codec->get_number_format_args($options);
                 }
+            } elseif ($kind === 'file') {
+                $reason = RPI_Media::describe($f,$descriptor);
             } elseif ($kind === 'pick') {
                 $target = (string) $f->get_related_object_name();
                 $descriptor['target'] = $target;
@@ -99,7 +101,7 @@ final class RPI_Schema {
                 $reason = 'Repeated, hidden or read-only field.';
             }
             $default = $f['default'] ?? ($f['default_value'] ?? null);
-            if ($kind !== 'pick' && is_scalar($default) && (string) $default !== '' && !str_contains((string) $default, '{@')
+            if (!in_array($kind,['pick','file'],true) && is_scalar($default) && (string) $default !== '' && !str_contains((string) $default, '{@')
                 && empty($f['default_value_parameter'])) {
                 $descriptor['default'] = (string) $default;
             }

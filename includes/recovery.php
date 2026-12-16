@@ -31,11 +31,11 @@ final class RPI_Recovery {
                     if (!in_array($key, ['post_title', 'post_excerpt'], true)) return false;
                 } else {
                     if (!empty($field['unique']) || ($group==='data' && !in_array($field['type'],
-                        ['text','paragraph','wysiwyg','website','email','phone','number','currency','boolean','pick'],true))) return false;
+                        ['text','paragraph','wysiwyg','website','email','phone','number','currency','boolean','pick','file'],true))) return false;
                     $before = $snap['before'][$key];
                     if (isset($snap['after_storage'],$snap['before_storage'])) {
-                        if ($field['type']!=='pick' && (!array_key_exists($key,$snap['before_storage']) || !array_key_exists($key,$snap['after_storage']))) return false;
-                        if (!empty($field['required']) && ($before==='' || $before===[] || ($field['type']==='pick' && !$before))) return false;
+                        if (!RPI_Engine::is_reference($field) && (!array_key_exists($key,$snap['before_storage']) || !array_key_exists($key,$snap['after_storage']))) return false;
+                        if (!empty($field['required']) && ($before==='' || $before===[] || (RPI_Engine::is_reference($field) && !$before))) return false;
                     } else {
                         if (!is_string($before) || $before==='') return false;
                         if ($group==='data' && !in_array($field['type'],['text','paragraph','wysiwyg','website','email','phone'],true)) return false;
@@ -81,7 +81,7 @@ final class RPI_Recovery {
             if ($physical!==$snap[$verify_restored?'before_storage':'after_storage']) throw new RuntimeException('Mapped metadata storage changed. Inspect the snapshot.',409);
             foreach ($restore['data'] as $key=>$value) {
                 $field = $schema[$key];
-                if ($field['type']==='pick') {
+                if (RPI_Engine::is_reference($field)) {
                     if ($value && RPI_Engine::relationship($field,implode('|',(array)$value),'|')!==$value) throw new RuntimeException('Original relationship targets changed.',409);
                 } elseif ($snap['before_storage'][$key]===null) {
                     $restore['data'][$key] = null;

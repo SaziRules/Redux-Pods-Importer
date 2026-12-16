@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
+require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/journal.php';
 require_once __DIR__ . '/recovery.php';
 
@@ -132,29 +133,7 @@ final class RPI_REST {
     }
 
     private static function preview(array $data): array {
-        // On a cold read, Pods may populate its database-backed schema caches.
-        // Serve those cache modes from this request only, including repeated lookups.
-        $cache = [];
-        $database_cache = ['transient' => true, 'site-transient' => true, 'option-cache' => true];
-        $override = static fn($previous, $mode) => isset($database_cache[$mode]) || $previous;
-        $get = static function ($value, $mode, $key) use (&$cache, $database_cache) {
-            return isset($database_cache[$mode]) ? ($cache[$mode][$key] ?? false) : $value;
-        };
-        $set = static function ($previous, $mode, $key, $original_key, $value) use (&$cache, $database_cache) {
-            if (!isset($database_cache[$mode])) return $previous;
-            $cache[$mode][$key] = $value;
-            return true;
-        };
-        add_filter('pods_view_cache_alt_get', $override, PHP_INT_MAX, 2);
-        add_filter('pods_view_cache_alt_get_value', $get, PHP_INT_MAX, 3);
-        add_filter('pods_view_cache_alt_set', $set, PHP_INT_MAX, 5);
-        try {
-            return self::build_plan($data, true);
-        } finally {
-            remove_filter('pods_view_cache_alt_get', $override, PHP_INT_MAX);
-            remove_filter('pods_view_cache_alt_get_value', $get, PHP_INT_MAX);
-            remove_filter('pods_view_cache_alt_set', $set, PHP_INT_MAX);
-        }
+        return RPI_Schema::read_only(static fn()=>self::build_plan($data,true));
     }
 
     private static function build_plan(array $data, bool $preview): array {

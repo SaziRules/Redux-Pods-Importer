@@ -1,0 +1,153 @@
+<?php
+if (!defined('WP_CLI') || !WP_CLI) return;
+
+/** Stream a local source into a review or an approved durable queue. */
+final class RPI_CLI {
+    private const MAX_BYTES = 67108864;
+    private const MAX_ROWS = 20000;
+    private const MAX_CELLS = 500000;
+
+    private static function local(string $path): string {
+        $file = !wp_is_stream($path) ? realpath($path) : false;
+        if (!$file || !is_file($file) || !is_readable($file)) throw new RuntimeException('Choose a readable local file.');
+        return $file;
+    }
+
+    private static function inputs(array $args,array $assoc): array {
+        if (!current_user_can('manage_options')) throw new RuntimeException('Select an authorized administrator with --user.');
+        $path = self::local($args[0]??'');
+        $ext = strtolower(pathinfo($path,PATHINFO_EXTENSION));
+        if (!in_array($ext,['csv','tsv','txt'],true)) throw new RuntimeException('Streaming imports accept CSV, TSV or delimited TXT.');
+        $file = self::local($assoc['config']??'');
+        $json = file_get_contents($file,false,null,0,262145);
+        $config = is_string($json) && strlen($json)<=262144 ? json_decode($json,true) : null;
+        if (!is_array($config) || !is_string($config['pod']??null) || !is_array($config['mapping']??null) ||
+            !is_array($config['options']??[]) || array_diff_key($config,array_flip(['pod','mapping','options','delimiter']))) {
+            throw new RuntimeException('The JSON configuration needs a Pod, a destination-to-column mapping and valid import options.');
+        }
+        $config['options'] ??= [];
+        $config['delimiter'] = $ext==='tsv' ? "\t" : ($config['delimiter']??',');
+        if (!in_array($config['delimiter'],[',',';',"\t"],true)) throw new RuntimeException('Unsupported delimiter.');
+        ksort($config['mapping']);
+        ksort($config['options']);
+        return [$path,$config];
+    }
+
+    private static function rows(string $path,array $config,array &$summary): Generator {
+        $stream = fopen($path,'rb');
+        if (!$stream) throw new RuntimeException('Cannot open the source file.');
+        try {
+            $table = RPI_Delimited::table($stream,$config['delimiter'],self::MAX_BYTES,self::MAX_ROWS,self::MAX_CELLS);
+            $digest = hash_init('sha256',HASH_HMAC,wp_salt('nonce'));
+            hash_update($digest,serialize(['rpi-cli-review-v1',get_current_blog_id(),get_current_user_id(),$config,$table['headers']]));
+            $records = $table['rows'];
+            $table['rows'] = (static function () use ($records,$digest) {
+                foreach ($records as $record) {
+                    hash_update($digest,serialize($record));
+                    yield $record;
+                }
+            })();
+            $summary = ['total'=>0,'blocked'=>0,'live'=>0,'counts'=>['create'=>0,'update'=>0,'skip'=>0]];
+            foreach (RPI_Engine::plan_rows($config['pod'],$table,$config['mapping'],$config['options'],self::MAX_BYTES) as $item) {
+                ++$summary['total'];
+                if ($item['errors']) ++$summary['blocked'];
+                if (isset($summary['counts'][$item['action']])) ++$summary['counts'][$item['action']];
+                if ($item['action']==='update' && in_array($item['status'],RPI_Engine::LIVE_STATUSES,true)) ++$summary['live'];
+                hash_update($digest,serialize($item));
+                yield $item;
+                if ($summary['total']%100===0 && wp_cache_supports('flush_runtime')) wp_cache_flush_runtime();
+            }
+            $summary['review_hash'] = hash_final($digest);
+        } finally { fclose($stream); }
+    }
+
+    /**
+     * Print one JSON review record per line, followed by the signed summary.
+     *
+     * ## OPTIONS
+     *
+     * <source>
+     * : Local CSV, TSV or delimited TXT file.
+     *
+     * --config=<path>
+     * : Local JSON file with pod, mapping, options and optional delimiter.
+     */
+    public function review($args,$assoc): void {
+        try {
+            [$path,$config] = self::inputs($args,$assoc);
+            $summary = [];
+            RPI_Schema::read_only(static function () use ($path,$config,&$summary) {
+                foreach (self::rows($path,$config,$summary) as $item) {
+                    WP_CLI::line(wp_json_encode(['kind'=>'row']+array_intersect_key($item,array_flip(['row','action','slug','id','errors','warnings','changes'])),JSON_THROW_ON_ERROR));
+                }
+            });
+            WP_CLI::line(wp_json_encode(['kind'=>'summary']+$summary,JSON_THROW_ON_ERROR));
+            if ($summary['blocked']) WP_CLI::halt(2);
+        } catch (Throwable $error) { WP_CLI::error($error->getMessage()); }
+    }
+
+    /**
+     * Revalidate the review and enqueue its immutable records.
+     *
+     * ## OPTIONS
+     *
+     * <source>
+     * : Local source used for review.
+     *
+     * --config=<path>
+     * : Reviewed configuration.
+     *
+     * --review-hash=<digest>
+     * : Digest from the final JSON review line.
+     *
+     * [--confirm]
+     * : Approve execution of this review.
+     *
+     * [--allow-live]
+     * : Explicitly approve reviewed updates of live records.
+     */
+    public function queue($args,$assoc): void {
+        try {
+            [$path,$config] = self::inputs($args,$assoc);
+            $expected = $assoc['review-hash']??'';
+            if (($assoc['confirm']??false)!==true || !is_string($expected) || !preg_match('/^[a-f0-9]{64}$/D',$expected)) {
+                throw new RuntimeException('Supply the signed review digest and explicit confirmation.');
+            }
+            $live = ($assoc['allow-live']??false)===true;
+            $token = substr(hash_hmac('sha256',serialize(['cli',get_current_blog_id(),get_current_user_id(),$expected]),wp_salt('auth')),0,40);
+            RPI_Work::install();
+            $job = RPI_Journal::find($token);
+            if ($job && ($job['status']!=='running' || (RPI_Work::state($token)['state']??null)!=='foreground')) {
+                WP_CLI::line(wp_json_encode(['token'=>$token,'status'=>$job['status'],'cursor'=>$job['cursor']]));
+                return;
+            }
+            $summary = [];
+            $approved = function () use ($path,$config,$expected,$live,&$summary) {
+                yield from self::rows($path,$config,$summary);
+                if (!hash_equals($expected,$summary['review_hash']) || $summary['blocked']) throw new RuntimeException('The reviewed input or destination changed. Run a fresh review.');
+                if ($summary['live'] && !$live) throw new RuntimeException('Confirm reviewed live-record updates with --allow-live.');
+            };
+            $state = RPI_Work::state($token);
+            if (!$state) {
+                RPI_Work::stage($token,substr($expected,0,40),$approved());
+            } elseif ($state['state']==='foreground' && $state['source_token']===substr($expected,0,40)) {
+                // A previous invocation staged all rows before it could save or enqueue the journal.
+                foreach ($approved() as $_) {}
+            } else throw new RuntimeException('This review is already being prepared. Check the job before retrying.');
+            $job = RPI_Journal::locked(static function () use ($token,$config,$summary,$live) {
+                $state = RPI_Work::state($token);
+                $job = RPI_Journal::find($token);
+                if ($job && ($job['status']!=='running' || ($state['state']??'')==='queued')) return $job;
+                if (!$state || $state['state']!=='foreground' || (int)$state['expires']<=time()) throw new RuntimeException('The queued review has expired. Review again.');
+                $job ??= RPI_Journal::start($token,['pod'=>$config['pod'],'row_count'=>$summary['total'],'live'=>$summary['live']]);
+                $job['background'] = true;
+                $job['live_consent'] = $live;
+                RPI_Journal::save($job);
+                RPI_Work::transition($token,'foreground','queued');
+                return $job;
+            });
+            WP_CLI::line(wp_json_encode(['token'=>$token,'status'=>$job['status'],'total'=>$job['total']]));
+        } catch (Throwable $error) { WP_CLI::error($error->getMessage()); }
+    }
+}
+WP_CLI::add_command('redux-import',RPI_CLI::class);

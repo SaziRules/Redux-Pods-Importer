@@ -16,6 +16,7 @@ require_once __DIR__ . '/includes/presets.php';
 require_once __DIR__ . '/includes/export.php';
 require_once __DIR__ . '/includes/remote.php';
 require_once __DIR__ . '/includes/rest.php';
+if (defined('WP_CLI') && WP_CLI) require_once __DIR__.'/includes/cli.php';
 register_activation_hook(__FILE__, [RPI_Work::class, 'activate']);
 add_action('admin_init', static function () {
     $page = $_GET['page'] ?? '';

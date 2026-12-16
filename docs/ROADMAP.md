@@ -47,3 +47,5 @@ The backed-up client-shaped staging run verified 70 child drafts and 140 parent 
 Server-provisioned HTTPS feeds now enter the existing review and execution workflow. Live transport qualification, interactive connection management, scheduled polling and cloud-provider adapters remain open.
 
 Native Pods file fields now support parent-preserving Media Library reuse. Ingestion of new media, handling unparented files with explicit ownership consent and remote asset deduplication remain separate work.
+
+WP-CLI now streams large delimited reviews and queues a verified immutable plan. Operator-facing browser intake and progressive browser review retain the existing limits. Admin history pages and downloadable reports use the indexed receipt ledger.

@@ -29,6 +29,10 @@ $duplicates = rpi_response(rpi_http('preflight', $owner, [
 ]), 'Check overlapping matches');
 rpi_expect($duplicates['blocked'] === 1 && !isset($duplicates['token']), 'Two identities matched the same target.');
 
+$length = rpi_response(rpi_constraint_plan($owner,['slug'=>'too-long-native-brief','title'=>'Length rule','brief'=>str_repeat('é',256)],
+    ['post_name'=>'slug','post_title'=>'title','brief'=>'brief'],['mode'=>'create']),'Review default native text limit');
+rpi_expect($length['blocked']===1 && !RPI_Engine::matches('lab_constraint','too-long-native-brief'),'Oversized native text reached content writes.');
+
 foreach ([
     ['post_id', (string)$record, true],
     ['post_id', (string)$foreign, false],

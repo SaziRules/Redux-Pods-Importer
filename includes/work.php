@@ -73,6 +73,10 @@ final class RPI_Work {
         }
         try {
             foreach ($items as $ordinal=>$item) {
+                if ($ordinal>0 && $ordinal%200===0 && $wpdb->update($jobs,['expires'=>time()+HOUR_IN_SECONDS],
+                    ['token'=>$token,'owner_id'=>get_current_user_id(),'state'=>'building'])===false) {
+                    throw new RuntimeException('Cannot renew the private plan while preparing rows.',503);
+                }
                 $payload = wp_json_encode($item, JSON_UNESCAPED_UNICODE);
                 if ($payload === false || !$wpdb->insert($rows, ['token'=>$token,'ordinal'=>$ordinal,'payload'=>$payload])) {
                     throw new RuntimeException('Cannot store an approved row.', 503);

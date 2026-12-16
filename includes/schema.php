@@ -5,6 +5,32 @@ if (!defined('ABSPATH')) exit;
 final class RPI_Schema {
     private const SCALAR = ['text', 'paragraph', 'wysiwyg', 'number', 'currency', 'website', 'email', 'phone', 'boolean'];
 
+    public static function read_only(callable $operation): mixed {
+        // On a cold read, Pods may populate its database-backed schema caches.
+        // Serve those cache modes from this request only, including repeated lookups.
+        $cache = [];
+        $database_cache = ['transient' => true, 'site-transient' => true, 'option-cache' => true];
+        $override = static fn($previous, $mode) => isset($database_cache[$mode]) || $previous;
+        $get = static function ($value, $mode, $key) use (&$cache, $database_cache) {
+            return isset($database_cache[$mode]) ? ($cache[$mode][$key] ?? false) : $value;
+        };
+        $set = static function ($previous, $mode, $key, $original_key, $value) use (&$cache, $database_cache) {
+            if (!isset($database_cache[$mode])) return $previous;
+            $cache[$mode][$key] = $value;
+            return true;
+        };
+        add_filter('pods_view_cache_alt_get', $override, PHP_INT_MAX, 2);
+        add_filter('pods_view_cache_alt_get_value', $get, PHP_INT_MAX, 3);
+        add_filter('pods_view_cache_alt_set', $set, PHP_INT_MAX, 5);
+        try {
+            return $operation();
+        } finally {
+            remove_filter('pods_view_cache_alt_get', $override, PHP_INT_MAX);
+            remove_filter('pods_view_cache_alt_get_value', $get, PHP_INT_MAX);
+            remove_filter('pods_view_cache_alt_set', $set, PHP_INT_MAX);
+        }
+    }
+
     public static function discover(): array {
         if (!function_exists('pods') || !function_exists('pods_api')) throw new RuntimeException('Activate Pods first.');
         $out = [];
@@ -106,7 +132,9 @@ final class RPI_Schema {
                 $descriptor['default'] = (string) $default;
             }
             $descriptor['unique'] = !$reason && !empty($f['unique']) && in_array($kind, ['text','email','phone'], true);
-            $descriptor['max_length'] = max(0, (int) ($f[$kind . '_max_length'] ?? 0));
+            // Pods truncates these field types at a native default even when the definition omits the option.
+            $default_length = ['text'=>255,'email'=>255,'website'=>255,'phone'=>25][$kind] ?? 0;
+            $descriptor['max_length'] = max(0, (int) ($f[$kind . '_max_length'] ?? $default_length));
             $descriptor['supported'] = $reason === '';
             $descriptor['reason'] = $reason;
             $fields[$name] = $descriptor;

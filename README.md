@@ -15,6 +15,21 @@ The native WordPress sidebar stays available beside the Redux workspace. Upload,
 
 In **Pods Explorer**, select a destination and open **Export records**. Choose the column order and labels, apply status, author, title or date filters, and save CSV, TSV or JSON Lines. Direct file saving streams each page. Other browsers support downloads up to 32 MiB. New IDs added after the first page are excluded. Existing records reflect their values when read. Spreadsheet files escape formula prefixes. JSON Lines retains literal values.
 
+### Large local imports with WP-CLI
+
+Use an administrator account and a JSON configuration such as the following. The command-line reader supports up to 64 MiB, 20,000 records, 200 columns and 500,000 data cells per delimited file. The same identity, permissions, schema and field checks apply to each row.
+
+```json
+{"pod":"your_pod","mapping":{"post_name":"slug","post_title":"title"},"options":{"mode":"create","match_by":"post_name","preserve_blank":true}}
+```
+
+```sh
+wp --user=operator redux-import review records.csv --config=mapping.json > review.jsonl
+wp --user=operator redux-import queue records.csv --config=mapping.json --review-hash=REVIEW_DIGEST --confirm
+```
+
+Review every row and the final summary before supplying its digest. Add `--allow-live` only for approved changes to published, private or scheduled content. Once queued, the immutable rows continue through WordPress cron. Import History shows the job and its paged receipts. Review files contain record data and belong in private storage.
+
 ### Connected HTTPS feeds
 
 A site administrator can provision named feeds in a site plugin. The wizard offers **Fetch a connected feed** when at least one valid connection exists. The file enters the same preview, mapping and approval process as a local upload. Supply the final HTTPS URL. The endpoint must return a complete uncompressed HTTP 200 response within the source size limit. Optional `bearer` and `sha256` values belong in the server configuration.

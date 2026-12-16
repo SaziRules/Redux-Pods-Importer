@@ -51,7 +51,7 @@ final class RPI_Export {
 
     private static function criteria(string $pod,$filter): array {
         global $wpdb;
-        if (!is_array($filter) || array_diff_key($filter,array_flip(['status','after','before','author','search']))) throw new RuntimeException('Invalid export filters.');
+        if (!is_array($filter) || array_diff_key($filter,array_flip(['status','after','before','author','search','import']))) throw new RuntimeException('Invalid export filters.');
         $status = $filter['status'] ?? '';
         $statuses = RPI_Engine::EDITABLE_STATUSES;
         if ($status!=='' && !in_array($status,$statuses,true)) throw new RuntimeException('Unsupported post status.');
@@ -78,6 +78,44 @@ final class RPI_Export {
             $args[] = '%' . $wpdb->esc_like($search) . '%';
         }
         return [$where,$args,$status==='' ? $statuses : [$status]];
+    }
+
+    private static function import_selection(string $pod, array $filter): ?array {
+        if (!array_key_exists('import', $filter) || $filter['import'] === '') return null;
+        $job = RPI_Journal::require_job($filter['import']);
+        if ($job['pod'] !== $pod || !in_array($job['status'], ['completed','stopped'], true) || !empty($job['pending'])) {
+            throw new RuntimeException('Choose a finished import for this destination.', 409);
+        }
+        return $job;
+    }
+
+    /** Read a bounded window of authoritative receipts, including the last journaled result. */
+    private static function import_candidates(array $job, int $offset, int $limit, string $sql, array $args): array {
+        global $wpdb;
+        $candidates = [];
+        $members = [];
+        $receipts = RPI_Journal::results($job, $offset, $limit);
+        if (count($receipts) !== min($limit, $job['cursor'] - $offset)) throw new RuntimeException('Incomplete export receipt window.', 409);
+        foreach ($receipts as $receipt) {
+            $position = ++$offset;
+            if ($receipt['row'] !== $position + 1) throw new RuntimeException('The source receipt sequence is incomplete.', 409);
+            $candidates[$position] = null;
+            if (!in_array($receipt['status'], ['created','updated'], true) || !empty($receipt['rolled_back'])) continue;
+            $id = (int)$receipt['id'];
+            if ($id < 1 || !is_string($receipt['slug']) || $receipt['slug'] === '') throw new RuntimeException('The receipt has no verified record identity.', 409);
+            $members[$id] = true;
+            $candidates[$position] = ['id'=>$id,'slug'=>$receipt['slug']];
+        }
+        if ($members) {
+            $placeholders = implode(',',array_fill(0,count($members),'%d'));
+            $ids = $wpdb->get_col($wpdb->prepare('SELECT ID'.$sql.' AND ID IN ('.$placeholders.')', ...array_merge($args,array_keys($members))));
+            if ($wpdb->last_error) throw new RuntimeException('Could not apply the export filters to the import.', 503);
+            $eligible = array_fill_keys($ids, true);
+            foreach ($candidates as $position => $candidate) {
+                if ($candidate && !isset($eligible[$candidate['id']])) $candidates[$position] = null;
+            }
+        }
+        return [$candidates, $offset < $job['cursor']];
     }
 
     public const FORMATS = ['csv', 'tsv', 'ndjson', 'json', 'xml'];
@@ -171,6 +209,7 @@ final class RPI_Export {
             [$labels,$selected] = self::projection($schema,$input['columns']??null);
             $filter = $input['filter']??[];
             self::criteria($pod,$filter);
+            self::import_selection($pod,$filter);
             $format = $input['format']??'csv';
             if (!in_array($format,self::FORMATS,true)) throw new RuntimeException('Choose a supported export format.');
             $columns = $types = [];
@@ -184,41 +223,62 @@ final class RPI_Export {
     }
 
     public static function page(array $config): array {
+        if (isset($config['filter']['import']) && $config['filter']['import'] !== '') {
+            return RPI_Journal::locked(static fn() => self::project($config));
+        }
+        return self::project($config);
+    }
+
+    private static function project(array $config): array {
         global $wpdb;
         $pod = self::destination($config);
         $schema = RPI_Engine::schema($pod);
         [$labels,$selected,$fields] = self::projection($schema,$config['columns']??null);
         [$where,$args,$eligible_statuses] = self::criteria($pod,$config['filter']??[]);
+        $job = self::import_selection($pod, $config['filter'] ?? []);
         $limit = $config['limit'] ?? 50;
         if (!is_int($limit) || $limit<1 || $limit>100) throw new RuntimeException('Choose a page size from 1 to 100.');
         $format = $config['download_format'] ?? null;
         if ($format !== null && !in_array($format, self::FORMATS, true)) throw new RuntimeException('Choose a supported export format.');
         $scope = [get_current_blog_id(),get_current_user_id(),$pod,$selected,$labels,$where,$args];
         if ($format !== null) $scope[] = $format;
+        if ($job) $scope[] = ['import'=>$job['token'],'revision'=>$job['receipt_revision'] ?? 0,'committed'=>$job['cursor']];
         $signature = hash('sha256',serialize($scope));
         $token = $config['cursor'] ?? '';
         if (!is_string($token)) throw new RuntimeException('Invalid export cursor.');
         $sql = ' FROM '.$wpdb->posts.' WHERE '.implode(' AND ',$where);
         if ($token==='') {
-            $upper = $wpdb->get_var($wpdb->prepare('SELECT MAX(ID)'.$sql,...$args));
-            if ($wpdb->last_error) throw new RuntimeException('Could not read export bounds.',503);
+            if ($job) $upper = $job['cursor'];
+            else {
+                $upper = $wpdb->get_var($wpdb->prepare('SELECT MAX(ID)'.$sql,...$args));
+                if ($wpdb->last_error) throw new RuntimeException('Could not read export bounds.',503);
+            }
             $state = ['query'=>$signature,'last'=>0,'upper'=>(int)$upper,'expires'=>time()+HOUR_IN_SECONDS];
         } else {
             $state = self::resume($token,$signature);
         }
-        $ids = $wpdb->get_col($wpdb->prepare('SELECT ID'.$sql.' AND ID>%d AND ID<=%d ORDER BY ID ASC LIMIT %d',
-            ...array_merge($args,[$state['last'],$state['upper'],$limit+1])));
-        if ($wpdb->last_error) throw new RuntimeException('Could not read the next export page.',503);
-        $more = count($ids)>$limit;
+        if ($job) {
+            [$candidates, $more] = self::import_candidates($job, $state['last'], $limit, $sql, $args);
+        } else {
+            $ids = $wpdb->get_col($wpdb->prepare('SELECT ID'.$sql.' AND ID>%d AND ID<=%d ORDER BY ID ASC LIMIT %d',
+                ...array_merge($args,[$state['last'],$state['upper'],$limit+1])));
+            if ($wpdb->last_error) throw new RuntimeException('Could not read the next export page.',503);
+            $more = count($ids)>$limit;
+            $candidates = [];
+            foreach (array_slice($ids,0,$limit) as $id) $candidates[(int)$id] = ['id'=>(int)$id];
+        }
         $rows = [];
         $bytes = 0;
-        foreach (array_slice($ids,0,$limit) as $id) {
-            $id = (int)$id;
-            $post = get_post($id);
+        foreach ($candidates as $position => $candidate) {
+            $id = $candidate['id'] ?? 0;
+            $post = $id ? get_post($id) : null;
             if (!$post || $post->post_type!==$pod || !in_array($post->post_status,$eligible_statuses,true) ||
                 !current_user_can('read_post',$id) || !current_user_can('edit_post',$id)) {
-                $state['last'] = $id;
+                $state['last'] = $position;
                 continue;
+            }
+            if (isset($candidate['slug']) && $post->post_name !== $candidate['slug']) {
+                throw new RuntimeException('A record slug has changed since this import. Inspect its receipt before exporting.', 409);
             }
             $values = RPI_Engine::values($pod,$id,$fields,$schema) + ['post_id'=>(string)$id,'post_name'=>$post->post_name];
             $record = [];
@@ -236,7 +296,7 @@ final class RPI_Export {
             $size = strlen(wp_json_encode($record));
             if ($size>RPI_Engine::MAX_BYTES) throw new RuntimeException('A record exceeds the export page limit. Select fewer columns.');
             if ($rows && $bytes+$size>1048576) { $more = true; break; }
-            $state['last'] = $id;
+            $state['last'] = $position;
             $bytes += $size;
             $rows[] = $record;
         }

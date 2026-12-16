@@ -206,6 +206,7 @@ window.testSection = async function testSection(section, calls, capture, measure
         reader.readAsText(blob);
       }),close:async()=>{completed=true;},abort:async()=>{}
     })});
+    await choose('Import run','job-fixture');
     await choose('Post status','draft');
     await choose('Additional field','heading');
     await click('Add column');
@@ -215,10 +216,11 @@ window.testSection = async function testSection(section, calls, capture, measure
     await choose('Export preset name','Daily drafts');
     await click('Save export preset');
     await wait(()=>root.textContent.includes('Export preset saved.'),'saved export selection');
+    await choose('Import run','');
     await choose('Post status','pending');
     await choose('File format','tsv');
     await click('Apply export preset');
-    await wait(()=>byLabel('Post status')?.value==='draft' && byLabel('File format')?.value==='csv','restored export filters and format');
+    await wait(()=>byLabel('Import run')?.value==='job-fixture' && byLabel('Post status')?.value==='draft' && byLabel('File format')?.value==='csv','restored export filters and format');
     await check('Confirm removal of this export preset');
     await click('Remove export preset');
     await wait(()=>root.textContent.includes('Export preset removed.'),'removed saved export');

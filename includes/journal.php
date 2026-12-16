@@ -116,6 +116,7 @@ final class RPI_Journal {
     }
 
     public static function record(array &$job,array $receipt): void {
+        $job['receipt_revision'] = ($job['receipt_revision'] ?? 0) + 1;
         if (!empty($job['paged_receipts'])) {
             // A single option write commits the result and cursor together, including after a restore.
             $job['latest_receipt'] = $receipt;

@@ -477,6 +477,7 @@
   }
 
   function ContentExport({target, fields}) {
+    const history = useRead(() => api('history'), [target]);
     const supported = fields.filter(f => f.supported !== false);
     const [columns, setColumns] = useState(() => supported.filter(f => ['post_name','post_title'].includes(f.key)).map(f => ({key:f.key,label:f.key})));
     const [add, setAdd] = useState('');
@@ -576,6 +577,10 @@
               button('Remove',()=>setColumns(columns.filter(item=>item.key!==c.key)),false,true))))),
         label('Additional field',select('Additional field',add,setAdd,[['','Choose a field'],...available.map(f=>[f.key,f.label+' · '+f.key])])),
         button('Add column',()=>{setColumns([...columns,{key:add,label:add}]);setAdd('');},!add,true),
+        label('Import run',select('Import run',filter.import || '',value=>updateFilter('import',value),
+          [['','All records'],...(history.data?.jobs || []).filter(job=>job.pod===target && ['completed','stopped'].includes(job.status))
+            .map(job=>[job.token,(job.name || job.pod)+' · '+new Date(job.started*1000).toLocaleString()+' · '+job.token.slice(-6)])])),
+        history.error && note('Import history is unavailable. Refresh to select a run.'),
         label('Post status',select('Post status',filter.status || '',v=>updateFilter('status',v),
           [['','All eligible statuses'],...['draft','pending','publish','private','future'].map(v=>[v,v])])),
         [['search','Title contains','search'],['author','Author ID','number'],['after','From date','date'],['before','Through date','date']].map(([key,title,type])=>

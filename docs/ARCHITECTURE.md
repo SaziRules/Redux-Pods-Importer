@@ -86,3 +86,7 @@ WP-CLI reads terminal owner-bound journals in pages of 50. Each page discovers t
 ## Mixed native updates
 
 An interrupted update can contain both original and imported values. A per-owner, per-site HMAC binds the source row, checkpoint, operation, current logical and physical evidence, and review expiry. Under the importer lock the server repeats the inspection and saves the eligible field fingerprints before the first restoring write. A retry can only shrink that selection. Each field must match its original logical and physical state, a saved after-image or an unambiguous reviewed literal. Mixed reference rows require separate storage evidence. A successful recovery reads back the entire before-image. The journal commits the terminal receipt and cursor together.
+
+## Exporting an import run
+
+An optional import filter resolves the signed-in owner’s terminal journal for the selected Pod. Each export request reads one indexed receipt window, merges the latest journaled receipt and applies WordPress query filters to at most one page of record IDs. A cursor records the last scanned source position so exclusively skipped or restored pages can still advance. The cursor signature includes the import token, committed row count and receipt revision. The importer lock keeps a receipt mutation from interleaving with that page. A later rollback invalidates the next page. Native field values and permissions are checked at read time. Deleting a selected import makes a dependent preset unavailable until the selection is changed.

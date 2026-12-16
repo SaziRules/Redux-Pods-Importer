@@ -1,5 +1,11 @@
 # Test results
 
+## Alpha.21 · exports scoped to an import run
+
+The installed ZIP passed a native WordPress 7.2 and SQLite export with saved filters, an empty first page, mixed created and updated receipts, original source ordering, rollback between pages, changed identity, cross-owner access and deleted history. Tests also covered a stopped historical journal with inline receipts and refused an incomplete legacy window. The existing five-format export regression passed.
+
+Real WP-CLI scanned a retained 1,005-receipt import from an older installation under a 128 MiB PHP limit and exported the sole created record. A WebKit admin run selected one import, saved and reapplied the selection, and downloaded its record through seven authenticated WordPress REST dispatches. Explorer fixtures passed at 375, 820 and 1280 pixels. The 36-file ZIP has SHA-256 `72e5a808da1f91ba35bb7f21b1910adb69e1f9832aedccf9c580b86cb6ff23ca`.
+
 ## Alpha.20 · recovery of native save failures
 
 A native WordPress save hook on a disposable published record failed after the Pods and title writes and before the Yoast write. The importer recorded the error and stopped. The test killed recovery after the first restored native field and again after the last content write. The original error message, cursor, single receipt, GUID, dates, body and unrelated Elementor fixture survived. An independent receipt audit matched the original mapped fields. The same native scenarios for interrupted imports and rollbacks also passed. The database was SQLite with WordPress 7.2, Pods 3.3.9.2 and Yoast 29.0.

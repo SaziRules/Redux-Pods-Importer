@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.21
+
+- Export the current records from a selected import in source order through Pods Explorer or WP-CLI.
+- Save the selection in an export preset. A changed receipt set invalidates outstanding download cursors.
+
 ## 0.5.0-alpha.20
 
 - Review and restore supported mapped fields after a native save error on an existing record.

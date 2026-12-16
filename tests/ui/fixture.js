@@ -167,7 +167,21 @@ window.installFixture = function installFixture(root, section, advanced = false)
     }
     if (route === 'export') {
       if (json.pod !== 'lab_course' || json.filter.status !== 'draft') throw Error('Wrong export scope');
-      return ok({headers:json.columns.map(c=>c.label),rows:[json.columns.map(c=>c.key==='post_name'?'=example, "quoted"':'course')],cursor:json.cursor?null:'next'});
+      const chunks={
+        "csv": [
+          "\"Headline\",\"post_title\",\"heading\"\r\n\"'=example, \"\"quoted\"\"\",\"course\",\"course\"\r\n",
+          "\"second\",\"course\",\"course\"\r\n"
+        ],
+        "xml": [
+          "<records><record><field name=\"Headline\">first</field></record>",
+          "<record><field name=\"Headline\">second</field></record></records>"
+        ],
+        "json": [
+          "[{\"Headline\":\"first\"}",
+          ",{\"Headline\":\"second\"}]"
+        ]
+      };
+      return ok({chunk:chunks[json.download_format][json.cursor?1:0],count:1,cursor:json.cursor?null:"next"});
     }
     if (route === 'remote') {
       if (json.connection!=='inventory') throw Error('Unexpected feed ID');

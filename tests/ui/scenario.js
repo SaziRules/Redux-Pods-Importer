@@ -226,6 +226,16 @@ window.testSection = async function testSection(section, calls, capture, measure
     await wait(()=>completed && root.textContent.includes('Exported 2 records.'),'two-page export download');
     const csv=chunks.join('');
     assert(csv.split('Headline').length===2 && csv.includes(`"'=example, ""quoted"""`),'Export repeated headers or failed spreadsheet quoting');
+    for (const format of ['json','xml']) {
+      completed=false;
+      chunks.length=0;
+      await choose('File format',format);
+      await click('Download records');
+      await wait(()=>completed && root.textContent.includes('Exported 2 records.'),'streamed '+format+' document');
+      const file=chunks.join('');
+      const count=format==='json' ? JSON.parse(file).length : new DOMParser().parseFromString(file,'application/xml').querySelectorAll('records > record').length;
+      assert(count===2,'Download lost an export page');
+    }
     root.querySelector('summary').click();
     await choose('Field group', 'Programme links');
     await choose('Search fields', 'parent');

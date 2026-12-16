@@ -194,3 +194,9 @@ On a disposable WordPress 7.2 site with Pods 3.3.9.2, Yoast 29.0 and a file-back
 ## Import History action icons
 
 WebKit at 1280, 820 and 375 pixels rendered the eye, pencil and trash glyphs on the shipping History screen. The tests checked their accessible names, tooltips, link and button semantics, target sizes, inspection and deletion confirmation. The mobile History rows fit all three 44-pixel controls. A separate WebKit run on native WordPress admin markup used 17 authenticated REST requests to inspect, rename, revise and delete a saved import. Native database reads verified that saving the mapping preserved the post and deleting the original history preserved the revised post and its separate job.
+
+## Structured export files and WP-CLI
+
+Alpha.12 installed from the 32-file ZIP on WordPress 7.2, PHP 8.2.29, Pods 3.3.9.2, Yoast 29.0 and the file-backed SQLite integration. Native REST returned independently paged CSV, TSV, JSON Lines, JSON and XML. Reopening the exact JSON and XML downloads in the importer matched the original IDs and proposed zero changes. An empty result produced a complete document. A separate native permission test omitted the first record without emitting an invalid separator and returned the next 110 records in order. All six screens passed WebKit at 1280, 820 and 375 pixels, including multi-page JSON and XML downloads.
+
+The installed WP-CLI exported 111 actual drafts over three pages in each of the five formats. Independent parsers compared every ID, label and field with its original, including CRLF, Unicode, quotes and leading zeros. Configurations and owner-scoped presets worked. Files had mode 0600. A second account could not load the preset. A last-page XML encoding failure left no partial destination. Two simultaneous exporters targeting one filename produced exactly one complete file. The tested ZIP has SHA-256 `d582c3743111bc705a9cac5c4ec46664fb134999853165ad541a95e777540f47`.

@@ -63,3 +63,9 @@ Each admission attempt owns a distinct private namespace for its approved rows. 
 A skipped row needs only a receipt and cursor commit. If the process stops before acknowledgment, the durable worker can reread the same immutable row. If it stops afterward, the next process reads the advanced cursor. Content writes still require a separate durable intent and snapshot.
 
 Plan admission buffers at most 50 encoded rows with a combined 256 KiB target. A larger individual row is stored on its own. Each SQL insert selects from the owner's current building reservation and includes its generation. A stopped builder cannot add rows to a replacement job. All expected ordinals must be contiguous, and publication follows the final successful batch.
+
+## Export documents and local files
+
+The export reader pages by WordPress post ID under an initial upper bound. Each request checks the schema, owner, filters, selected columns and record permissions. Raw rows remain available to existing API callers. A request with a download format receives the encoded fragment, its record count and the signed continuation. The continuation binds the format and records whether a previous page emitted data. This lets empty pages, an empty result set and page boundaries produce one complete JSON or XML document. JSON Lines retains independent records. CSV and TSV share formula protection and quoting.
+
+Pods Explorer writes fragments to its download sink. WP-CLI loads the same column set from a local configuration or the operator's export preset. The file writer stages in the output directory, publishes a complete file with a hard link and removes its temporary name. Existing destination files survive concurrent exports and encoding failures. An operating-system interruption can leave a private temporary file in that directory.

@@ -1,19 +1,19 @@
 # Redux Pods Importer
 
-**0.5.0-alpha.11 · Large imports, selective exports and recoverable jobs.** A self-contained WordPress admin plugin from Redux Marketing for importing tabular content into existing, meta-backed Pods custom post types. The approved backup population passed private staging. The preceding alpha.9 ZIP passed the MariaDB and authenticated Chromium suite. Hosted Elementor template placement remains open. [Implementation report](docs/IMPLEMENTATION-REPORT.md) · [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
+**0.5.0-alpha.12 · Large imports, selective exports and recoverable jobs.** A self-contained WordPress admin plugin from Redux Marketing for importing tabular content into existing, meta-backed Pods custom post types. The approved backup population passed private staging. The preceding alpha.9 ZIP passed the MariaDB and authenticated Chromium suite. Hosted Elementor template placement remains open. [Implementation report](docs/IMPLEMENTATION-REPORT.md) · [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
 
 All six importer screens suppress WordPress announcements, update nags and promotional panels. The native WordPress sidebar and toolbar remain available beside the Redux workspace. Upload, mapping, history and settings share a blue-to-red gradient and compact controls. [Desktop upload](docs/screenshots/upload-desktop.jpg) · [Mobile upload](docs/screenshots/upload-mobile.jpg) · [Field mapping](docs/screenshots/mapping-desktop.jpg)
 
 ## Install and try a file
 
 1. Activate Pods on your local WordPress site. Yoast SEO is optional. The initial Pods target is 3.3.9.2.
-2. For a fresh installation, upload `dist/redux-pods-importer-0.5.0-alpha.11.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the Redux emblems, the Geist variable font and its license.
+2. For a fresh installation, upload `dist/redux-pods-importer-0.5.0-alpha.12.zip` under **Plugins → Add New → Upload Plugin** and activate it. In a development checkout, use the source directly. WordPress serves the bundled JavaScript and CSS on the next page load. WordPress provides React. The ZIP includes the Redux emblems, the Geist variable font and its license.
 3. Open **Redux Pods Importer → Import / Update**. Drop a local UTF-8 CSV, TSV or delimited TXT, upload a ZIP with one such file when supported, or download the two-row **Sample CSV**. Easy mode groups delimiter settings under **CSV options**. Advanced mode shows the selector inline. Preview the parsed rows before choosing a destination.
 4. Choose **Create new only**, **Update existing only** or **Update or create**, then select the destination Pod. Confirm the matching field and blank-cell behavior. New posts are drafts. Existing records retain their IDs, slugs and publication statuses.
 5. In **Visual mapping**, drag a source column onto a destination, or select a column then activate the assignment control for the field. Search the source palette, change sample records or use **Compact table** to edit the same mappings with dropdowns. Open **Mapping templates** to save or reload column assignments. A template is tied to the destination Pod and checks field types and source headers. It contains no record samples or approval. Use **Field rules** for ordered transformations and row filters. **Format calendar date** takes an explicit input and output format. **Join another column** joins populated values with your separator. **Fill blank from another column** retains an existing zero. **Saved presets** retains typed assignments, exclusions, import options and rules for this user and site. Run **Validation** to inspect row-level warnings and field differences.
 6. Confirm the reviewed plan in **Import**. Published, private and scheduled updates require a second approval. If a reviewed input has changed, validate again. Progress advances as WordPress acknowledges each row. **Results** offers record links and a downloadable report. Choose **Run in background** to continue through WordPress cron, or use **Schedule this import** to specify the earliest start time in your displayed time zone. A paused job retains its schedule. **Import History** uses an eye to inspect, a pencil to edit and a trash icon to delete an import. It shows receipts and provides pause, resume, stop and recovery controls. Choose **Edit import** to rename it or change its settings. After the source expires, you can edit its saved columns and attach a file when ready to validate. **Save import settings** retains your changes. Running the revision requires a fresh review and creates a linked receipt history. For several updates, choose **Inspect import → Review rollback for this page**, select eligible rows and confirm. To undo a creation, select its draft and approve moving it to WordPress Trash. Drafts are deselected when the review opens. **Delete import** removes the selected job and recovery snapshots after confirmation. Its WordPress records stay on the site. [Recovery and retention](docs/RECOVERY.md)
 
-In **Pods Explorer**, select a destination and open **Export records**. Choose the column order and labels, apply status, author, title or date filters, and save CSV, TSV or JSON Lines. Use **Saved export presets** to save or reapply a column set, filter and file format for the current Pod. Direct file saving streams each page. Other browsers support downloads up to 32 MiB. New IDs added after the first page are excluded. Existing records reflect their values when read. Spreadsheet files escape formula prefixes. JSON Lines retains literal values.
+In **Pods Explorer**, select a destination and open **Export records**. Choose the column order and labels, apply status, author, title or date filters, and save CSV, TSV, JSON Lines, JSON or XML. Use **Saved export presets** to save or reapply a column set, filter and file format for the current Pod. Direct file saving streams each page. Other browsers support downloads up to 32 MiB. New IDs added after the first page are excluded. Existing records reflect their values when read. Spreadsheet files escape formula prefixes. JSON Lines retains literal values.
 
 ### Large local imports with WP-CLI
 
@@ -29,6 +29,21 @@ wp --user=operator redux-import queue records.csv --config=mapping.json --review
 ```
 
 To use settings saved in Import History, pass `--from-import=IMPORT_TOKEN` in both commands. The review binds the current configuration revision to the file and checks the destination field types. Review every row and the final summary before supplying its digest. Add `--allow-live` only for approved changes to published, private or scheduled content. Use `--run-at=2027-01-15T10:30:00Z` to specify an earliest UTC start. Once queued, the immutable rows continue through WordPress cron. Import History shows the job and its paged receipts. Review files contain record data and belong in private storage.
+
+### Export files with WP-CLI
+
+Run these commands as the administrator who owns the export preset. The first command lists the IDs and names for that Pod. The second streams the selected records to a private local file. Supply a new filename on a filesystem supporting hard links. The file becomes available at that name once the export succeeds.
+
+```sh
+wp --user=operator redux-import export-presets your_pod
+wp --user=operator redux-import export your_pod records.xml --preset=PRESET_ID
+```
+
+Alternatively use `--config=export.json` with the same columns, filters and format as Pods Explorer. JSON and XML preserve literal text and column labels. CSV and TSV apply spreadsheet formula protection.
+
+```json
+{"columns":[{"key":"post_name","label":"Slug"},{"key":"post_title","label":"Title"}],"filter":{"status":"draft"},"format":"xml"}
+```
 
 ### Connected HTTPS feeds
 

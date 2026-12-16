@@ -3,7 +3,7 @@ Contributors: reduxmarketing
 Tags: pods, csv, importer, custom post types
 Requires at least: 6.5
 Requires PHP: 8.0
-Stable tag: 0.5.0-alpha.11
+Stable tag: 0.5.0-alpha.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,7 +14,7 @@ Local tabular import workspace for configured, meta-backed Pods custom post type
 2. Upload this archive in Plugins > Add New > Upload Plugin. Activate Redux Pods Importer and open Import / Update in its WordPress admin menu.
 3. Choose a delimited file, flat JSON, JSON Lines, XML or XLSX. The available formats depend on the host PHP extensions. A named HTTPS feed can also be provisioned on the site.
 4. Select the destination, configure mappings and rules, and inspect the signed review. Explicitly approve live updates. Use Import History to monitor a background job or recover supported existing fields.
-5. Open Pods Explorer to export an ordered selection of fields with status, date, author and title filters.
+5. Open Pods Explorer to export selected fields to CSV, TSV, JSON Lines, JSON or XML with status, date, author and title filters. The same file formats and saved export presets are available through WP-CLI.
 
 == Scope ==
 Browser imports accept up to 4 MiB, 1,000 rows, 200 columns and 50,000 data cells. WP-CLI delimited imports accept up to 64 MiB, 20,000 records and 500,000 cells. New records are drafts. Recovery restores eligible existing field values after a conflict check. History can move a verified, unchanged import-created draft to WordPress Trash after separate consent. A changed or referenced draft, a partial write or an older receipt requires individual review. MySQL/MariaDB uses connection-owned named locks. WordPress file-backed SQLite uses a process-owned database-volume lock.

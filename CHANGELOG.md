@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.12 · 2026-12-16
+
+- Export a complete JSON array or XML document from Pods Explorer. All five export formats use the same paged encoder and retain named filters, field order and labels.
+- List saved export presets and stream a selected projection to a new file through WP-CLI. A failed or concurrent export preserves the existing destination.
+
 ## 0.5.0-alpha.11 · 2026-12-16
 
 - Use an eye, pencil and trash icon for Inspect, Edit and Delete in Import History. The controls have accessible names, tooltips and larger touch targets. Delete still requires explicit confirmation.

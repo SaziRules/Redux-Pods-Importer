@@ -80,6 +80,90 @@ final class RPI_Export {
         return [$where,$args,$status==='' ? $statuses : [$status]];
     }
 
+    public const FORMATS = ['csv', 'tsv', 'ndjson', 'json', 'xml'];
+
+    private static function xml_text(string $text): string {
+        // XML 1.0 cannot represent some valid WordPress text. Keep literal carriage returns across a round trip.
+        if (preg_match('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', $text) !== 0) {
+            throw new RuntimeException('A field contains characters that XML cannot represent. Choose JSON for this export.');
+        }
+        return str_replace("\r", '&#13;', htmlspecialchars($text, ENT_QUOTES | ENT_XML1, 'UTF-8'));
+    }
+
+    /** A page is a fragment of one document, even when permissions produce an empty page. */
+    private static function encode(string $format, array $labels, array $rows, bool $first, bool $last, bool $has_rows): string {
+        $json_array = $format === 'json';
+        $xml = $format === 'xml';
+        if ($format === 'csv' || $format === 'tsv') {
+            if ($first) array_unshift($rows, $labels);
+            $delimiter = $format === 'tsv' ? "\t" : ',';
+            $bytes = '';
+            foreach ($rows as $row) {
+                $cells = [];
+                foreach ($row as $value) {
+                    if (preg_match('/^[\s\x{feff}]*[=+@-]|^[\t\r\n]/u', $value)) $value = "'" . $value;
+                    $cells[] = '"' . str_replace('"', '""', $value) . '"';
+                }
+                $bytes .= implode($delimiter, $cells) . "\r\n";
+            }
+            return $bytes;
+        }
+        $bytes = '';
+        if ($first && $xml) $bytes = '<?xml version="1.0" encoding="UTF-8"?>' . "\n<records>\n";
+        if ($first && $json_array) $bytes = '[';
+        foreach ($rows as $values) {
+            if ($xml) {
+                $bytes .= '<record>';
+                foreach ($values as $index => $value) {
+                    $bytes .= '<field name="' . self::xml_text($labels[$index]) . '">' . self::xml_text($value) . '</field>';
+                }
+                $bytes .= "</record>\n";
+            } else {
+                $object = (object)array_combine($labels, $values);
+                if ($json_array && $has_rows) $bytes .= ',';
+                $bytes .= json_encode($object, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\r\n";
+                $has_rows = true;
+            }
+        }
+        if ($last && $xml) $bytes .= "</records>\n";
+        if ($last && $json_array) $bytes .= "]\n";
+        return $bytes;
+    }
+
+    /** Publish a complete projection to a new local path. Only server-side callers choose paths. */
+    public static function write_file(string $output, array $config): int {
+        $config['cursor'] = '';
+        $config['download_format'] ??= 'csv';
+        $dir = !wp_is_stream($output) ? realpath(dirname($output)) : false;
+        if (!$dir || !is_dir($dir) || file_exists($output) || is_link($output)) throw new RuntimeException('Choose a new file in a local directory.');
+        $temporary = tempnam($dir, '.rpi-export-');
+        if ($temporary === false) throw new RuntimeException('Could not create a private export file.');
+        try {
+            if (realpath(dirname($temporary)) !== $dir) throw new RuntimeException('Could not create an export in the destination directory.');
+            $file = fopen($temporary, 'wb');
+            if (!$file) throw new RuntimeException('Could not open the private export file.');
+            $total = 0;
+            try {
+                do {
+                    $page = RPI_Schema::read_only(static fn() => RPI_Export::page($config));
+                    $bytes = $page['chunk'];
+                    if (fwrite($file, $bytes) !== strlen($bytes)) throw new RuntimeException('Could not write the full export page.');
+                    $total += $page['count'];
+                    $config['cursor'] = $page['cursor'];
+                    if (wp_cache_supports('flush_runtime')) wp_cache_flush_runtime();
+                } while ($config['cursor']);
+                if (!fflush($file)) throw new RuntimeException('Could not flush the complete export.');
+            } finally {
+                fclose($file);
+            }
+            // Publish the complete file without replacing an existing or concurrent destination.
+            if (!link($temporary, $output)) throw new RuntimeException('Could not publish the export at the chosen path.');
+        } finally {
+            unlink($temporary);
+        }
+        return $total;
+    }
+
     public static function presets(array $data): array {
         $pod = self::destination($data);
         $schema = RPI_Engine::schema($pod);
@@ -88,7 +172,7 @@ final class RPI_Export {
             $filter = $input['filter']??[];
             self::criteria($pod,$filter);
             $format = $input['format']??'csv';
-            if (!in_array($format,['csv','tsv','ndjson'],true)) throw new RuntimeException('Choose a supported export format.');
+            if (!in_array($format,self::FORMATS,true)) throw new RuntimeException('Choose a supported export format.');
             $columns = $types = [];
             foreach (array_keys($selected) as $index=>$key) {
                 $field = $schema[$key];
@@ -107,7 +191,11 @@ final class RPI_Export {
         [$where,$args,$eligible_statuses] = self::criteria($pod,$config['filter']??[]);
         $limit = $config['limit'] ?? 50;
         if (!is_int($limit) || $limit<1 || $limit>100) throw new RuntimeException('Choose a page size from 1 to 100.');
-        $signature = hash('sha256',serialize([get_current_blog_id(),get_current_user_id(),$pod,$selected,$labels,$where,$args]));
+        $format = $config['download_format'] ?? null;
+        if ($format !== null && !in_array($format, self::FORMATS, true)) throw new RuntimeException('Choose a supported export format.');
+        $scope = [get_current_blog_id(),get_current_user_id(),$pod,$selected,$labels,$where,$args];
+        if ($format !== null) $scope[] = $format;
+        $signature = hash('sha256',serialize($scope));
         $token = $config['cursor'] ?? '';
         if (!is_string($token)) throw new RuntimeException('Invalid export cursor.');
         $sql = ' FROM '.$wpdb->posts.' WHERE '.implode(' AND ',$where);
@@ -152,6 +240,10 @@ final class RPI_Export {
             $bytes += $size;
             $rows[] = $record;
         }
-        return ['headers'=>$labels,'rows'=>$rows,'cursor'=>$more ? self::cursor($state) : null];
+        if ($format === null) return ['headers'=>$labels,'rows'=>$rows,'cursor'=>$more ? self::cursor($state) : null];
+        $has_rows = !empty($state['emitted']);
+        $chunk = self::encode($format, $labels, $rows, $token === '', !$more, $has_rows);
+        $state['emitted'] = $has_rows || (bool)$rows;
+        return ['chunk'=>$chunk,'count'=>count($rows),'cursor'=>$more ? self::cursor($state) : null];
     }
 }

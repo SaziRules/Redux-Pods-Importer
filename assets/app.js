@@ -494,18 +494,16 @@
       if (busy) return;
       setBusy(true);
       setMessage('Preparing export…');
-      const mime = {csv:'text/csv',tsv:'text/tab-separated-values',ndjson:'application/x-ndjson'}[format];
+      const mime = {csv:'text/csv',tsv:'text/tab-separated-values',ndjson:'application/x-ndjson',json:'application/json',xml:'application/xml'}[format];
       const filename = target + '.' + format;
       let cursor='',total=0;
       async function* parts() {
         do {
-          const page = await api('export', {body:{pod:target,columns,filter,cursor}});
+          const page = await api('export', {body:{pod:target,columns,filter,cursor,download_format:format}});
           if (!mounted.current) throw new Error('Export closed.');
-          const lines = format === 'ndjson'
-            ? page.rows.map(values => JSON.stringify(Object.fromEntries(page.headers.map((name,i) => [name,values[i]]))))
-            : [...(cursor ? [] : [page.headers]),...page.rows].map(values => values.map(spreadsheetCell).join(format === 'tsv' ? '\t' : ','));
-          if (lines.length) yield lines.join('\r\n')+'\r\n';
-          total += page.rows.length;
+          if (typeof page.chunk!=='string' || !Number.isInteger(page.count) || page.count<0) throw new Error('Incomplete export page.');
+          if (page.chunk) yield page.chunk;
+          total += page.count;
           cursor = page.cursor;
           setMessage('Exported '+total+' records…');
         } while (cursor);
@@ -540,7 +538,7 @@
           [['','All eligible statuses'],...['draft','pending','publish','private','future'].map(v=>[v,v])])),
         [['search','Title contains','search'],['author','Author ID','number'],['after','From date','date'],['before','Through date','date']].map(([key,title,type])=>
           h('label',{key,className:'rpi-label'},h('span',null,title),h('input',{type,value:filter[key] || '',onChange:e=>updateFilter(key,e.target.value)}))),
-        label('File format',select('File format',format,setFormat,[['csv','CSV'],['tsv','TSV'],['ndjson','JSON Lines']])),
+        label('File format',select('File format',format,setFormat,[['csv','CSV'],['tsv','TSV'],['ndjson','JSON Lines'],['json','JSON'],['xml','XML']])),
         button('Download records',download,!columns.length || columns.some(c=>!c.label.trim()))),
       message && h('p',{role:'status'},message));
   }

@@ -13,6 +13,13 @@ final class RPI_CLI {
         return $file;
     }
 
+    private static function config_file(string $path): array {
+        $json = file_get_contents(self::local($path), false, null, 0, 262145);
+        $config = is_string($json) && strlen($json) <= 262144 ? json_decode($json, true) : null;
+        if (!is_array($config)) throw new RuntimeException('Choose a valid local JSON configuration up to 256 KiB.');
+        return $config;
+    }
+
     private static function inputs(array $args,array $assoc): array {
         if (!current_user_can('manage_options')) throw new RuntimeException('Select an authorized administrator with --user.');
         $path = self::local($args[0]??'');
@@ -35,9 +42,7 @@ final class RPI_CLI {
             }
             $config['delimiter']=$setup['delimiter']??',';
         } else {
-            $file = self::local($assoc['config']);
-            $json = file_get_contents($file,false,null,0,262145);
-            $config = is_string($json) && strlen($json)<=262144 ? json_decode($json,true) : null;
+            $config = self::config_file($assoc['config']);
         }
         if (!is_array($config) || !is_string($config['pod']??null) || !is_array($config['mapping']??null) ||
             !is_array($config['options']??[]) || array_diff_key($config,array_flip(['pod','mapping','options','delimiter']))) {
@@ -53,6 +58,55 @@ final class RPI_CLI {
         ksort($config['mapping']);
         ksort($config['options']);
         return [$path,$config];
+    }
+
+    /**
+     * List the current user's saved export preset IDs and names.
+     *
+     * ## OPTIONS
+     *
+     * <pod>
+     * : Destination Pod machine name.
+     *
+     * @subcommand export-presets
+     */
+    public function export_presets(array $args): void {
+        try {
+            $result = RPI_Export::presets(['action'=>'list','pod'=>$args[0]]);
+            WP_CLI::line(wp_json_encode($result['presets'], JSON_THROW_ON_ERROR));
+        } catch (Throwable $error) { WP_CLI::error($error->getMessage()); }
+    }
+
+    /**
+     * Export selected fields to a new local file using the same projections as Pods Explorer.
+     *
+     * ## OPTIONS
+     *
+     * <pod>
+     * : Destination Pod machine name.
+     *
+     * <output>
+     * : Local destination file, which must be new.
+     *
+     * [--config=<path>]
+     * : JSON object containing columns, filter and format.
+     *
+     * [--preset=<id>]
+     * : An export preset belonging to the selected user and Pod.
+     */
+    public function export(array $args, array $assoc): void {
+        try {
+            if (!current_user_can('manage_options')) throw new RuntimeException('Select an authorized administrator with --user.');
+            if (isset($assoc['config']) === isset($assoc['preset'])) throw new RuntimeException('Choose --config or --preset.');
+            [$pod, $output] = $args;
+            $selection = isset($assoc['preset'])
+                ? RPI_Export::presets(['action'=>'load','pod'=>$pod,'id'=>$assoc['preset']])
+                : self::config_file($assoc['config']);
+            if (array_diff_key($selection, array_flip(['columns','filter','format']))) throw new RuntimeException('Choose columns, filters and a format for export.');
+            $config = ['pod'=>$pod,'download_format'=>$selection['format'] ?? 'csv'] + $selection;
+            $total = RPI_Export::write_file($output, $config);
+            WP_CLI::success("Exported $total records.");
+        } catch (Throwable $error) { WP_CLI::error($error->getMessage()); }
     }
 
     private static function rows(string $path,array $config,array &$summary): Generator {

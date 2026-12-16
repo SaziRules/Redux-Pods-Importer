@@ -8,14 +8,23 @@ require __DIR__ . '/fixture.php';
 if (($argv[1] ?? '') === 'worker') {
     [$route, $payload, $slug, $title] = json_decode(fgets(STDIN), true, 8, JSON_THROW_ON_ERROR);
     wp_set_current_user((int) get_user_by('login', 'labadmin')->ID);
-    add_action('save_post_lab_campus', static function ($id, $post) use ($slug, $title) {
-        if ($post->post_name !== $slug || $post->post_title !== $title) return;
+    $pause = static function () {
         fwrite(STDOUT, "persisted\n");
         fflush(STDOUT);
-        // The parent verifies contention before killing this worker. EOF is a test failure.
         fgets(STDIN);
         throw new RuntimeException('Controller disconnected before interruption.');
-    }, 1, 2);
+    };
+    if ($route==='rollback') {
+        // WordPress persisted the post columns; interrupt before the restored SEO value reaches postmeta.
+        add_filter('update_post_metadata',static function ($previous,$id,$key) use ($slug,$pause) {
+            if ($key==='_yoast_wpseo_metadesc' && get_post_field('post_name',$id,'raw')===$slug) $pause();
+            return $previous;
+        },1,3);
+    } else {
+        add_action('save_post_lab_campus',static function ($id,$post) use ($slug,$title,$pause) {
+            if ($post->post_name===$slug && $post->post_title===$title) $pause();
+        },1,2);
+    }
     $request = new WP_REST_Request('POST');
     $request->set_header('content-type', 'application/json');
     $request->set_body(wp_json_encode($payload));

@@ -78,12 +78,9 @@ final class RPI_Recovery {
                 throw new RuntimeException('Pods could not restore all mapped fields.');
             }
         }
-        if ($restore['core']) {
-            $saved = wp_update_post(wp_slash(['ID' => $id] + $restore['core']), true);
+        if ($restore['core'] || $restore['seo']) {
+            $saved = wp_update_post(wp_slash(['ID' => $id] + RPI_Engine::post_fields($restore['core'],$restore['seo'])), true);
             if (is_wp_error($saved) || (int)$saved !== $id) throw new RuntimeException('WordPress could not restore the core fields.');
-        }
-        foreach ($restore['seo'] as $key => $value) {
-            update_post_meta($id, RPI_Engine::seo_meta_key($key), wp_slash($value));
         }
         self::identity($type, $snap);
         if (RPI_Engine::values($type, $id, $restore) !== $snap['before']) {

@@ -71,10 +71,14 @@ function sanitize_text_field($v) { return trim(strip_tags($v)); }
 function esc_url_raw($v) { return $v; }
 function wp_insert_post($data, $return_error) {
     $id = max(array_keys($GLOBALS['posts'])) + 1;
+    foreach ($data['meta_input'] ?? [] as $key=>$value) update_post_meta($id,$key,$value);
+    unset($data['meta_input']);
     $GLOBALS['posts'][$id] = (object)($data + ['ID'=>$id, 'post_modified_gmt'=>'clock', 'post_excerpt'=>'', 'post_content'=>'']);
     return $id;
 }
 function wp_update_post($data, $return_error) {
+    foreach ($data['meta_input'] ?? [] as $key=>$value) update_post_meta($data['ID'],$key,$value);
+    unset($data['meta_input']);
     $p = get_post($data['ID']);
     foreach ($data as $key => $value) $p->$key = $value;
     return $p->ID;

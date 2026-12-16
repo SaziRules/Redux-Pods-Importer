@@ -42,6 +42,12 @@ final class RPI_Engine {
         return $map;
     }
 
+    /** Supply approved Yoast metadata before WordPress fires its post-save indexing hooks. */
+    public static function post_fields(array $core, array $seo): array {
+        foreach ($seo as $key=>$value) $core['meta_input'][self::seo_meta_key($key)] = $value;
+        return $core;
+    }
+
     public static function seo_meta_key(string $destination): string {
         $key = str_starts_with($destination, 'yoast:') ? substr($destination, 6) : $destination;
         if (!isset(self::SEO[$key])) throw new RuntimeException('Unknown SEO destination.');
@@ -385,8 +391,9 @@ final class RPI_Engine {
                 throw new RuntimeException("Relationship changed since preflight: $key.");
             }
         }
+        $post_fields = self::post_fields($item['core'],$item['seo']);
         if (!$id) {
-            $created = wp_insert_post(wp_slash($item['core'] + ['post_type'=>$type, 'post_name'=>$slug, 'post_status'=>'draft']), true);
+            $created = wp_insert_post(wp_slash($post_fields + ['post_type'=>$type, 'post_name'=>$slug, 'post_status'=>'draft']), true);
             if (is_wp_error($created) || !$created) throw new RuntimeException(is_wp_error($created) ? $created->get_error_message() : 'Draft creation failed.');
             $id = (int) $created;
         }
@@ -396,11 +403,10 @@ final class RPI_Engine {
                 $saved = pods($type, $id)->save($item['data'], null, $id, ['allow_custom_fields'=>false]);
                 if (is_wp_error($saved) || !is_numeric($saved) || (int) $saved !== $id) throw new RuntimeException('Pods did not confirm the record save.');
             }
-            if ($item['id'] && $item['core']) {
-                $saved = wp_update_post(wp_slash(['ID'=>$id] + $item['core']), true);
+            if ($item['id'] && $post_fields) {
+                $saved = wp_update_post(wp_slash(['ID'=>$id] + $post_fields), true);
                 if (is_wp_error($saved) || !$saved) throw new RuntimeException('Core update failed.');
             }
-            foreach ($item['seo'] as $key => $value) update_post_meta($id, self::seo_meta_key($key), wp_slash($value));
             $post = get_post($id);
             if (!$post || $post->post_type !== $type || $post->post_name !== $slug || $post->post_status !== $item['status']) {
                 throw new RuntimeException('Post identity or status changed.');

@@ -314,6 +314,16 @@ window.testSection = async function testSection(section, calls, capture, measure
     await click('Verify updated row');
     await wait(()=>root.textContent.includes('Mapped values verified after interruption.'),'verified update receipt');
     await click('Back to history');
+    const draft=await wait(()=>[...root.querySelectorAll('tr')].find(el=>el.textContent.includes('Pending created draft')),'interrupted creation');
+    draft.querySelector('[aria-label="Inspect import"]').click();
+    await click('Inspect pending row');
+    await wait(()=>root.textContent.includes('WordPress draft ID 26'),'original draft ID');
+    assert(button('Verify created draft')?.disabled,'Draft verification bypassed confirmation');
+    assert(!byLabel('Allow changes to published'),'Draft verification displayed a live update approval');
+    await check('Verify this created draft');
+    await click('Verify created draft');
+    await wait(()=>root.textContent.includes('Created draft verified after interruption.'),'verified creation receipt');
+    await click('Back to history');
     await click('Delete import');
     assert(button('Confirm delete')?.disabled,'Deleting bypassed confirmation');
     await click('Cancel deletion');

@@ -14,6 +14,7 @@ final class RPI_Row_Write_Error extends RuntimeException {
 }
 
 final class RPI_Engine {
+    const CREATION_META = '_rpi_creation_id';
     const MAX_BYTES = 4194304;
     const MAX_ROWS = 1000;
     const MAX_COLS = 200;
@@ -395,7 +396,7 @@ final class RPI_Engine {
         return $values;
     }
 
-    public static function write(string $type, array $item, bool $allowLive): int {
+    public static function write(string $type, array $item, bool $allowLive, ?string $creation_id = null): int {
         $schema = self::schema($type);
         if ($item['errors'] || !in_array($item['action'], ['create','update'], true)
             || hash('sha256', serialize($schema)) !== $item['schema_hash']) {
@@ -432,6 +433,9 @@ final class RPI_Engine {
         }
         $post_fields = self::post_fields($item['core'],$item['seo']);
         if (!$id) {
+            if ($creation_id !== null) {
+                $post_fields['meta_input'] = [self::CREATION_META => $creation_id] + ($post_fields['meta_input'] ?? []);
+            }
             $created = wp_insert_post(wp_slash($post_fields + ['post_type'=>$type, 'post_name'=>$slug, 'post_status'=>'draft']), true);
             if (is_wp_error($created) || !$created) throw new RuntimeException(is_wp_error($created) ? $created->get_error_message() : 'Draft creation failed.');
             $id = (int) $created;

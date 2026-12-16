@@ -100,6 +100,8 @@ window.installFixture = function installFixture(root, section, advanced = false)
   if (window.fixtureRollbackPage) Object.assign(job,{cursor:3,total:3,results:[record,{...record,row:3,slug:'recent-edit'},created]});
   const interrupted = {...job,token:'pending-update',status:'interrupted',cursor:0,results:[],
     pending:{operation:'import',row:2,id:record.id,slug:record.slug}};
+  const pendingDraft = {...interrupted,token:'pending-create',name:'Pending created draft',
+    pending:{operation:'import',row:2,id:0,slug:'new-course'}};
   const suggestions = { post_name: 'slug', heading: 'headline' };
   const details = {
     post_name: { column: 'slug', confidence: 'suggested', reason: 'Recognized alias.' },
@@ -252,8 +254,12 @@ window.installFixture = function installFixture(root, section, advanced = false)
       return ok({ done: json.cursor === 1, stopped: false, cursor: json.cursor + 1, total: 2, results });
     }
     if (route === 'history') {
-      if (!url.searchParams.has('token')) return ok({ jobs: section==='history' ? (deletedJob?[interrupted]:[job,interrupted]) : [job] });
-      const detail=url.searchParams.get('token')===interrupted.token ? interrupted : job;
+      const jobs = section==='history' ? (deletedJob ? [interrupted,pendingDraft] : [job,interrupted,pendingDraft]) : [job];
+      if (!url.searchParams.has('token')) return ok({ jobs });
+      const detail=jobs.find(entry=>entry.token===url.searchParams.get('token')) || job;
+      if (detail===pendingDraft && url.searchParams.has('row')) return ok({...detail,snapshot:{
+        id:0,record_id:26,can_verify_creation:true,expected_after:{heading:'New course'},before:{},intended:{heading:'New course'},after:null
+      }});
       if (url.searchParams.has('row'))
         return ok({
           ...detail,
@@ -266,6 +272,12 @@ window.installFixture = function installFixture(root, section, advanced = false)
       return ok(detail);
     }
     if (route==='reconcile') {
+      if (json.token===pendingDraft.token) {
+        if (json.row!==2 || !json.confirm || json.allow_live) throw Error('Unexpected draft verification consent');
+        Object.assign(pendingDraft,{pending:null,status:'stopped',cursor:1,
+          results:[{...record,id:26,slug:'new-course',status:'created',message:'Created draft verified after interruption.'}]});
+        return ok(pendingDraft);
+      }
       if (json.token!==interrupted.token || json.row!==2 || !json.confirm || !json.allow_live) throw Error('Missing live verification confirmation');
       Object.assign(interrupted,{pending:null,status:'stopped',cursor:1,results:[{...record,message:'Mapped values verified after interruption.'}]});
       return ok(interrupted);

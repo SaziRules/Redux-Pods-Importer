@@ -6,7 +6,7 @@ require __DIR__ . '/rest-client.php';
 require __DIR__ . '/fixture.php';
 
 if (($argv[1] ?? '') === 'worker') {
-    [$route, $payload, $slug, $title] = json_decode(fgets(STDIN), true, 8, JSON_THROW_ON_ERROR);
+    [$route, $payload, $slug, $title, $phase] = json_decode(fgets(STDIN), true, 8, JSON_THROW_ON_ERROR);
     wp_set_current_user((int) get_user_by('login', 'labadmin')->ID);
     $pause = static function () {
         fwrite(STDOUT, "persisted\n");
@@ -14,7 +14,23 @@ if (($argv[1] ?? '') === 'worker') {
         fgets(STDIN);
         throw new RuntimeException('Controller disconnected before interruption.');
     };
-    if ($route==='rollback') {
+    if ($phase === 'collision') {
+        add_filter('update_post_metadata', static function ($previous,$id,$key) {
+            if ($key === RPI_Engine::CREATION_META) add_post_meta($id,$key,'site-owned',true);
+            return $previous;
+        }, 1, 3);
+        add_action('save_post_lab_campus',$pause,1,0);
+    } elseif ($phase === 'unmarked') {
+        add_filter('update_post_metadata', static function ($previous,$id,$key) use ($pause) {
+            if ($key === RPI_Engine::CREATION_META) $pause();
+            return $previous;
+        }, 1, 3);
+    } elseif ($phase === 'final') {
+        $option = RPI_Journal::key($payload['token']).'_row_2';
+        add_action('update_option_'.$option, static function ($old,$snapshot) use ($pause) {
+            if (!empty($snapshot['created_draft'])) $pause();
+        }, 10, 2);
+    } elseif ($route==='rollback') {
         // WordPress persisted the post columns; interrupt before the restored SEO value reaches postmeta.
         add_filter('update_post_metadata',static function ($previous,$id,$key) use ($slug,$pause) {
             if ($key==='_yoast_wpseo_metadesc' && get_post_field('post_name',$id,'raw')===$slug) $pause();
@@ -32,11 +48,11 @@ if (($argv[1] ?? '') === 'worker') {
     throw new RuntimeException('Expected to reach the native post-save checkpoint.');
 }
 
-function rpi_kill_during_save(array $owner, string $route, array $payload, string $slug, string $title): void {
+function rpi_kill_during_save(array $owner, string $route, array $payload, string $slug, string $title, string $phase): void {
     $worker = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', __FILE__, 'worker'], [0=>['pipe','r'], 1=>['pipe','w'], 2=>STDERR], $pipes);
     rpi_expect(is_resource($worker), 'Could not start independent WordPress worker.');
     try {
-        fwrite($pipes[0], wp_json_encode([$route, $payload, $slug, $title]) . "\n");
+        fwrite($pipes[0], wp_json_encode([$route, $payload, $slug, $title, $phase]) . "\n");
         fflush($pipes[0]);
         stream_set_timeout($pipes[1], 30);
         rpi_expect(trim((string) fgets($pipes[1])) === 'persisted', 'Worker did not reach its checkpoint.');
@@ -50,20 +66,27 @@ function rpi_kill_during_save(array $owner, string $route, array $payload, strin
 }
 
 $owner = rpi_session((int) get_user_by('login', 'labadmin')->ID);
-foreach (['create', 'update', 'rollback'] as $case) {
+foreach (['unmarked', 'collision', 'create', 'partial', 'replaced', 'final', 'update', 'rollback'] as $case) {
+    $creating = !in_array($case, ['update','rollback'], true);
     $slug = 'crash-' . $case . '-' . bin2hex(random_bytes(4));
     $before = 'Prior ' . $slug;
     $after = 'Imported ' . $slug;
-    if ($case !== 'create') {
+    if (!$creating) {
         $id = wp_insert_post(['post_type'=>'lab_campus', 'post_name'=>$slug, 'post_title'=>$before, 'post_status'=>'draft',
             'post_content'=>'Protected original'], true);
         rpi_expect(!is_wp_error($id), 'Could not seed interrupted update.');
         update_post_meta($id, '_yoast_wpseo_metadesc', 'Prior SEO');
     }
-    $source = rpi_response(rpi_http('upload', $owner, null, rpi_fixture_csv([['slug'=>$slug, 'title'=>$after, 'seo'=>'Imported SEO']])), 'Upload crash fixture');
+    $record = ['slug'=>$slug, 'title'=>$after, 'seo'=>'Imported SEO'];
+    $mapping = ['post_name'=>'slug', 'post_title'=>'title', 'seo_description'=>'seo'];
+    if ($case === 'partial') {
+        $record['field'] = 'Expected native Pods value';
+        $mapping['attribute_02'] = 'field';
+    }
+    $source = rpi_response(rpi_http('upload', $owner, null, rpi_fixture_csv([$record])), 'Upload crash fixture');
     $plan = rpi_review_and_stage($owner, ['source'=>$source['token'], 'pod'=>'lab_campus',
-        'mapping'=>['post_name'=>'slug', 'post_title'=>'title', 'seo_description'=>'seo'],
-        'options'=>['mode'=>$case === 'create' ? 'create' : 'update']]);
+        'mapping'=>$mapping,
+        'options'=>['mode'=>$creating ? 'create' : 'update']]);
     $token = $plan['token'];
     $execute = ['token'=>$token, 'cursor'=>0, 'confirm'=>true];
     $rollback = ['token'=>$token, 'row'=>2, 'confirm'=>true];
@@ -74,7 +97,7 @@ foreach (['create', 'update', 'rollback'] as $case) {
         $review=rpi_response(rpi_http('rollback-review',$owner,['token'=>$token,'limit'=>1]),'Review restore before killing worker');
         $payload=$rollback+['expires'=>$review['expires'],'approval'=>$review['rows'][0]['approval']];
     }
-    rpi_kill_during_save($owner, $undo ? 'rollback' : 'execute', $payload, $slug, $undo ? $before : $after);
+    rpi_kill_during_save($owner, $undo ? 'rollback' : 'execute', $payload, $slug, $undo ? $before : $after, $case);
     $history = rpi_response(rpi_http('history', $owner, null, null, ['token'=>$token,'row'=>2]), 'Read interrupted journal');
     rpi_expect($history['status'] === 'interrupted' && $history['pending']['row'] === 2 && $history['pending']['operation'] === ($undo ? 'rollback' : 'import'), 'Lost pending intent.');
     $matches = RPI_Engine::matches('lab_campus', $slug);
@@ -96,8 +119,28 @@ foreach (['create', 'update', 'rollback'] as $case) {
     } else {
         $progress = rpi_response(rpi_http('execute', $owner, $execute), 'Retry interrupted import');
         rpi_expect($progress['stopped'] && $progress['cursor'] === 0 && !$progress['results'], 'Unexpected receipt for uncertain write.');
-        if ($case==='create') {
-            rpi_expect(rpi_http('reconcile',$owner,$rollback)[0]===409,'An unproven new draft was attributed to the job.');
+        if ($creating) {
+            $snapshot = $history['snapshot'];
+            rpi_expect(!isset($snapshot['creation']), 'A private creation marker reached the REST response.');
+            rpi_expect($snapshot['can_verify_creation'] === !in_array($case,['unmarked','collision'],true), 'Wrong creation checkpoint at '.$case);
+            if ($case==='collision') rpi_expect(get_post_meta($id,RPI_Engine::CREATION_META,false)===['site-owned'], 'Changed site-owned creation metadata.');
+            if ($case==='replaced') {
+                $original = get_post_meta($id,RPI_Engine::CREATION_META,true);
+                delete_post_meta($id,RPI_Engine::CREATION_META);
+                add_post_meta($id,RPI_Engine::CREATION_META,$original,true);
+                $digest = rpi_content_digest();
+            }
+            if (in_array($case,['unmarked','collision','partial','replaced'],true)) {
+                rpi_expect(rpi_http('reconcile',$owner,$rollback)[0]===409, 'Certified an uncertain or partial draft at '.$case);
+            } else {
+                $confirmed = rpi_response(rpi_http('reconcile',$owner,$rollback),'Verify original native draft');
+                $receipt = $confirmed['results'][0];
+                rpi_expect($confirmed['status']==='stopped' && $confirmed['cursor']===1 && $receipt['status']==='created'
+                    && $receipt['id']===$id && $receipt['reconciled'] && $receipt['can_rollback']===($case==='final'),
+                    'Wrong verified creation receipt or Trash eligibility.');
+                $replay = rpi_response(rpi_http('reconcile',$owner,$rollback),'Retry creation verification');
+                rpi_expect($replay['results']===$confirmed['results'] && $replay['cursor']===1,'A retry duplicated the creation receipt.');
+            }
         } else {
             rpi_expect($digest===rpi_content_digest(),'Interrupted import replay changed content.');
             update_post_meta($id,'_yoast_wpseo_metadesc','Independently edited');
@@ -112,10 +155,10 @@ foreach (['create', 'update', 'rollback'] as $case) {
         }
     }
     rpi_expect($digest === rpi_content_digest(), 'A replay or receipt verification changed content.');
-    if ($case !== 'create') rpi_expect(get_post_field('post_content', $id, 'raw') === 'Protected original', 'Unmapped body changed.');
+    if (!$creating) rpi_expect(get_post_field('post_content', $id, 'raw') === 'Protected original', 'Unmapped body changed.');
     rpi_response(rpi_http('forget', $owner, ['token'=>$token,'confirm'=>true]), 'Remove recovery information');
     rpi_expect(rpi_http('history', $owner, null, null, ['token'=>$token,'row'=>2])[0] === 404, 'Forgotten job is accessible.');
     rpi_expect(get_option(RPI_Journal::key($token) . '_row_2') === false, 'Forgotten snapshot retained.');
     echo "PASS separate-process $case interruption, lock release, replay and journal cleanup\n";
 }
-echo "PASS all three crash scenarios completed on independent WordPress connections\n";
+echo "PASS eight draft creation, update and rollback crash scenarios completed on independent WordPress connections\n";

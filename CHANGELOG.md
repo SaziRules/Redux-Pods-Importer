@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.13 · 2026-12-16
+
+- Import History can verify a draft created by an interrupted worker. It checks the original WordPress identity and every reviewed field before recording one creation receipt. An early interruption still requires individual review for Trash.
+
 ## 0.5.0-alpha.12 · 2026-12-16
 
 - Export a complete JSON array or XML document from Pods Explorer. All five export formats use the same paged encoder and retain named filters, field order and labels.

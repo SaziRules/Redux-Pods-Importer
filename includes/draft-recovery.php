@@ -3,6 +3,68 @@ if (!defined('ABSPATH')) exit;
 
 /** Evidence for moving a newly imported, unchanged draft to the native Trash. */
 final class RPI_Draft_Recovery {
+    /** Record the native IDs before save_post hooks and the later Pods writes can interrupt creation. */
+    public static function create(array $job, array $item, array &$snapshot, bool $allow_live): int {
+        $uuid = $snapshot['creation']['uuid'];
+        $blog = get_current_blog_id();
+        $owner = get_current_user_id();
+        if (registered_meta_key_exists('post', RPI_Engine::CREATION_META) || registered_meta_key_exists('post', RPI_Engine::CREATION_META, $job['pod'])) {
+            return RPI_Engine::write($job['pod'], $item, $allow_live);
+        }
+        // A site's insert hooks may already own this key on a new post. Only add a new value.
+        $add_once = static function ($previous, $post_id, $key, $value) use ($uuid) {
+            if ($previous !== null || $key !== RPI_Engine::CREATION_META || $value !== $uuid) return $previous;
+            return (bool) add_post_meta($post_id, $key, $value, true);
+        };
+        $capture = static function ($meta_id, $post_id, $key, $value) use ($job, $item, &$snapshot, $uuid, $blog, $owner) {
+            if ($key !== RPI_Engine::CREATION_META || $value !== $uuid) return;
+            if (get_current_blog_id() !== $blog || get_current_user_id() !== $owner ||
+                get_post_type($post_id) !== $job['pod'] || get_post_status($post_id) !== 'draft' ||
+                get_post_field('post_name', $post_id, 'raw') !== $item['slug']) {
+                throw new RuntimeException('WordPress created the row outside its approved context. Inspect this import.');
+            }
+            if (!empty($snapshot['creation']['meta_id'])) {
+                $snapshot['creation']['ambiguous'] = true;
+                RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
+                throw new RuntimeException('WordPress reported a duplicate draft creation identifier. Inspect this row.');
+            }
+            $snapshot['record_id'] = (int)$post_id;
+            $snapshot['creation']['meta_id'] = (int)$meta_id;
+            RPI_Journal::save_snapshot($job['token'], $item['row'], $snapshot);
+        };
+        add_filter('update_post_metadata', $add_once, PHP_INT_MAX, 4);
+        add_action('added_post_meta', $capture, PHP_INT_MIN, 4);
+        try {
+            $id = RPI_Engine::write($job['pod'], $item, $allow_live, $uuid);
+            if ($snapshot['record_id'] && $id !== $snapshot['record_id']) throw new RuntimeException('The inserted draft differs from its recorded identity.');
+            return $id;
+        } finally {
+            remove_filter('update_post_metadata', $add_once, PHP_INT_MAX);
+            remove_action('added_post_meta', $capture, PHP_INT_MIN);
+        }
+    }
+
+    public static function has_identity(array $snapshot): bool {
+        return empty($snapshot['id']) && empty($snapshot['creation']['ambiguous']) && !empty($snapshot['record_id']) &&
+            (!empty($snapshot['creation']['meta_id']) || !empty($snapshot['created_draft']));
+    }
+
+    public static function verify_identity(string $type, array $snapshot): void {
+        if (!self::has_identity($snapshot) || $snapshot['status'] !== 'draft') {
+            throw new RuntimeException('There is no verified native identity for this draft creation.', 409);
+        }
+        if (!empty($snapshot['creation']['meta_id'])) {
+            $marker = get_metadata_by_mid('post', $snapshot['creation']['meta_id']);
+            if (!$marker || (int)$marker->post_id !== $snapshot['record_id'] || $marker->meta_key !== RPI_Engine::CREATION_META ||
+                $marker->meta_value !== $snapshot['creation']['uuid']) {
+                throw new RuntimeException('The original draft creation identifier changed. Inspect the record manually.', 409);
+            }
+        }
+        if (!empty($snapshot['created_draft']) && self::evidence($type, $snapshot['slug'], $snapshot['record_id'], false) !== $snapshot['created_draft']) {
+            throw new RuntimeException('The draft changed after its completed creation snapshot.', 409);
+        }
+    }
+
     private static function rows(string $sql): array {
         global $wpdb;
         $rows = $wpdb->get_results($sql, ARRAY_A);

@@ -297,12 +297,13 @@
             [...new Set([...Object.keys(snapshot.before || {}), ...Object.keys(snapshot.intended || {}), ...Object.keys(snapshot.after || {})])].map(key =>
               row(key, code(key), format(snapshot.before?.[key]), format(snapshot.intended?.[key]), format(snapshot.after?.[key]))))
             : note('There is no saved field snapshot for this row.'),
-          detail.pending?.operation === 'import' && detail.pending.row === number && snapshot?.id>0 && snapshot.expected_after && h(Fragment,null,
-            checkbox('Verify this existing update against every reviewed field.',confirmed,setConfirmed,busy),approveLive,
-            button('Verify updated row',()=>run('Verifying updated fields…',async()=>{
+          detail.pending?.operation === 'import' && detail.pending.row === number && (snapshot?.id>0 || snapshot?.can_verify_creation) && snapshot.expected_after && h(Fragment,null,
+            snapshot.can_verify_creation && h('p',null,'WordPress draft ID ',code(snapshot.record_id)),
+            checkbox(snapshot.can_verify_creation ? 'Verify this created draft against every reviewed field.' : 'Verify this existing update against every reviewed field.',confirmed,setConfirmed,busy), !snapshot.can_verify_creation && approveLive,
+            button(snapshot.can_verify_creation ? 'Verify created draft' : 'Verify updated row',()=>run('Verifying imported fields…',async()=>{
               await api('reconcile',{body:{token:detail.token,row:number,confirm:true,allow_live:allowLive}});
               await refresh(detail.token);
-            }),busy || !confirmed || (needsLive && !allowLive))),
+            }),busy || !confirmed || (!snapshot.can_verify_creation && needsLive && !allowLive))),
           detail.pending?.operation === 'rollback' && detail.pending.row === number && h(Fragment, null,
             checkbox(createdRow ? 'Check this draft against the saved import.' : 'Compare the saved record with its before-import values.', confirmed, setConfirmed, busy), !createdRow && approveLive,
             createdRow && button('Retry moving unchanged draft to Trash', () => rollback(number, false, true), busy || !confirmed),

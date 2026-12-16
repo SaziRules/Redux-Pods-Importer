@@ -17,13 +17,15 @@ final class RPI_Recovery {
         $expected = [];
         foreach ($item['changes'] as $key=>$change) $expected[$key] = $change['after'];
         ksort($expected);
-        return [
+        $snapshot = [
             'expected_after'=>$expected,'before_storage'=>$storage,
             'id' => $item['id'], 'record_id' => $item['id'], 'slug' => $item['slug'], 'status' => $item['status'] ?? null,
             'schema_hash' => $item['schema_hash'] ?? null, 'before' => $before,
             'intended' => $fields['core'] + $fields['data'] + $fields['seo'], 'after' => null,
             'fields' => array_map('array_keys', $fields),
         ];
+        if ($item['action'] === 'create') $snapshot['creation'] = ['uuid'=>wp_generate_uuid4()];
+        return $snapshot;
     }
 
     public static function supported(array $snap, array $schema): bool {
@@ -69,20 +71,22 @@ final class RPI_Recovery {
         return $snapshot;
     }
 
-    public static function verify_update(string $type,array $snapshot,bool $allow_live): array {
-        if (empty($snapshot['id']) || empty($snapshot['expected_after']) || !isset($snapshot['before_storage'])) {
-            throw new RuntimeException('A reviewed existing-record update with its saved expected values is required.',409);
+    public static function verify_outcome(string $type,array $snapshot,bool $allow_live): array {
+        $id = $snapshot['record_id'] ?? $snapshot['id'];
+        if (!$id || empty($snapshot['expected_after']) || !isset($snapshot['before_storage'])) {
+            throw new RuntimeException('A saved native identity and reviewed values are required.',409);
         }
-        self::identity($type,$snapshot);
-        if (!current_user_can('edit_post',$snapshot['id'])) throw new RuntimeException('Edit permission required.',403);
+        self::identity($type, ['id'=>$id] + $snapshot);
+        if (!current_user_can('edit_post',$id)) throw new RuntimeException('Edit permission required.',403);
+        if (!$snapshot['id']) RPI_Draft_Recovery::verify_identity($type,$snapshot);
         if (in_array($snapshot['status'],RPI_Engine::LIVE_STATUSES,true) && !$allow_live) throw new RuntimeException('Confirm inspection of this live update.',403);
         $schema = RPI_Engine::schema($type);
         if (hash('sha256',serialize($schema))!==$snapshot['schema_hash']) throw new RuntimeException('The reviewed schema has changed.',409);
         $item = [];
         foreach ($snapshot['fields'] as $group=>$keys) $item[$group] = array_fill_keys($keys,true);
-        $values = RPI_Engine::values($type,$snapshot['id'],$item,$schema);
+        $values = RPI_Engine::values($type,$id,$item,$schema);
         if ($values!==$snapshot['expected_after']) throw new RuntimeException('Some mapped values differ from the reviewed outcome. Inspect the partial record.',409);
-        $storage = RPI_Engine::storage($snapshot['id'],$item,$schema);
+        $storage = RPI_Engine::storage($id,$item,$schema);
         if (isset($snapshot['after_storage']) && $storage!==$snapshot['after_storage']) throw new RuntimeException('Physical field storage changed after the saved verification.',409);
         foreach ($item['data'] as $key=>$_) {
             $value = $values[$key];

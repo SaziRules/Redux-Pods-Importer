@@ -1,6 +1,6 @@
 # Redux Pods Importer
 
-**0.5.0-alpha.18 · Large imports, selective exports and recoverable jobs.** A self-contained WordPress admin plugin from Redux Marketing for importing tabular content into existing, meta-backed Pods custom post types. The approved backup population passed private staging. The preceding alpha.9 ZIP passed the MariaDB and authenticated Chromium suite. Hosted Elementor template placement remains open. [Implementation report](docs/IMPLEMENTATION-REPORT.md) · [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
+**0.5.0-alpha.18 · Large imports, selective exports and recoverable jobs.** A self-contained WordPress admin plugin from Redux Marketing for importing tabular content into existing, meta-backed Pods custom post types. The approved backup population passed private staging. The preceding alpha.9 ZIP passed the MariaDB and authenticated Chromium suite. [Implementation report](docs/IMPLEMENTATION-REPORT.md) · [Test results](docs/TEST-RESULTS.md) · [Acceptance report](docs/RELEASE-ACCEPTANCE.md)
 
 All six importer screens suppress WordPress announcements, update nags and promotional panels. The native WordPress sidebar and toolbar remain available beside the Redux workspace. Upload, mapping, history and settings share a blue-to-red gradient and compact controls. [Desktop upload](docs/screenshots/upload-desktop.jpg) · [Mobile upload](docs/screenshots/upload-mobile.jpg) · [Field mapping](docs/screenshots/mapping-desktop.jpg)
 

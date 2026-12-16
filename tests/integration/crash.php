@@ -4,6 +4,7 @@ if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/bootstrap.php';
 require __DIR__ . '/rest-client.php';
 require __DIR__ . '/fixture.php';
+require_once WP_PLUGIN_DIR . '/redux-pods-importer/includes/receipt-audit.php';
 
 if (($argv[1] ?? '') === 'worker') {
     [$route, $payload, $slug, $title, $phase] = json_decode(fgets(STDIN), true, 8, JSON_THROW_ON_ERROR);
@@ -30,7 +31,17 @@ if (($argv[1] ?? '') === 'worker') {
         add_action('update_option_'.$option, static function ($old,$snapshot) use ($pause) {
             if (!empty($snapshot['created_draft'])) $pause();
         }, 10, 2);
-    } elseif ($route==='rollback') {
+    } elseif ($phase === 'recovered-before-receipt') {
+        add_filter('pre_update_option_'.RPI_Journal::key($payload['token']).'_log', static function ($job) use ($pause) {
+            if ($job['status'] !== 'interrupted' && empty($job['pending'])) $pause();
+            return $job;
+        });
+    } elseif ($phase === 'partial-recovery') {
+        // Stop after the restored Pods field is durable and before WordPress restores the title.
+        add_action('updated_post_meta', static function ($meta_id, $id, $key, $value) use ($slug, $pause) {
+            if ($key === 'attribute_02' && $value === 'Original attribute' && get_post_field('post_name', $id, 'raw') === $slug) $pause();
+        }, 10, 4);
+    } elseif ($route==='rollback' || $phase==='mixed') {
         // WordPress persisted the post columns; interrupt before the restored SEO value reaches postmeta.
         add_filter('update_post_metadata',static function ($previous,$id,$key) use ($slug,$pause) {
             if ($key==='_yoast_wpseo_metadesc' && get_post_field('post_name',$id,'raw')===$slug) $pause();
@@ -44,7 +55,8 @@ if (($argv[1] ?? '') === 'worker') {
     $request = new WP_REST_Request('POST');
     $request->set_header('content-type', 'application/json');
     $request->set_body(wp_json_encode($payload));
-    RPI_REST::$route($request);
+    $method = str_replace('-', '_', $route);
+    RPI_REST::$method($request);
     throw new RuntimeException('Expected to reach the native post-save checkpoint.');
 }
 
@@ -65,7 +77,88 @@ function rpi_kill_during_save(array $owner, string $route, array $payload, strin
     }
 }
 
+function rpi_test_mixed_recovery(array $owner, bool $rollback): void {
+    $slug = 'partial-update-' . bin2hex(random_bytes(4));
+    $before = ['post_type'=>'lab_campus','post_name'=>$slug,'post_status'=>'publish','post_title'=>'Original '.$slug,'post_content'=>'Existing body'];
+    $id = wp_insert_post($before, true);
+    rpi_expect(!is_wp_error($id), 'Seed published post');
+    update_post_meta($id,'attribute_02','Original attribute');
+    update_post_meta($id,'_yoast_wpseo_metadesc','Original SEO');
+    update_post_meta($id,'_elementor_data','Protected fixture');
+    $identity = get_post($id);
+    $record = ['slug'=>$slug,'title'=>'Updated '.$slug,'field'=>'Imported attribute','seo'=>'Imported SEO'];
+    $suffix = wp_insert_post(['post_type'=>'lab_campus','post_name'=>$slug.'-last','post_title'=>'Original suffix','post_status'=>'draft']);
+    $records = $rollback ? [$record] : [$record, ['slug'=>$slug.'-last','title'=>'Changed suffix','field'=>'Unused','seo'=>'Unused']];
+    $source = rpi_response(rpi_http('upload',$owner,null,rpi_fixture_csv($records)), 'Upload mixed update');
+    $plan = rpi_review_and_stage($owner,['source'=>$source['token'],'pod'=>'lab_campus',
+        'mapping'=>['post_name'=>'slug','post_title'=>'title','attribute_02'=>'field','seo_description'=>'seo'], 'options'=>['mode'=>'update']]);
+    $key = ['token'=>$plan['token'],'row'=>2];
+    $execute = ['token'=>$plan['token'],'cursor'=>0,'confirm'=>true,'allow_live'=>true];
+    if ($rollback) rpi_response(rpi_http('execute',$owner,$execute), 'Seed completed update');
+    rpi_kill_during_save($owner, $rollback ? 'rollback' : 'execute', $rollback ? $key+['confirm'=>true,'allow_live'=>true] : $execute,
+        $slug, '', 'mixed');
+    $other = wp_insert_user(['user_login'=>'mixed-owner-'.bin2hex(random_bytes(4)), 'user_pass'=>wp_generate_password(),'role'=>'administrator']);
+    $other_session = rpi_session($other);
+    wp_set_current_user((int)get_user_by('login','labadmin')->ID);
+    rpi_expect(rpi_http('partial-review',$other_session,$key)[0]===404,'Another owner read the partial review.');
+    $digest = rpi_content_digest();
+    $review = rpi_response(rpi_http('partial-review',$owner,$key),'Review mixed native record');
+    $states = $rollback ? ['attribute_02'=>'original','post_title'=>'original','seo_description'=>'restore']
+        : ['attribute_02'=>'restore','post_title'=>'restore','seo_description'=>'original'];
+    rpi_expect($review['fields']===$states && $review['approval'] && $review['live'], 'Wrong physical field classification: '.wp_json_encode($review['fields']));
+    $apply = $key+['approval'=>$review['approval'],'expires'=>$review['expires'],'confirm'=>true];
+    rpi_expect(rpi_http('partial-restore',$owner,$apply)[0]===403, 'Live update was recoverable without consent.');
+    rpi_expect(rpi_http('partial-restore',$owner,array_merge($apply,['approval'=>'stale','allow_live'=>true]))[0]===409, 'Modified signature accepted.');
+    rpi_expect($digest===rpi_content_digest(), 'Preview or refused confirmation changed native content.');
+    update_post_meta($id,'_yoast_wpseo_metadesc','Editor change');
+    $edited = rpi_content_digest();
+    $conflict = rpi_response(rpi_http('partial-review',$owner,$key),'Review independent change');
+    rpi_expect($conflict['fields']['seo_description']==='conflict' && !$conflict['approval'], 'Conflicting content was eligible.');
+    $apply['allow_live'] = true;
+    rpi_expect(rpi_http('partial-restore',$owner,$apply)[0]===409 && $edited===rpi_content_digest(),'Overwrote a later editor change.');
+    update_post_meta($id,'_yoast_wpseo_metadesc',$rollback ? 'Imported SEO' : 'Original SEO');
+    if (!$rollback) {
+        rpi_kill_during_save($owner,'partial-restore',$apply,$slug,'','partial-recovery');
+        $next = rpi_response(rpi_http('partial-review',$owner,$key),'Review after killing the recovery worker');
+        rpi_expect($next['fields']===['attribute_02'=>'original','post_title'=>'restore','seo_description'=>'original'],'Lost the partial restore position.');
+        rpi_expect(rpi_http('partial-restore',$owner,$apply)[0]===409,'Original review survived a partial native restore.');
+        update_post_meta($id,'_yoast_wpseo_metadesc','Imported SEO');
+        $conflict = rpi_response(rpi_http('partial-review',$owner,$key),'Review previously untouched field');
+        rpi_expect($conflict['fields']['seo_description']==='conflict' && !$conflict['approval'],'Recovery expanded to an unapproved field.');
+        update_post_meta($id,'_yoast_wpseo_metadesc','Original SEO');
+        $apply['approval'] = $next['approval'];
+        $apply['expires'] = $next['expires'];
+    }
+    // The final content writes can also survive while the terminal journal save is lost.
+    rpi_kill_during_save($owner,'partial-restore',$apply,$slug,'','recovered-before-receipt');
+    $last = rpi_response(rpi_http('partial-review',$owner,$key),'Review restored row before receipt');
+    rpi_expect(array_unique(array_values($last['fields']))===['original'] && $last['approval'], 'Lost fully restored state.');
+    $apply['approval'] = $last['approval'];
+    $apply['expires'] = $last['expires'];
+    $restored_digest = rpi_content_digest();
+    $done = rpi_response(rpi_http('partial-restore',$owner,$apply),'Finish selective recovery');
+    rpi_expect($restored_digest === rpi_content_digest(), 'Finalizing the receipt rewrote the native record.');
+    rpi_expect($done['cursor']===1 && $done['status']===($rollback ? 'completed' : 'stopped') && !$done['pending'] &&
+        $done['results'][0]['status']===($rollback ? 'updated' : 'aborted') && $done['results'][0]['rolled_back'], 'Wrong terminal receipt.');
+    clean_post_cache($id);
+    $post = get_post($id);
+    foreach (['post_title','post_name','post_status','post_content','guid','post_date','post_date_gmt'] as $field) {
+        rpi_expect($post->$field===$identity->$field,'Changed original '.$field);
+    }
+    rpi_expect(get_post_meta($id,'attribute_02',true)==='Original attribute' && get_post_meta($id,'_yoast_wpseo_metadesc',true)==='Original SEO' &&
+        get_post_meta($id,'_elementor_data',true)==='Protected fixture' && get_post_field('post_title',$suffix,'raw')==='Original suffix','Partial recovery read-back failed.');
+    $digest = rpi_content_digest();
+    $retry = rpi_response(rpi_http('partial-restore',$owner,$apply),'Retry completed recovery');
+    rpi_expect($retry['results']===$done['results'] && $digest===rpi_content_digest(),'Recovery replay touched content or duplicated the receipt.');
+    $audit = RPI_Receipt_Audit::page($key['token'],0,1);
+    rpi_expect($audit['rows'][0]['status']==='matched' && $audit['rows'][0]['basis']==='before','Recovered receipt failed independent audit.');
+    rpi_response(rpi_http('forget',$owner,['token'=>$key['token'],'confirm'=>true]), 'Remove test history');
+    echo 'PASS native mixed '.($rollback ? 'rollback' : 'update and interrupted recovery').", editor conflicts, protected values, receipt and replay\n";
+}
+
 $owner = rpi_session((int) get_user_by('login', 'labadmin')->ID);
+foreach ([false,true] as $restore) rpi_test_mixed_recovery($owner, $restore);
+if (($argv[1] ?? '') === 'mixed-only') exit;
 foreach (['unmarked', 'collision', 'create', 'partial', 'replaced', 'final', 'update', 'rollback'] as $case) {
     $creating = !in_array($case, ['update','rollback'], true);
     $slug = 'crash-' . $case . '-' . bin2hex(random_bytes(4));

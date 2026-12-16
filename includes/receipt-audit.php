@@ -35,7 +35,8 @@ final class RPI_Receipt_Audit {
         $id = (int)$receipt['id'];
         $created = $receipt['status'] === 'created';
         $restored = !empty($receipt['rolled_back']);
-        if ((!$created && $receipt['status'] !== 'updated') || !$id || (int)($snapshot['record_id'] ?? 0) !== $id ||
+        $aborted = $receipt['status'] === 'aborted' && $restored && !empty($receipt['partial_recovery']);
+        if ((!$created && !$aborted && $receipt['status'] !== 'updated') || !$id || (int)($snapshot['record_id'] ?? 0) !== $id ||
             ($created ? (int)$snapshot['id'] !== 0 : (int)$snapshot['id'] !== $id) || $snapshot['slug'] !== $receipt['slug']) {
             throw new RuntimeException('The receipt and its saved identity differ.');
         }

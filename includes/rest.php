@@ -11,7 +11,7 @@ final class RPI_REST {
         $routes = [
             'pods' => ['GET', 'discover'], 'schema' => ['GET', 'schema'], 'upload' => ['POST', 'upload'],
             'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'export-presets'=>['POST','export_presets'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
-            'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'edit-import'=>['POST','edit_import'], 'rollback-review'=>['POST','rollback_review'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
+            'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'edit-import'=>['POST','edit_import'], 'partial-review'=>['POST','partial_review'], 'partial-restore'=>['POST','partial_restore'], 'rollback-review'=>['POST','rollback_review'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
         foreach ($routes as $path => [$method, $fn]) {
             register_rest_route('redux-importer/v1', '/' . $path, [
@@ -512,6 +512,10 @@ final class RPI_REST {
         $job['results'] = RPI_Journal::results($job,$offset,$limit);
         $job['result_offset'] = $offset;
         unset($job['latest_receipt']);
+        if (isset($job['pending']['partial_fields'])) {
+            $job['pending']['partial_restore_started'] = true;
+            unset($job['pending']['partial_fields']);
+        }
         if (!empty($job['background']) && in_array($job['status'], ['running','interrupted'], true)) {
             $work = RPI_Work::state($job['token']);
             $job['queue_state'] = $work['state']??'unavailable';
@@ -566,7 +570,7 @@ final class RPI_REST {
                 if (!empty($receipt['reconciled'])) return self::history_detail($job);
             }
             $pending = $job['pending']??[];
-            if ($job['status']!=='interrupted' || ($pending['operation']??'')!=='import' || ($pending['row']??0)!==$row
+            if (isset($pending['partial_fields']) || $job['status']!=='interrupted' || ($pending['operation']??'')!=='import' || ($pending['row']??0)!==$row
                 || $row!==$job['cursor']+2) throw new RuntimeException('Verify the pending import row at its saved cursor.',409);
             $snapshot = RPI_Journal::snapshot($job['token'],$row);
             if ($snapshot['id']!==$pending['id'] || $snapshot['slug']!==$pending['slug']) throw new RuntimeException('The pending identity and recovery snapshot differ.',409);
@@ -582,6 +586,62 @@ final class RPI_REST {
             $job['cursor']++;
             $job['pending'] = null;
             $job['status'] = $held ? 'running' : 'stopped';
+            RPI_Journal::save($job);
+            return self::history_detail($job);
+        });
+    }
+
+    public static function partial_review($request): array {
+        $data = $request->get_json_params();
+        $row = $data['row'] ?? null;
+        if (!is_int($row) || $row < 2) throw new RuntimeException('Choose the interrupted source row.');
+        $job = RPI_Journal::require_job($data['token'] ?? null);
+        $review = RPI_Schema::read_only(static fn() => RPI_Partial_Recovery::inspect($job, $row));
+        $expires = time() + 900;
+        return ['row'=>$row, 'fields'=>$review['states'], 'current'=>$review['snap']['after'], 'expires'=>$expires,
+            'live'=>in_array($review['snap']['status'], RPI_Engine::LIVE_STATUSES, true),
+            'approval'=>$review['eligible'] ? RPI_Partial_Recovery::signature($job['token'], $row, $expires, $review['evidence']) : null];
+    }
+
+    public static function partial_restore($request): array {
+        $data = $request->get_json_params();
+        $row = $data['row'] ?? null;
+        if (!is_int($row) || $row < 2 || ($data['confirm'] ?? false) !== true) throw new RuntimeException('Review and confirm this row.');
+        return RPI_Journal::locked(static function () use ($data, $row) {
+            $job = RPI_Journal::require_job($data['token'] ?? null);
+            $token = $job['token'];
+            $receipt = RPI_Journal::results($job, $row - 2, 1)[0] ?? [];
+            if (!empty($receipt['partial_recovery']) && !empty($receipt['rolled_back'])) return self::history_detail($job);
+            $review = RPI_Schema::read_only(static fn() => RPI_Partial_Recovery::inspect($job, $row));
+            $snap = $review['snap'];
+            $expires = $data['expires'] ?? null;
+            if (!$review['eligible'] || !is_int($expires) || $expires <= time() || !is_string($data['approval'] ?? null) ||
+                !hash_equals(RPI_Partial_Recovery::signature($token, $row, $expires, $review['evidence']), $data['approval'])) {
+                throw new RuntimeException('The recovery review changed or expired. Inspect the current fields again.', 409);
+            }
+            if (in_array($snap['status'], RPI_Engine::LIVE_STATUSES, true) && ($data['allow_live'] ?? false) !== true) {
+                throw new RuntimeException('Confirm recovery of this live record.', 403);
+            }
+            $import = $job['pending']['operation'] === 'import';
+            if (!$import && (($receipt['status'] ?? '') !== 'updated' || $receipt['id'] !== $snap['id'] || $receipt['slug'] !== $snap['slug'])) {
+                throw new RuntimeException('The original updated receipt is unavailable.', 409);
+            }
+            RPI_Journal::flush_receipt($job);
+            $job['pending']['partial_fields'] = $review['writes'];
+            RPI_Journal::save($job);
+            if ($import) RPI_Work::remove($token);
+            RPI_Recovery::restore($job['pod'], $snap, $review['restore']);
+            if ($import) {
+                $receipt = ['row'=>$row, 'id'=>$snap['id'], 'slug'=>$snap['slug'], 'status'=>'aborted'];
+                $job['cursor']++;
+            }
+            $receipt['message'] = RPI_SEO_Index::receipt('Interrupted row restored to its original mapped values.', $snap['id'], $snap['fields']['seo'], $snap['status']);
+            $receipt['partial_recovery'] = true;
+            $receipt['rolled_back'] = true;
+            $receipt['can_rollback'] = false;
+            $job['status'] = !$import && ($job['pending']['previous_status'] ?? '') === 'completed' ? 'completed' : 'stopped';
+            $job['pending'] = null;
+            RPI_Journal::record($job, $receipt);
             RPI_Journal::save($job);
             return self::history_detail($job);
         });

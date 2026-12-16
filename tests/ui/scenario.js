@@ -319,6 +319,18 @@ window.testSection = async function testSection(section, calls, capture, measure
     await click('Verify updated row');
     await wait(()=>root.textContent.includes('Mapped values verified after interruption.'),'verified update receipt');
     await click('Back to history');
+    const mixed=await wait(()=>[...root.querySelectorAll('tr')].find(el=>el.textContent.includes('Partial native update')),'mixed update');
+    mixed.querySelector('[aria-label="Inspect import"]').click();
+    await click('Inspect pending row');
+    await click('Review interrupted fields');
+    await wait(()=>root.textContent.includes('At original value') && root.textContent.includes('At reviewed import value'),'field comparison');
+    assert(button('Confirm field recovery')?.disabled,'Partial restore skipped individual approval');
+    await check('Restore this row and stop the remaining import');
+    assert(button('Confirm field recovery')?.disabled,'Partial restore skipped live consent');
+    await check('Allow changes to this live record');
+    await click('Confirm field recovery');
+    await wait(()=>root.textContent.includes('Interrupted row restored to its original mapped values.'),'restored interrupted row');
+    await click('Back to history');
     const draft=await wait(()=>[...root.querySelectorAll('tr')].find(el=>el.textContent.includes('Pending created draft')),'interrupted creation');
     draft.querySelector('[aria-label="Inspect import"]').click();
     await click('Inspect pending row');

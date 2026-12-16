@@ -16,6 +16,14 @@ Open Import History and select the import. A completed row has its CSV row numbe
 
 The importer records each row's intent and before image before invoking any content writer. An interrupted journal identifies the row and operation whose outcome is uncertain. Inspect the saved snapshot, actual WordPress fields and native Pods values. Re-run preflight on remaining rows only after establishing which values were persisted. An import that fails while creating a draft may leave a draft identifiable by its requested slug or by the post ID in the error message. Retain that record for review.
 
+## Recover a partially updated record
+
+In **Import History**, inspect the pending row and choose **Review interrupted fields**. The table shows the current native value of each mapped field and whether it matches the original value, matches the reviewed import or conflicts with both. Review is available for an existing record interrupted during import or rollback. The original identity, schema and edit permissions must still match.
+
+A signed review expires after fifteen minutes. **Confirm field recovery** restores only the eligible fields still at the reviewed value. A live record requires separate consent. A conflict in any mapped field blocks the entire operation. This path supports reversible core, scalar Pods and Yoast fields with sufficient original storage evidence. A row containing a relationship or media selection requires individual inspection. If the worker stops during recovery, refresh the comparison. Once all fields match their logical and physical before-images, confirmation can finish the receipt without writing content.
+
+Recovering an interrupted import records the row as `aborted` and stops its remaining work. Recovering an interrupted rollback marks the original update receipt as restored. The receipt audit independently checks the original values in both cases. Previously completed rows retain their own receipts.
+
 ## Verify an interrupted draft creation
 
 In **Import History**, inspect the pending row. When WordPress recorded an identifiable creation, the panel shows the original draft ID. Compare its fields, select the verification checkbox and choose **Verify created draft**. The importer checks the original ID, type, draft status, slug, schema, permissions, relationship targets and each expected field. A successful check records one creation receipt. Foreground jobs stop. A background job with retained rows waits for separate approval to continue. Repeating the check returns the same receipt. A partial write, missing identity or replaced identifier requires manual review. A matching slug alone cannot establish that this import created the draft.

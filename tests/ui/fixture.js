@@ -100,6 +100,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
   if (window.fixtureRollbackPage) Object.assign(job,{cursor:3,total:3,results:[record,{...record,row:3,slug:'recent-edit'},created]});
   const interrupted = {...job,token:'pending-update',status:'interrupted',cursor:0,results:[],
     pending:{operation:'import',row:2,id:record.id,slug:record.slug}};
+  const mixed = {...interrupted,token:'partial-update',name:'Partial native update'};
   const pendingDraft = {...interrupted,token:'pending-create',name:'Pending created draft',total:2,background:true,
     pending:{operation:'import',row:2,id:0,slug:'new-course'}};
   const suggestions = { post_name: 'slug', heading: 'headline' };
@@ -259,7 +260,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
       return ok({ done: json.cursor === 1, stopped: false, cursor: json.cursor + 1, total: 2, results });
     }
     if (route === 'history') {
-      const jobs = section==='history' ? (deletedJob ? [interrupted,pendingDraft] : [job,interrupted,pendingDraft]) : [job];
+      const jobs = section==='history' ? (deletedJob ? [interrupted,pendingDraft,mixed] : [job,interrupted,pendingDraft,mixed]) : [job];
       if (!url.searchParams.has('token')) return ok({ jobs });
       const detail=jobs.find(entry=>entry.token===url.searchParams.get('token')) || job;
       if (detail===pendingDraft && url.searchParams.has('row')) return ok({...detail,snapshot:{
@@ -275,6 +276,14 @@ window.installFixture = function installFixture(root, section, advanced = false)
           }
         });
       return ok(detail);
+    }
+    if (route==='partial-review' && json.token===mixed.token && json.row===2) {
+      return ok({row:2,fields:{heading:'restore',seo_title:'original'},current:{heading:'Studio practice',seo_title:'Prior title'},approval:'mixed-signature',expires:4999999999,live:true});
+    }
+    if (route==='partial-restore' && json.token===mixed.token) {
+      if (json.row!==2 || !json.confirm || !json.allow_live || json.approval!=='mixed-signature' || json.expires!==4999999999) throw Error('Missing recovery review or consent');
+      Object.assign(mixed,{pending:null,status:'stopped',cursor:1,results:[{...record,status:'aborted',rolled_back:true,message:'Interrupted row restored to its original mapped values.'}]});
+      return ok(mixed);
     }
     if (route==='reconcile') {
       if (json.token===pendingDraft.token) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.19
+
+- Review native fields in an interrupted update or rollback and restore eligible differences after explicit confirmation.
+- Preserve the remaining recovery intent across a second worker interruption and audit the terminal receipt against the original row.
+
 ## 0.5.0-alpha.18
 
 Audit completed or stopped imports from WP-CLI with row-level native comparisons, separate SEO index notices, reference checks and an optional strict exit status. Restored rows use their own before image or Trash fingerprint. Older receipts report which evidence is available.

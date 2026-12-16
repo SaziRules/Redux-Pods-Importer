@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.18` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.19` · Local development candidate
+
+Alpha.19 adds a signed, per-field recovery review for interrupted existing-record imports and rollbacks. It checks native values and physical storage, requires fresh live-record consent, and verifies the entire original row before finalizing the receipt. [Recovery guide](RECOVERY.md)
 
 The alpha.18 ZIP passed the 33-stage fresh WordPress and SQLite suite and the native WebKit History workflow. The approved private staging population passed. All six original published service identities survived. The importer updated five matched services and created ten draft areas and seventy draft children. The operator excluded the unmatched service source row and all ten children that referenced it. The public site received no test writes. [Staging evidence](RELEASE-ACCEPTANCE.md)
 
@@ -48,4 +50,4 @@ The staging clone restored 60 tables and 16,808 rows from the immutable Redux La
 
 The synthetic three-destination fixture separately exercises six updates and ninety creates with 4,292 native values, including 160 relationships. The real WordPress 7.2 lab runs PHP 8.2.29, Pods 3.3.9.2, Yoast 29.0 and the WordPress SQLite integration. The alpha.9 ZIP passed all 27 stages on a fresh installation with a disk-backed database, including background scheduling, selective rollback and crash recovery. Alpha.11 passed all 28 fresh-install stages on the local WordPress 7.2 database. The published alpha.9 ZIP passed on WordPress 6.8.3, PHP 8.2.29 and MariaDB 10.11.11 with Pods 3.3.9.2 and Yoast 25.8. Authenticated desktop and mobile Chromium exercised native HTTP upload, review, execution, report download, editing and deletion. The packaged SHA-256 matched the local build. [GitHub acceptance run](https://github.com/SaziRules/Redux-Pods-Importer/actions/runs/49803778299) [Test ledger](TEST-RESULTS.md)
 
-The installed Ultimate CSV Importer Free 9.3.4 workflow and the documented premium feature catalog supplied the comparison. Premium-only workflows remain separately identified in the register. Open areas include recovery of mixed writes and draft creations without durable identity, recurring imports and scheduled exports, binary XLS, remote media acquisition, additional connection types, additional WordPress field and content adapters, WooCommerce, and full-site migration and restore. [Feature-by-feature register](FEATURE-PARITY.md) · [Roadmap](ROADMAP.md)
+The installed Ultimate CSV Importer Free 9.3.4 workflow and the documented premium feature catalog supplied the comparison. Premium-only workflows remain separately identified in the register. Open areas include partial relationship writes and draft creations without durable identity, recurring imports and scheduled exports, binary XLS, remote media acquisition, additional connection types, additional WordPress field and content adapters, WooCommerce, and full-site migration and restore. [Feature-by-feature register](FEATURE-PARITY.md) · [Roadmap](ROADMAP.md)

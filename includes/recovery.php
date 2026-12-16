@@ -2,6 +2,7 @@
 if (!defined('ABSPATH')) exit;
 
 require_once __DIR__ . '/draft-recovery.php';
+require_once __DIR__ . '/partial-recovery.php';
 
 /** Restores the logical values of mapped fields on existing records, under the importer lock. */
 final class RPI_Recovery {
@@ -54,7 +55,7 @@ final class RPI_Recovery {
         return true;
     }
 
-    private static function identity(string $type, array $snap): void {
+    public static function identity(string $type, array $snap): void {
         $post = get_post($snap['id']);
         if (!$post || $post->post_type !== $type || $post->post_name !== $snap['slug'] || $post->post_status !== $snap['status']) {
             throw new RuntimeException('Post identity or status has changed. Review the snapshot manually.', 409);
@@ -155,13 +156,16 @@ final class RPI_Recovery {
                         unset($seo[$key]);
                     }
                 }
-                $saved = wp_update_post(wp_slash(['ID' => $id] + RPI_Engine::post_fields($restore['core'],$seo)), true);
-                if (is_wp_error($saved) || (int)$saved !== $id) throw new RuntimeException('WordPress could not restore the core fields.');
+                if ($restore['core'] || $seo) {
+                    $saved = wp_update_post(wp_slash(['ID' => $id] + RPI_Engine::post_fields($restore['core'],$seo)), true);
+                    if (is_wp_error($saved) || (int)$saved !== $id) throw new RuntimeException('WordPress could not restore the core fields.');
+                }
             }
         });
         self::identity($type, $snap);
-        if (RPI_Engine::values($type, $id, $restore) !== $snap['before'] ||
-            (isset($snap['after_storage']) && RPI_Engine::storage($id,$restore,RPI_Engine::schema($type))!==$snap['before_storage'])) {
+        $all_fields = array_map(static fn($keys) => array_fill_keys($keys, true), $snap['fields']);
+        if (RPI_Engine::values($type, $id, $all_fields) !== $snap['before'] ||
+            (isset($snap['after_storage']) && RPI_Engine::storage($id,$all_fields,RPI_Engine::schema($type))!==$snap['before_storage'])) {
             throw new RuntimeException('Restored values differ from the saved snapshot.');
         }
     }

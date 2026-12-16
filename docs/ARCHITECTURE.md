@@ -82,3 +82,7 @@ Pods Explorer writes fragments to its download sink. WP-CLI loads the same colum
 ## Receipt audits
 
 WP-CLI reads terminal owner-bound journals in pages of 50. Each page discovers the current authorized schema and checks field ownership before querying saved destinations. It compares the current native result with the applicable after or restored before image. Old snapshots without physical metadata fingerprints retain logical comparison only. References are resolved from both the saved and current selections because Pods can hide a trashed target in its getter. Input CSV provenance, unrelated site data and frontend rendering require independent evidence. The command never repairs a record or changes a receipt.
+
+## Mixed native updates
+
+An interrupted update can contain both original and imported values. A per-owner, per-site HMAC binds the source row, checkpoint, operation, current logical and physical evidence, and review expiry. Under the importer lock the server repeats the inspection and saves the eligible field fingerprints before the first restoring write. A retry can only shrink that selection. Each field must match its original logical and physical state, a saved after-image or an unambiguous reviewed literal. Mixed reference rows require separate storage evidence. A successful recovery reads back the entire before-image. The journal commits the terminal receipt and cursor together.

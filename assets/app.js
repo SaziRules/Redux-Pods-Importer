@@ -117,11 +117,13 @@
     const [deleting,setDeleting] = useState(false);
     const [batch,setBatch] = useState(null);
     const [chosen,setChosen] = useState([]);
+    const [partial,setPartial] = useState(null);
     const [allowLive, setAllowLive] = useState(false);
     const [confirmed, setConfirmed] = useState(false);
 
     function resetSelection() {
       setSelectedRow(null);
+      setPartial(null);
       setBatch(null);
       setChosen([]);
       setDeleting(false);
@@ -168,6 +170,26 @@
       run(verifyRestored ? 'Verifying restored fields…' : 'Restoring row…', async () => {
         await api('rollback', {body: {token: detail.token, row: number, confirm: true, allow_live: allowLive, verify_restored: verifyRestored, trash_draft: createdRow, retry_trash: retryTrash}});
         await refresh(detail.token);
+      });
+    }
+    function reviewPartial() {
+      run('Comparing interrupted fields…', async () => {
+        setConfirmed(false);
+        setAllowLive(false);
+        setPartial(await api('partial-review', {body:{token:detail.token, row:number}}));
+      });
+    }
+    function restorePartial() {
+      run('Restoring interrupted row…', async () => {
+        try {
+          await api('partial-restore', {body:{token:detail.token, row:number, confirm:true, allow_live:allowLive,
+            approval:partial.approval, expires:partial.expires}});
+          await refresh(detail.token);
+        } finally {
+          setPartial(null);
+          setConfirmed(false);
+          setAllowLive(false);
+        }
       });
     }
     function reviewRollback() {
@@ -300,17 +322,29 @@
             [...new Set([...Object.keys(snapshot.before || {}), ...Object.keys(snapshot.intended || {}), ...Object.keys(snapshot.after || {})])].map(key =>
               row(key, code(key), format(snapshot.before?.[key]), format(snapshot.intended?.[key]), format(snapshot.after?.[key]))))
             : note('There is no saved field snapshot for this row.'),
-          detail.pending?.operation === 'import' && detail.pending.row === number && (snapshot?.id>0 || snapshot?.can_verify_creation) && snapshot.expected_after && h(Fragment,null,
+          !partial && !detail.pending?.partial_restore_started && detail.pending?.operation === 'import' && detail.pending.row === number && (snapshot?.id>0 || snapshot?.can_verify_creation) && snapshot.expected_after && h(Fragment,null,
             snapshot.can_verify_creation && h('p',null,'WordPress draft ID ',code(snapshot.record_id)),
             checkbox(snapshot.can_verify_creation ? 'Verify this created draft against every reviewed field.' : 'Verify this existing update against every reviewed field.',confirmed,setConfirmed,busy), !snapshot.can_verify_creation && approveLive,
             button(snapshot.can_verify_creation ? 'Verify created draft' : 'Verify updated row',()=>run('Verifying imported fields…',async()=>{
               await api('reconcile',{body:{token:detail.token,row:number,confirm:true,allow_live:allowLive}});
               await refresh(detail.token);
             }),busy || !confirmed || (!snapshot.can_verify_creation && needsLive && !allowLive))),
-          detail.pending?.operation === 'rollback' && detail.pending.row === number && h(Fragment, null,
+          !partial && !detail.pending?.partial_restore_started && detail.pending?.operation === 'rollback' && detail.pending.row === number && h(Fragment, null,
             checkbox(createdRow ? 'Check this draft against the saved import.' : 'Compare the saved record with its before-import values.', confirmed, setConfirmed, busy), !createdRow && approveLive,
             createdRow && button('Retry moving unchanged draft to Trash', () => rollback(number, false, true), busy || !confirmed),
             button(createdRow ? 'Verify draft in Trash' : 'Verify restored row', () => rollback(number, true), busy || !confirmed || (!createdRow && needsLive && !allowLive))),
+          snapshot?.id > 0 && detail.pending?.row === number && ['import','rollback'].includes(detail.pending.operation) &&
+            (partial ? h(Fragment,null,
+              table('Interrupted field comparison',['Field','Current value','Recovery'],Object.entries(partial.fields).map(([key,state])=>
+                row(key, code(key), format(partial.current[key]), {original:'At original value',restore:'At reviewed import value',conflict:'Conflicting change',manual:'Requires individual inspection'}[state]))),
+              partial.approval ? h(Fragment,null,
+                checkbox(detail.pending.operation==='import' ? 'Restore this row and stop the remaining import.' : 'Finish restoring this row.',confirmed,setConfirmed,busy),
+                partial.live && checkbox('Allow changes to this live record.',allowLive,setAllowLive,busy),
+                button('Confirm field recovery',restorePartial,busy || !confirmed || (partial.live && !allowLive)))
+                : note('This row requires individual inspection before it can be restored.'),
+              actions(button('Refresh field comparison',reviewPartial,busy,true),
+                button('Close field comparison',()=>{setPartial(null); setConfirmed(false); setAllowLive(false);},busy,true)))
+            : button('Review interrupted fields',reviewPartial,busy,true)),
           terminal && record?.can_rollback && !record.rolled_back && h(Fragment, null,
             checkbox(createdRow ? 'Move this imported draft to WordPress Trash.' : 'Restore this row to its recorded values.', confirmed, setConfirmed, busy), !createdRow && approveLive,
             button(createdRow ? 'Move draft to Trash' : 'Restore row', () => rollback(number), busy || !confirmed || (!createdRow && needsLive && !allowLive)))),

@@ -1,5 +1,11 @@
 # Test results
 
+## Alpha.19 · interrupted field recovery
+
+The 36-file ZIP installed on disposable WordPress 7.2 with SQLite, Pods 3.3.9.2 and Yoast 29.0. Two native scenarios killed PHP processes during an existing published update, its recovery, or rollback, including after the final content write and before the journal commit. The tests checked owner isolation, live consent, stale approvals, editor conflicts, original GUID and dates, body, Elementor fixture metadata, pending suffix, idempotent receipts and independent read-back. Receipt finalization after the last content write preserved the full content-table digest. ZIP SHA-256 is `086c4bb9b82c1ebd1978206330399307e7b5acf0fbe59c6fb9074ac1726a59a3`.
+
+The installed assets passed History fixtures in WebKit at 375, 820 and 1280 pixels. A separate native WordPress admin render drove the field comparison and confirmation through eight authenticated REST dispatches in WebKit. Another WordPress process verified the terminal receipt, native fields and protected body. The pinned MariaDB and Chromium matrix last passed at alpha.9.
+
 ## Alpha.18 · read-only receipt verification
 
 The final 35-file distribution passed all 33 stages on a freshly installed WordPress 7.2 and SQLite database. Native read-back verified 4,292 values including 160 parent relationships across 96 synthetic posts. The suite covered installation, admin notices, schema and mapping, process termination, queue continuation, exact typed restoration, protected identity, large delimited and JSON Lines jobs, exports, presets, existing media, remote-source fixtures, import editing, scheduling and receipt audits. ZIP SHA-256 is `722955caf24d592ce70f735172b20d31da50714b5866fd02289f83cb3191cebe`. The current candidate has a separate native WebKit History test. The pinned MariaDB and authenticated Chromium gate remains at alpha.9.

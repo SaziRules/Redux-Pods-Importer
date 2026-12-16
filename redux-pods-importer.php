@@ -2,19 +2,20 @@
 /**
  * Plugin Name: Redux Pods Importer
  * Description: Local-first CSV mapping and import workspace for Pods-backed WordPress content.
- * Version: 0.5.0-alpha.30
+ * Version: 0.5.0-alpha.31
  * Author: Redux Marketing
  * License: GPL-2.0-or-later
  * Requires at least: 6.5
  * Requires PHP: 8.0
  */
 if (!defined('ABSPATH')) exit;
-define('RPI_VERSION', '0.5.0-alpha.30');
+define('RPI_VERSION', '0.5.0-alpha.31');
 require_once __DIR__ . '/includes/engine.php';
 require_once __DIR__ . '/includes/work.php';
 require_once __DIR__ . '/includes/presets.php';
 require_once __DIR__ . '/includes/export.php';
 require_once __DIR__ . '/includes/remote.php';
+require_once __DIR__ . '/includes/bundle.php';
 require_once __DIR__ . '/includes/rest.php';
 if (defined('WP_CLI') && WP_CLI) require_once __DIR__.'/includes/cli.php';
 register_activation_hook(__FILE__, [RPI_Work::class, 'activate']);

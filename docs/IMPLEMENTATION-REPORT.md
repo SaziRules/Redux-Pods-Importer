@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.30` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.31` · Local development candidate
+
+Alpha.31 downloads native Pod definitions and record data together from Import History. A fresh WordPress installation recreated all three fixture Pods and 133 fields from the downloaded archive. The browser then imported both records, preserving HTML and resolving the parent to its new ID. The three Miracle Plumbing package inventories were checked privately against the post-import database export. [Acceptance details](TEST-RESULTS.md)
 
 Alpha.30 admits large connected CSV, TSV, TXT and JSON Lines files using the same private storage and signed review as uploaded files. A completed import keeps its source connection ID and file digest.
 
@@ -36,7 +38,7 @@ WP-CLI can now audit completed import receipts against current native values wit
 
 ## Managing an existing import
 
-Open **Redux Pods Importer → Import History**. From left to right, the eye previews the import, the pencil edits it, the neutral trash icon opens deletion confirmation, and the down arrow downloads its receipt CSV. Hover or focus a control to see its label. Escape dismisses the label. Jobs with no receipts have their download action disabled. On phones the actions sit together below the import details. **Edit import** reopens the saved configuration. You can rename the job, save mapping and rule changes, and supply a new file for a separately reviewed run. **Delete import** removes that job’s receipts and recovery snapshots after confirmation. Its WordPress records and separate revision histories remain available. A WebKit run with native WordPress admin markup and authenticated REST dispatch exercised this sequence and verified the result against the database. [Recovery and retention](RECOVERY.md)
+Open **Redux Pods Importer → Import History**. From left to right, the eye previews the import, the pencil edits it, the down arrow downloads the portable Pods ZIP, and the neutral trash icon opens deletion confirmation. The receipt CSV remains available inside Preview. Hover or focus a control to see its label. Escape dismisses the label. Jobs with no receipts have their download action disabled. On phones the actions sit together below the import details. **Edit import** reopens the saved configuration. You can rename the job, save mapping and rule changes, and supply a new file for a separately reviewed run. **Delete import** removes that job’s receipts and recovery snapshots after confirmation. Its WordPress records and separate revision histories remain available. A WebKit run with native WordPress admin markup and authenticated REST dispatch exercised this sequence and verified the result against the database. [Recovery and retention](RECOVERY.md)
 
 The importer now retries rows interrupted during preparation before a native content writer starts. A disposable WordPress database confirmed that a later edit stops the retry and that the previous receipt remains intact. [Crash qualification](TEST-RESULTS.md)
 

@@ -259,7 +259,7 @@ window.testSection = async function testSection(section, calls, capture, measure
       assert(name && name.getBoundingClientRect().bottom<=name.nextElementSibling.getBoundingClientRect().top+1,
         'The import name overlaps its destination');
     }
-    const expectedIcons=[['Preview import','Preview','BUTTON'],['Edit import','Edit','A'],['Delete import','Delete','BUTTON'],['Download report','Download','BUTTON']];
+    const expectedIcons=[['Preview import','Preview','BUTTON'],['Edit import','Edit','A'],['Download Pods package','Download','BUTTON'],['Delete import','Delete','BUTTON']];
     assert(historyActions?.children.length===4,'Expected four history actions');
     for (const [index,[name,tooltip,tag]] of expectedIcons.entries()) {
       const control=historyActions.children[index];
@@ -283,7 +283,7 @@ window.testSection = async function testSection(section, calls, capture, measure
       assert(savedRow.getBoundingClientRect().height<200,'Mobile History split its labels across narrow table columns');
       assert(historyActions.getBoundingClientRect().right<=innerWidth,'Mobile History actions scrolled off the screen');
     }
-    const downloadAction=historyActions.children[3];
+    const downloadAction=historyActions.children[2];
     const untouchedReceipts=root.querySelectorAll('table[aria-label="Import history"] tbody tr').length;
     let reportFile='';
     let reportCSV='';
@@ -300,8 +300,8 @@ window.testSection = async function testSection(section, calls, capture, measure
       })};
     };
     downloadAction.click();
-    await wait(()=>reportCSV.includes('updated') && !downloadAction.disabled,'selected import report download');
-    assert(reportFile==='redux-import-report.csv' && untouchedReceipts===root.querySelectorAll('table[aria-label="Import history"] tbody tr').length,
+    await wait(()=>reportCSV.startsWith('PK') && !downloadAction.disabled,'selected import report download');
+    assert(reportFile==='lab_course.pods.zip' && untouchedReceipts===root.querySelectorAll('table[aria-label="Import history"] tbody tr').length,
       'A report download opened a different view or changed history');
     await observe('history');
     await click('Preview import');

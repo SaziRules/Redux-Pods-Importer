@@ -71,7 +71,7 @@
     return '"' + text.replace(/"/g, '""') + '"';
   }
 
-  async function saveChunks(filename,mime,parts) {
+  async function saveChunks(filename,mime,parts,maxBytes=32*1024*1024) {
     let sink,bytes=0;
     const chunks=[];
     try {
@@ -80,17 +80,17 @@
         sink=await file.createWritable();
       }
       for await (const part of parts) {
-        const blob=new Blob([part],{type:mime+';charset=utf-8'});
+        const blob=new Blob([part],{type:mime==='application/zip' ? mime : mime+';charset=utf-8'});
         if (sink) await sink.write(blob);
         else {
           bytes+=blob.size;
-          if (bytes>32*1024*1024) throw new Error('Browser download limit reached. Use a browser with direct file saving.');
+          if (bytes>maxBytes) throw new Error('Browser download limit reached. Use a browser with direct file saving.');
           chunks.push(blob);
         }
       }
       if (sink) await sink.close();
       else {
-        const url=URL.createObjectURL(new Blob(chunks,{type:mime+';charset=utf-8'}));
+        const url=URL.createObjectURL(new Blob(chunks,{type:mime==='application/zip' ? mime : mime+';charset=utf-8'}));
         const link=document.createElement('a');
         link.href=url; link.download=filename; link.click();
         window.setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -207,6 +207,21 @@
       }
       run('Downloading report…',()=>saveChunks('redux-import-report.csv','text/csv',parts()));
     }
+    function downloadPackage(job) {
+      async function* bytes() {
+        const response=await fetch(config.packageUrl,{method:'POST',credentials:'same-origin',
+          body:new URLSearchParams({action:'rpi_download_package',nonce:config.packageNonce,token:job.token})});
+        if (!response.ok || !response.headers.get('content-type')?.includes('application/zip')) {
+          const problem=await response.json().catch(()=>({}));
+          throw new Error(problem.message || 'WordPress could not create the Pods package.');
+        }
+        const reader=response.body.getReader();
+        try {
+          for (;;) {const part=await reader.read();if (part.done) break;yield part.value;}
+        } finally {await reader.cancel().catch(()=>{});reader.releaseLock();}
+      }
+      run('Downloading Pods package…',()=>saveChunks(job.pod+'.pods.zip','application/zip',bytes(),72*1024*1024));
+    }
     function inspectRow(number) {
       run('Reading recovery snapshot…', async () => {
         resetSelection();
@@ -316,10 +331,10 @@
       return h('div', {className:'rpi-history-actions', role:'group', 'aria-label':'Actions for '+(job.name || job.pod)},
         showInspect && historyIcon('Preview import', 'preview', {onClick:()=>inspect(job.token), disabled:busy}, 'Preview'),
         editLink(job),
-        historyIcon('Delete import', 'delete', {onClick:()=>confirmDeletion(job.token), disabled:busy}, 'Delete'),
-        showInspect && historyIcon('Download report', 'download', {
-          onClick:()=>exportHistory(job), disabled:busy || !job.cursor || job.status==='forgetting'
-        }, 'Download'));
+        showInspect && historyIcon('Download Pods package', 'download', {
+          onClick:()=>downloadPackage(job), disabled:busy || !job.cursor || !['completed','stopped'].includes(job.status)
+        }, 'Download'),
+        historyIcon('Delete import', 'delete', {onClick:()=>confirmDeletion(job.token), disabled:busy}, 'Delete'));
     }
     function confirmDeletion(token) {
       if (detail?.token === token) {
@@ -834,7 +849,7 @@
       status:()=>h(SystemStatus,{pods}),
       import:()=>h(Fragment,null,problem(pods),
         h(window.RPIWizard,{Heading:PageHeading,pods:pods.data || [],advanced:preferences.advanced,preferences,
-          modeControl:h(ModeControl, {advanced:preferences.advanced, save, busy:!!busy}), initialPod:config.initialPod,api,downloadReport,historyUrl:config.urls.history,editUrl:config.adminEdit})),
+          modeControl:h(ModeControl, {advanced:preferences.advanced, save, busy:!!busy}), initialPod:config.initialPod,refreshPods:pods.retry,api,downloadReport,historyUrl:config.urls.history,editUrl:config.adminEdit})),
     };
     return h('div', {className:'rpi-shell'},
       h(WorkspaceNavigation, {section}),

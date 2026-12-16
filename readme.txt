@@ -3,7 +3,7 @@ Contributors: reduxmarketing
 Tags: pods, csv, importer, custom post types
 Requires at least: 6.5
 Requires PHP: 8.0
-Stable tag: 0.5.0-alpha.30
+Stable tag: 0.5.0-alpha.31
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,7 +17,9 @@ Local tabular import workspace for configured, meta-backed Pods custom post type
 5. After verifying an interrupted background import, choose Continue remaining rows to release its saved work. Confirm any live updates again. A changed destination stops the job at that row.
 6. Open Pods Explorer to export selected fields to CSV, TSV, JSON Lines, JSON or XML with status, date, author and title filters. The same file formats and saved export presets are available through WP-CLI.
 
+7. To recreate Pods on another installation, choose Download in Import History. In Import / Update on the destination, upload the .pods.zip file, review the definitions, create missing Pods, then review and import the included record sets in parent-first order.
+
 == Scope ==
-Browser and WP-CLI imports of delimited text and flat JSON Lines accept up to 64 MiB, 20,000 records, 200 columns and 500,000 data cells. Browser uploads also obey the WordPress site limit. For delimited text and flat JSON Lines over 256 KiB, reselect the same file and delimiter after a connection loss to resume verified parts for up to an hour. JSON arrays, XML, XLSX and ZIP retain the 4 MiB, 1,000-row and 50,000-cell limits. New records are drafts. Recovery restores eligible existing field values after a conflict check. History can move a verified, unchanged import-created draft to WordPress Trash after separate consent. For an interrupted creation, History can verify the original draft identity and every reviewed value. New drafts can carry a private random creation identifier. A changed or referenced draft, a partial write or an unproven identity requires individual review. MySQL/MariaDB uses connection-owned named locks. WordPress file-backed SQLite uses a process-owned database-volume lock.
+Browser and WP-CLI imports of delimited text and flat JSON Lines accept up to 64 MiB, 20,000 records, 200 columns and 500,000 data cells. Browser uploads also obey the WordPress site limit. For delimited text and flat JSON Lines over 256 KiB, reselect the same file and delimiter after a connection loss to resume verified parts for up to an hour. JSON arrays, XML, XLSX and single-table ZIP files retain the 4 MiB, 1,000-row and 50,000-cell limits. New records are drafts. Recovery restores eligible existing field values after a conflict check. History can move a verified, unchanged import-created draft to WordPress Trash after separate consent. For an interrupted creation, History can verify the original draft identity and every reviewed value. New drafts can carry a private random creation identifier. A changed or referenced draft, a partial write or an unproven identity requires individual review. MySQL/MariaDB uses connection-owned named locks. WordPress file-backed SQLite uses a process-owned database-volume lock.
 
 Private backed-up staging passed for the authorized population. The current build awaits MariaDB and Chromium verification. WordPress supplies React and Dashicons. The ZIP includes the Redux emblems, Geist variable font and license.

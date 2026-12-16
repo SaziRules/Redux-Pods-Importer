@@ -138,7 +138,7 @@ async function check() {
       await page.goto(historyUrl);
       const saved=workspace.getByRole('row').filter({hasText:'review.csv'}).first();
       const controls=saved.locator('.rpi-history-actions > *');
-      const labels=['Preview','Edit','Delete','Download'];
+      const labels=['Preview','Edit','Download','Delete'];
       for (const [index,tooltip] of labels.entries()) {
         const control=controls.nth(index);
         assert.equal(await control.getAttribute('data-tooltip'),tooltip);
@@ -149,13 +149,15 @@ async function check() {
         }
       }
       const ink=control=>control.evaluate(el=>getComputedStyle(el).color);
-      assert.equal(await ink(controls.nth(2)),await ink(controls.nth(0)));
+      await page.mouse.move(0,0);
+      assert.equal(await ink(controls.nth(3)),await ink(controls.nth(0)));
       await page.evaluate(()=>Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true}));
       const historyDownload=page.waitForEvent('download');
-      await saved.getByRole('button',{name:'Download report'}).click();
-      const csv=await historyDownload;
-      assert.equal(csv.suggestedFilename(),'redux-import-report.csv');
-      assert.match(fs.readFileSync(await csv.path(),'utf8'), /"campus-1".*"updated"/);
+      await saved.getByRole('button',{name:'Download Pods package'}).click();
+      const archive=await historyDownload;
+      assert.equal(archive.suggestedFilename(),'lab_campus.pods.zip');
+      const packageBytes=fs.readFileSync(await archive.path());
+      assert(packageBytes.subarray(0,2).equals(Buffer.from('PK')) && packageBytes.includes(Buffer.from('pods.json')) && packageBytes.includes(Buffer.from('records/lab_campus.jsonl')));
       await saved.getByRole('button',{name:'Preview import'}).press('Enter');
       await workspace.getByRole('heading',{name:'Import details'}).waitFor();
       await workspace.getByRole('button',{name:'Back to history'}).click();

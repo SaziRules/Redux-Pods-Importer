@@ -184,7 +184,7 @@
         h('details', { className: 'rw-format-help' },
           h('summary', null, 'File requirements'),
           h('div', { className: 'rw-format-body' },
-            h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break.' + (sourceFormats().includes('zip') ? ' A ZIP may contain one such file at its top level.' : '')),
+            h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break.' + (sourceFormats().includes('zip') ? ' A Pods package (.pods.zip) contains definitions and records. Other ZIP files contain one delimited table.' : '')),
             h('p', null, 'JSON accepts an array of flat records. JSON Lines accepts one object per line. Every record needs the same fields.' + (sourceFormats().includes('xml') ? ' XML uses a records root with record children and one element per field.' : '')),
             sourceFormats().includes('xlsx') && h('p',null,'XLSX imports one visible worksheet. Choose the header row and use literal values for formulas, formatted numbers and dates.'),
             limits.streamFormats.length > 0 && h('p', null, limits.streamFormats.map(ext => ext.toUpperCase()).join(', ') +
@@ -254,6 +254,25 @@
           h(Button,{onClick:()=>fetchFeed(connection),disabled:busy || !connection},'Fetch and preview'))
       )
     ));
+  }
+
+  function PackageReview({bundle, busy, prepare, select, close}) {
+    const missing=bundle.definitions.filter(def=>!def.exists);
+    const ready=bundle.ready;
+    return h('section',{className:'rpi-section','aria-label':'Pods package'},
+      h('h2',null,'Pods package'),
+      bundle.definitions.map(def=>h('details',{key:def.name,className:'rpi-details'},
+        h('summary',null,def.label+' ('+def.name+') · '+def.fields.length+' fields · '+
+          (ready ? 'Ready' : def.exists ? 'Compatible existing Pod' : 'New Pod')),
+        h('p',null,def.fields.join(', ') || 'No custom fields'))),
+      !ready && h('p',null,'Review the definitions before continuing. Record changes have a separate review.'),
+      bundle.datasets.map(set=>h('div',{key:set.pod,className:'rpi-line'},
+        h('p',null,set.pod+' · '+set.count+' records'+(set.requires.length ? ' · Requires '+set.requires.join(', ') : '')),
+        ready && h(Button,{disabled:busy,onClick:()=>select(set.pod)},'Review '+set.pod+' records'))),
+      ready && h('p',null,'Review parent records first. In Mapping, choose any canonical URL or conflicting Pods and Yoast fields explicitly.'),
+      h(Actions,null,!ready && h(Button,{primary:true,disabled:busy,onClick:prepare},
+        missing.length?'Create '+missing.length+' missing '+(missing.length===1?'Pod':'Pods')+' and continue':'Use existing definitions'),
+        h(Button,{disabled:busy,onClick:close},'Choose another file')));
   }
 
   function ChoiceCard({name, value, checked, onChange, title, detail}) {
@@ -1225,7 +1244,7 @@
     );
   }
 
-  function Results({ state, editUrl, downloadReport, historyUrl, reset, busy }) {
+  function Results({ state, editUrl, downloadReport, historyUrl, reset, busy, packageOpen }) {
     const [page, setPage] = useState(0);
     const [filter, setFilter] = useState('all');
     const rows = (state.results || []).slice();
@@ -1303,7 +1322,7 @@
         Actions,
         null,
         h(Button, { onClick: () => downloadReport(rows), disabled: !rows.length }, 'Download report'),
-        h(Button, { onClick: reset, primary: true, disabled: busy }, 'Start another import')
+        h(Button, { onClick: reset, primary: true, disabled: busy }, packageOpen ? 'Return to package records' : 'Start another import')
       )
     );
   }
@@ -1360,6 +1379,7 @@
     advanced = false,
     preferences = {},
     initialPod = '',
+    refreshPods,
     modeControl,
     api,
     downloadReport,
@@ -1379,6 +1399,7 @@
     const savedMapping = useRef(null);
     const uploadAttempts=useRef(new Map());
     const [file, setFile] = useState(null);
+    const [bundle,setBundle] = useState(null);
     const [source, setSource] = useState(null);
     const [delimiter, setDelimiter] = useState(preferences.delimiter || ',');
     const [workbook,setWorkbook] = useState({sheets:[],sheet:'',header:'1'});
@@ -1514,7 +1535,7 @@
       setFile(null);
       let issue = '';
       const extension = /\.([a-z0-9]+)$/i.exec(files[0].name)?.[1].toLowerCase();
-      const maxBytes = limits.streamFormats.includes(extension) ? limits.stream : limits.inline;
+      const maxBytes = limits.streamFormats.includes(extension) || /\.pods\.zip$/i.test(files[0].name) ? limits.stream : limits.inline;
       if (files.length !== 1 || !sourceFormats().includes(extension)) issue = 'Choose one supported data file.';
       else if (!files[0].size) issue = 'The file is empty. Choose a file containing headers and records.';
       else if (files[0].size > maxBytes)
@@ -1583,9 +1604,27 @@
           body.append('header_row',workbook.header);
         }
         const csv = await api('upload', { body });
-        if (Array.isArray(csv.worksheets) && csv.worksheets.length) {
+        if (csv.package) {
+          setBundle(csv);setFile(null);setSource(null);
+        } else if (Array.isArray(csv.worksheets) && csv.worksheets.length) {
           setWorkbook({...workbook,sheets:csv.worksheets,sheet:''});
         } else acceptSource(csv);
+      });
+    }
+    function preparePackage() {
+      run('Preparing Pod definitions…',async()=>{
+        const prepared=await api('prepare-package',{body:{package:bundle.package,confirm:true}});
+        setBundle({...bundle,ready:prepared.ready});
+        refreshPods?.();
+      });
+    }
+    function selectPackageRecords(type) {
+      run('Opening package records…',async()=>{
+        const selected=await api('package-source',{body:{package:bundle.package,pod:type}});
+        setToken('');setProgress(null);setRules([]);setSeparator('|');setPreserve(true);
+        choosePod(type);
+        acceptSource(selected);
+        go(1);
       });
     }
     function resetSource() {
@@ -1877,7 +1916,8 @@
     let content;
     switch (step) {
       case 0:
-        content = h(Upload, {
+        content = bundle && !source ? h(PackageReview,{bundle,busy:status,prepare:preparePackage,select:selectPackageRecords,
+          close:()=>{setBundle(null);setFile(null);setError('');}}) : h(Upload, {
           modeControl,
           advanced,
           source,
@@ -1967,7 +2007,7 @@
         content = confirmation;
         break;
       case 5:
-        content = h(Results, { state: progress, editUrl, downloadReport, historyUrl, reset: resetSource, busy: status });
+        content = h(Results, { packageOpen:!!bundle, state: progress, editUrl, downloadReport, historyUrl, reset: resetSource, busy: status });
         break;
     }
     return h(

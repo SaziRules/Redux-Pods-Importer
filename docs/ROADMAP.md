@@ -1,5 +1,8 @@
 # Development plan and release gates
 
+Alpha.31 delivers portable Pod definitions and record sets from History. Empty-site acceptance covers schema creation, parent-first record review, native HTML and cross-database relationships. The next transfer work includes portable attachment binaries, support for cyclic references and qualification of the packaged workflow on MariaDB and Chromium. [Parity register](FEATURE-PARITY.md) · [Test ledger](TEST-RESULTS.md)
+
+
 | Order | Deliverable | Measurable acceptance |
 | --- | --- | --- |
 | 1 | Baseline and disposable environment | Pin WordPress, Pods 3.3.9.2 and Yoast. Create a fresh database, activate and deactivate the packaged plugin, and record the exact versions. |

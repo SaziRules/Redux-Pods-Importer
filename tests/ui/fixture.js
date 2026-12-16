@@ -57,6 +57,7 @@ window.installFixture = function installFixture(root, section, advanced = false)
     editImport: window.fixtureEditImport ? saved : '',
     urls,
     wpAdmin: location.origin + '/wp-admin/',
+    packageUrl:location.origin+'/wp-admin/admin-post.php',packageNonce:'test-package-nonce',
     adminEdit: location.origin + '/wp-admin/post.php',
     logo: window.fixtureLogo,
     preferences,
@@ -129,6 +130,14 @@ window.installFixture = function installFixture(root, section, advanced = false)
   let editedName='Original import';
   window.fetch = async (value, opts) => {
     const url = new URL(value, location.href);
+    if (url.href===window.RPI_CONFIG.packageUrl && opts.credentials==='same-origin' && opts.method==='POST' &&
+        opts.body.get('action')==='rpi_download_package' && opts.body.get('nonce')==='test-package-nonce' && opts.body.get('token')===saved) {
+      let done=false;
+      return {ok:true,headers:{get:()=>'application/zip'},body:{getReader:()=>({
+        read:async()=>{if(done)return {done:true};done=true;return {done:false,value:new Uint8Array([80,75,3,4])};},
+        cancel:async()=>{},releaseLock:()=>{}
+      })}};
+    }
     if (
       url.origin !== location.origin ||
       opts.credentials !== 'same-origin' ||

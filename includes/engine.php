@@ -81,6 +81,9 @@ final class RPI_Engine {
             $target = $field['target'];
             if ($field['type']==='file') {
                 $found = [RPI_Media::id($field,$token)];
+            } elseif (str_starts_with($token,'slug:')) {
+                $slug=substr($token,5);
+                $found=$slug!=='' && sanitize_title($slug)===$slug ? self::matches($target,$slug) : [];
             } elseif (ctype_digit($token)) {
                 $found = [(int) $token];
             } else {

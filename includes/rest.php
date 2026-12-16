@@ -18,6 +18,8 @@ final class RPI_REST {
             'upload-finish'=>['POST',[RPI_Transfer::class,'finish']], 'remote' => ['POST', 'remote'], 'export' => ['POST', 'export'], 'export-presets'=>['POST','export_presets'], 'presets' => ['POST', 'presets'], 'queue' => ['POST', 'queue'], 'preflight' => ['POST', 'preflight'], 'preflight-stream'=>['POST','preflight_stream'], 'execute' => ['POST', 'execute'], 'discard' => ['POST', 'discard'],
             'history' => ['GET', 'history'], 'reconcile' => ['POST','reconcile'], 'edit-import'=>['POST','edit_import'], 'partial-review'=>['POST','partial_review'], 'partial-restore'=>['POST','partial_restore'], 'rollback-run'=>['POST','rollback_run'], 'rollback-review'=>['POST','rollback_review'], 'rollback' => ['POST', 'rollback'], 'forget' => ['POST', 'forget'],
         ];
+        $routes['prepare-package']=['POST',[RPI_Bundle::class,'prepare']];
+        $routes['package-source']=['POST',[RPI_Bundle::class,'select']];
         foreach ($routes as $path => [$method, $fn]) {
             register_rest_route('redux-importer/v1', '/' . $path, [
                 'methods' => $method, 'permission_callback' => [self::class, 'authorize'],
@@ -98,6 +100,7 @@ final class RPI_REST {
 
     /** Called after PHP multipart provenance and the authenticated REST boundary have been checked. */
     public static function read_upload(string $path,string $name,$delimiter,$worksheet,$header): array {
+        if (str_ends_with(strtolower($name),'.pods.zip')) return RPI_Bundle::open($path);
         if (!is_string($delimiter)) throw new RuntimeException('Invalid delimiter.');
         if (!is_string($worksheet) || (!is_int($header) && (!is_string($header) || !ctype_digit($header)))) throw new RuntimeException('Invalid worksheet selection.');
         $source=RPI_Browser_Source::from_file($path,$name,$delimiter,$worksheet,(int)$header);
@@ -168,6 +171,16 @@ final class RPI_REST {
         return ['token'=>$token,'headers'=>$csv['headers'],'count'=>count($csv['rows']),'sample'=>array_slice($csv['rows'],0,2)]+$info;
     }
 
+    public static function fork_source(string $source,string $name='Package records'): array {
+        $session=self::source($source);
+        unset($session['active_plan']);
+        $token=bin2hex(random_bytes(20));
+        if (isset($session['dataset'])) return self::attach_source($token,$session);
+        $info=$session['info']??['name'=>$name,'format'=>'','delimiter'=>null];
+        self::store($token,['kind'=>'csv','csv'=>$session['csv'],'info'=>$info]);
+        return self::source_preview($token,$session['csv'],$info);
+    }
+
     public static function edit_import($request): array {
         $data = $request->get_json_params();
         $token = $data['token']??null;
@@ -186,16 +199,8 @@ final class RPI_REST {
                 $cached = $source ? get_transient(RPI_Journal::key($source)) : false;
                 $preview = null;
                 if ($job['status']!=='running' && ($cached['kind']??'')==='csv') {
-                    $fork = bin2hex(random_bytes(20));
-                    $info = $cached['info']??['name'=>$setup['name']??'Previous source','format'=>'','delimiter'=>null];
-                    if (isset($cached['dataset'])) {
-                        unset($cached['active_plan']);
-                        try { $preview=self::attach_source($fork,$cached); }
-                        catch (RuntimeException $error) { if ($error->getCode()!==410) throw $error; }
-                    } else {
-                        self::store($fork,['kind'=>'csv','csv'=>$cached['csv'],'info'=>$info]);
-                        $preview = self::source_preview($fork,$cached['csv'],$info);
-                    }
+                    try { $preview=self::fork_source($source,$setup['name']??'Previous source'); }
+                    catch (RuntimeException $error) { if ($error->getCode()!==410) throw $error; }
                 }
                 if (!$preview && $job['status']!=='running' && !empty($setup['configuration'])) {
                     $columns = $setup['headers']??array_values(array_unique(array_filter(array_merge(

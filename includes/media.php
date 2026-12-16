@@ -23,7 +23,17 @@ final class RPI_Media {
     }
 
     public static function id(array $field,string $token): int {
-        if (ctype_digit($token)) $id = (int)$token;
+        if (str_starts_with($token,'media-path:')) {
+            global $wpdb;
+            $file=substr($token,11);
+            if ($file==='' || validate_file($file) || str_starts_with($file,'/')) throw new RuntimeException('Invalid portable attachment path.');
+            $ids=$wpdb->get_col($wpdb->prepare("SELECT p.ID FROM $wpdb->posts p JOIN $wpdb->postmeta m ON m.post_id=p.ID
+                WHERE p.post_type='attachment' AND m.meta_key='_wp_attached_file' AND m.meta_value=%s LIMIT 2",$file));
+            if ($wpdb->last_error || count($ids)!==1 || get_post_meta($ids[0],'_wp_attached_file',true)!==$file) {
+                throw new RuntimeException('The referenced file must exist uniquely in the destination Media Library.');
+            }
+            $id=(int)$ids[0];
+        } elseif (ctype_digit($token)) $id = (int)$token;
         else {
             $parts = wp_parse_url($token);
             if (!$parts || !in_array($parts['scheme']??'',['http','https'],true) || isset($parts['user']) ||

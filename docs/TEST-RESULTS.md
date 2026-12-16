@@ -1,5 +1,13 @@
 # Test results
 
+## Alpha.31 · restore missing Pods from an import
+
+A completed import on a disposable WordPress 7.2 installation supplied a real ZIP through its authenticated admin download action. In WebKit, the operator uploaded those same bytes to a second WordPress installation with no custom Pods. The preview listed 45, 47 and 41 fields. Confirmation created all three Pods and 28 groups. The operator imported the parent, returned to the package and imported the child with ordinary signed validation. Independent SQLite reads found source parent/child IDs 403/404 and destination IDs 168/169. The child pointed to 168 and its stored HTML and accented text matched the source. The browser used a local request bridge, native WordPress dispatch and two separate databases. Responsive History fixtures covered 375, 820 and 1280 pixels.
+
+A separate native test checked upload without content writes, owner isolation, mandatory confirmation, repeated preparation and independent record-review sessions. Altered record bytes and a conflicting installed definition were rejected. The download did not change source content.
+
+The three Miracle Plumbing imports were read from the read-only replica of the post-import LocalWP export. The service package held six records and 47 fields. The area package held ten records and 41 fields. The child package held 80 child records, ten referenced areas and six referenced services, with 133 native field definitions in total. An isolated WordPress destination created the client schemas and opened the data sets for mapping. Fields designated for manual selection, including canonical URLs, retained that requirement. This client check stopped at record mapping. The client site received no writes. Hosted MariaDB and Chromium qualification of this candidate remains open.
+
 ## Alpha.30 · large connected sources
 
 The installed ZIP on disposable WordPress 7.2 and SQLite processed a 4.25 MB JSON Lines source delivered by the WordPress fixture HTTP transport. A changed source required a new signed review. The site byte limit and smaller structured-file limit were enforced. After both sources expired, the queued import completed from the approved plan and a row rollback restored the original field. History retained the original SHA-256 and connection ID. The fixture also exercised a small JSON feed and temporary file cleanup. Release qualification still requires a real HTTPS transfer.

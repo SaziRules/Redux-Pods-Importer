@@ -42,6 +42,36 @@
     return '"' + text.replace(/"/g, '""') + '"';
   }
 
+  async function saveChunks(filename,mime,parts) {
+    let sink,bytes=0;
+    const chunks=[];
+    try {
+      if (typeof window.showSaveFilePicker==='function') {
+        const file=await window.showSaveFilePicker({suggestedName:filename});
+        sink=await file.createWritable();
+      }
+      for await (const part of parts) {
+        const blob=new Blob([part],{type:mime+';charset=utf-8'});
+        if (sink) await sink.write(blob);
+        else {
+          bytes+=blob.size;
+          if (bytes>32*1024*1024) throw new Error('Browser download limit reached. Use a browser with direct file saving.');
+          chunks.push(blob);
+        }
+      }
+      if (sink) await sink.close();
+      else {
+        const url=URL.createObjectURL(new Blob(chunks,{type:mime+';charset=utf-8'}));
+        const link=document.createElement('a');
+        link.href=url; link.download=filename; link.click();
+        window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+    } catch (error) {
+      if (sink) await sink.abort().catch(()=>{});
+      throw error;
+    }
+  }
+
   function downloadReport(rows) {
     const columns = ['row', 'slug', 'id', 'status', 'message'];
     const csv = [columns.join(','), ...rows.map(row => columns.map(key => spreadsheetCell(row[key])).join(','))].join('\r\n');
@@ -83,9 +113,9 @@
       setConfirmed(false);
       setAllowLive(false);
     }
-    async function refresh(token) {
+    async function refresh(token,offset=0) {
       const list = await api('history');
-      const job = token ? await api('history', {query: {token}}) : null;
+      const job = token ? await api('history', {query: {token,offset,limit:50}}) : null;
       setJobs(list.jobs);
       setDetail(job);
       resetSelection();
@@ -93,6 +123,24 @@
     useEffect(() => { run('Loading import history…', () => refresh()); }, []);
     function inspect(token) {
       run('Reading import…', () => refresh(token));
+    }
+    function page(offset) {
+      run('Reading import receipts…',()=>refresh(detail.token,offset));
+    }
+    function exportHistory() {
+      const {token,cursor}=detail;
+      const columns=['row','slug','id','status','message'];
+      async function* parts() {
+        yield columns.join(',')+'\r\n';
+        for (let offset=0;offset<cursor;) {
+          const limit=Math.min(100,cursor-offset);
+          const data=await api('history',{query:{token,offset,limit}});
+          if (data.result_offset!==offset || data.results.length!==limit) throw new Error('Incomplete report page. Refresh history and retry.');
+          yield data.results.map(r=>columns.map(key=>spreadsheetCell(r[key])).join(',')).join('\r\n')+'\r\n';
+          offset+=limit;
+        }
+      }
+      run('Downloading report…',()=>saveChunks('redux-import-report.csv','text/csv',parts()));
     }
     function inspectRow(number) {
       run('Reading recovery snapshot…', async () => {
@@ -111,7 +159,7 @@
       run('Resuming import…', async () => {
         let cursor = detail.cursor;
         while (true) {
-          const state = await api('execute', {body: {token: detail.token, cursor, confirm: true, allow_live: allowLive}});
+          const state = await api('execute', {body: {token: detail.token, cursor, latest_only:true, confirm: true, allow_live: allowLive}});
           setDetail(current => ({...current, cursor: state.cursor, results: state.results}));
           if (state.done || state.stopped) break;
           if (!Number.isInteger(state.cursor) || state.cursor <= cursor) throw new Error('WordPress did not advance the import. Refresh its history before retrying.');
@@ -148,6 +196,10 @@
         detail.results?.length > 0 && table('History records', ['Row', 'Record', 'Result', 'Review'], detail.results.map(item =>
           row(item.row, item.row, code(item.slug), h(Fragment, null, item.rolled_back ? 'Restored' : item.status, h('small', null, item.message)),
             item.status === 'skipped' ? '—' : button('Inspect row ' + item.row, () => inspectRow(item.row), busy, true)))),
+        !selectedRow && detail.cursor>50 && actions(
+          button('Previous receipts',()=>page(detail.result_offset-50),busy || !detail.result_offset,true),
+          h('span',null,(detail.result_offset+1)+'–'+(detail.result_offset+detail.results.length)+' of '+detail.cursor),
+          button('Next receipts',()=>page(detail.result_offset+50),busy || detail.result_offset+50>=detail.cursor,true)),
         selectedRow && h('section', {className: 'rpi-section'}, h('h3', null, 'Recovery for row ' + number),
           snapshot ? table('Recovery snapshot', ['Field', 'Before import', 'Intended', 'After import'],
             [...new Set([...Object.keys(snapshot.before || {}), ...Object.keys(snapshot.intended || {}), ...Object.keys(snapshot.after || {})])].map(key =>
@@ -177,7 +229,7 @@
           button('Stop import and keep history', () => run('Stopping import…', async () => {
             await api('discard', {body: {token: detail.token}}); await refresh(detail.token);
           }), busy, true)),
-        actions(detail.results?.length > 0 && button('Download report', () => downloadReport(detail.results), busy, true),
+        actions(detail.results?.length > 0 && button('Download report', exportHistory, busy, true),
           button('Back to history', () => inspect(null), busy, true))));
   }
 
@@ -300,42 +352,24 @@
       setMessage('Preparing export…');
       const mime = {csv:'text/csv',tsv:'text/tab-separated-values',ndjson:'application/x-ndjson'}[format];
       const filename = target + '.' + format;
-      let sink, cursor = '', total = 0, bytes = 0;
-      const chunks = [];
-      try {
-        if (typeof window.showSaveFilePicker === 'function') {
-          const file = await window.showSaveFilePicker({suggestedName:filename});
-          sink = await file.createWritable();
-        }
+      let cursor='',total=0;
+      async function* parts() {
         do {
           const page = await api('export', {body:{pod:target,columns,filter,cursor}});
           if (!mounted.current) throw new Error('Export closed.');
           const lines = format === 'ndjson'
             ? page.rows.map(values => JSON.stringify(Object.fromEntries(page.headers.map((name,i) => [name,values[i]]))))
             : [...(cursor ? [] : [page.headers]),...page.rows].map(values => values.map(spreadsheetCell).join(format === 'tsv' ? '\t' : ','));
-          if (lines.length) {
-            const blob = new Blob([lines.join('\r\n')+'\r\n'],{type:mime+';charset=utf-8'});
-            if (sink) await sink.write(blob);
-            else {
-              bytes += blob.size;
-              if (bytes > 32*1024*1024) throw new Error('Browser download limit reached. Narrow the filters or use a browser with direct file saving.');
-              chunks.push(blob);
-            }
-          }
+          if (lines.length) yield lines.join('\r\n')+'\r\n';
           total += page.rows.length;
           cursor = page.cursor;
           setMessage('Exported '+total+' records…');
         } while (cursor);
-        if (sink) await sink.close();
-        else {
-          const url = URL.createObjectURL(new Blob(chunks,{type:mime+';charset=utf-8'}));
-          const a = document.createElement('a');
-          a.href = url; a.download = filename; a.click();
-          window.setTimeout(() => URL.revokeObjectURL(url),1000);
-        }
+      }
+      try {
+        await saveChunks(filename,mime,parts());
         setMessage('Exported '+total+' records.');
       } catch (error) {
-        if (sink) await sink.abort().catch(() => {});
         if (mounted.current) setMessage(error.name === 'AbortError' ? 'Export cancelled.' : error.message);
       } finally { if (mounted.current) setBusy(false); }
     }

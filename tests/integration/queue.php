@@ -52,6 +52,12 @@ for ($i=0; $i<22 && $state['status']==='running'; $i++) {
     $state = rpi_response(rpi_http('history',$owner,null,null,['token'=>$token]), 'Reconnect to queued job');
 }
 rpi_expect($state['status']==='completed' && $state['cursor']===22 && count(array_unique(array_column($state['results'],'id')))===22, 'Lost or duplicated queue receipt.');
+$saved=RPI_Journal::require_job($token);
+rpi_expect(!isset($saved['results']) && $saved['latest_receipt']['row']===23,'The checkpoint retained an accumulated receipt list.');
+// An archive write may complete before the newer job header is visible. Reads overlay its authoritative tail.
+RPI_Work::store_receipt($token,$saved['latest_receipt']);
+$page=rpi_response(rpi_http('history',$owner,null,null,['token'=>$token,'offset'=>20,'limit'=>2]),'Read tail page');
+rpi_expect($page['result_offset']===20 && $page['results']===array_slice($state['results'],20) && !isset($page['latest_receipt']),'Receipt paging lost or duplicated a row.');
 foreach ($state['results'] as $i=>$receipt) {
     $id = $receipt['id'];
     rpi_expect($receipt['status']==='created' && $receipt['slug']===$rows[$i]['slug'] && get_post_status($id)==='draft' &&
@@ -60,5 +66,5 @@ foreach ($state['results'] as $i=>$receipt) {
 queue_tick();
 rpi_expect(rpi_response(rpi_http('history',$owner,null,null,['token'=>$token]), 'Replay tick')['results'] === $state['results'], 'Completed job replay changed receipts.');
 rpi_response(rpi_http('forget',$owner,$control), 'Purge queue history');
-rpi_expect(RPI_Work::state($token) === null, 'Queue payload retained after forget.');
+rpi_expect(RPI_Work::state($token) === null && !RPI_Work::receipts($token,2,23), 'Queue payload retained after forget.');
 echo "PASS background start, replay, pause, source expiry, bounded fresh-process ticks, 22 native draft read-backs and retention\n";

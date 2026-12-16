@@ -99,6 +99,7 @@ class JournalRequest {
 }
 
 class RPI_Engine {
+    const MAX_ROWS = 1000;
     public static function is_reference($field) { return in_array($field['type'],['pick','file'],true); }
     public static function storage($id,$item,$schema) { return []; }
     public static function post_fields(array $core,array $seo): array { return $core; }
@@ -142,6 +143,13 @@ class RPI_Engine {
 }
 // The integration suite exercises the SQL implementation on a real database.
 class RPI_Work {
+    private static array $receipts = [];
+    public static function store_receipt($token,$rec) { self::$receipts[RPI_Journal::key($token)][$rec['row']]=$rec; }
+    public static function receipts($token,$first,$last) {
+        return array_filter(self::$receipts[RPI_Journal::key($token)]??[],fn($n)=>$n>=$first && $n<=$last,ARRAY_FILTER_USE_KEY);
+    }
+    public static function clear_receipts($token) { unset(self::$receipts[RPI_Journal::key($token)]); }
+
     private static $plans = [];
     public static function stage($token, $source, $items) { self::$plans[RPI_Journal::key($token)] = ['source_token'=>$source,'expires'=>time()+3600,'state'=>'foreground','items'=>$items]; }
     public static function state($token) { return self::$plans[RPI_Journal::key($token)] ?? null; }

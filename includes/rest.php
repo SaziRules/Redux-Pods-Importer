@@ -207,10 +207,11 @@ final class RPI_REST {
         return ['token' => $token] + $summary;
     }
 
-    private static function progress(array $job): array {
+    private static function progress(array $job,bool $compact=false): array {
+        $offset = $compact ? max(0,$job['cursor']-1) : max(0,$job['cursor']-RPI_Engine::MAX_ROWS);
         return [
             'done' => $job['status'] === 'completed', 'stopped' => in_array($job['status'], ['stopped', 'interrupted'], true),
-            'cursor' => $job['cursor'], 'total' => $job['total'], 'results' => $job['results'], 'pending' => $job['pending'],
+            'cursor' => $job['cursor'], 'total' => $job['total'], 'result_offset'=>$offset, 'results' => RPI_Journal::results($job,$offset,$compact?1:RPI_Engine::MAX_ROWS), 'pending' => $job['pending'],
         ];
     }
 
@@ -222,12 +223,13 @@ final class RPI_REST {
         $expected = $data['cursor'] ?? null;
         if (!is_int($expected) || $expected < 0) throw new RuntimeException('Expected a nonnegative integer cursor.');
         $allow_live = ($data['allow_live'] ?? false) === true;
+        $compact = ($data['latest_only']??false)===true;
 
-        return RPI_Journal::locked(static function () use ($token, $expected, $allow_live) {
+        return RPI_Journal::locked(static function () use ($token, $expected, $allow_live,$compact) {
             $job = RPI_Journal::find($token);
             $cursor = $job['cursor'] ?? 0;
             if ($expected > $cursor) throw new RuntimeException('Cursor is ahead of the saved import progress.', 409);
-            if ($job && ($expected < $cursor || $job['status'] !== 'running')) return self::progress($job);
+            if ($job && ($expected < $cursor || $job['status'] !== 'running')) return self::progress($job,$compact);
             if (!empty($job['background'])) throw new RuntimeException('Use the background job controls in Import History.', 409);
             try {
                 $plan = self::load($token);
@@ -256,7 +258,7 @@ final class RPI_REST {
             if ($plan['live'] && !$allow_live) throw new RuntimeException('Explicitly approve updates to live records.', 403);
             if (!$job) $job = RPI_Journal::start($token, $plan);
             $item = isset($plan['row_count']) ? RPI_Work::item($token, $cursor) : $plan['plan'][$cursor];
-            return self::apply_row($job, $item, $allow_live);
+            return self::apply_row($job, $item, $allow_live,$compact);
         });
     }
 
@@ -285,7 +287,7 @@ final class RPI_REST {
         return RPI_Journal::locked(static function () use ($token, $action, $data) {
             $work = RPI_Work::state($token);
             $job = RPI_Journal::find($token);
-            if ($job && $job['status'] !== 'running') return $job;
+            if ($job && $job['status'] !== 'running') return self::history_detail($job);
             if (!$work) throw new RuntimeException('The reviewed job is unavailable.', 410);
             $state = $work['state'];
             if ($action === 'start' && $state === 'foreground') {
@@ -313,7 +315,8 @@ final class RPI_REST {
         });
     }
 
-    public static function apply_row(array $job, array $item, bool $allow_live): array {
+    public static function apply_row(array $job, array $item, bool $allow_live,bool $compact=false): array {
+        RPI_Journal::flush_receipt($job);
         $result = [
             'row' => $item['row'], 'slug' => $item['slug'], 'id' => $item['id'], 'status' => 'skipped',
             'message' => $item['reason'] ?? '', 'can_rollback' => false, 'rolled_back' => false,
@@ -346,12 +349,12 @@ final class RPI_REST {
             $result['status'] = 'error';
             $result['message'] = $error instanceof RuntimeException ? $error->getMessage() : 'Unexpected row failure. Review the record and saved snapshot.';
         }
-        $job['results'][] = $result;
+        RPI_Journal::record($job,$result);
         $job['cursor']++;
         $job['pending'] = null;
         $job['status'] = $result['status'] === 'error' ? 'stopped' : ($job['cursor'] === $job['total'] ? 'completed' : 'running');
         RPI_Journal::save($job);
-        return self::progress($job);
+        return self::progress($job,$compact);
     }
 
     private static function discard_plan(string $token): void {
@@ -382,7 +385,10 @@ final class RPI_REST {
         });
     }
 
-    private static function history_detail(array $job): array {
+    private static function history_detail(array $job,int $offset=0,int $limit=RPI_Engine::MAX_ROWS): array {
+        $job['results'] = RPI_Journal::results($job,$offset,$limit);
+        $job['result_offset'] = $offset;
+        unset($job['latest_receipt']);
         if (!empty($job['background']) && $job['status'] === 'running') {
             $job['queue_state'] = RPI_Work::state($job['token'])['state'] ?? 'unavailable';
         }
@@ -410,7 +416,11 @@ final class RPI_REST {
             }
             $job['snapshot'] = $snap;
         }
-        return self::history_detail($job);
+        $offset = $request->get_param('offset')??0;
+        $limit = $request->get_param('limit')??RPI_Engine::MAX_ROWS;
+        if (!is_scalar($offset) || !is_scalar($limit) || !ctype_digit((string)$offset) || !ctype_digit((string)$limit) ||
+            (int)$limit<1 || (int)$limit>RPI_Engine::MAX_ROWS) throw new RuntimeException('Invalid history page.');
+        return self::history_detail($job,(int)$offset,(int)$limit);
     }
 
     public static function rollback($request): array {
@@ -425,21 +435,23 @@ final class RPI_REST {
             $recovering = $job['status'] === 'interrupted' && $verify && ($pending['operation'] ?? '') === 'rollback'
                 && ($pending['row'] ?? null) === $data['row'];
             if (!$recovering && !in_array($job['status'], ['completed', 'stopped'], true)) throw new RuntimeException('Complete or stop the import before restoring a row.', 409);
-            $index = array_search($data['row'], array_column($job['results'], 'row'), true);
-            if ($index === false) throw new RuntimeException('Completed row unavailable.', 404);
-            $result = &$job['results'][$index];
-            if ($result['rolled_back']) return $job;
+            $offset = $data['row']-2;
+            $result = $offset>=0 ? (RPI_Journal::results($job,$offset,1)[0]??null) : null;
+            if (!$result || $result['row']!==$data['row']) throw new RuntimeException('Completed row unavailable.',404);
+            if ($result['rolled_back']) return self::history_detail($job);
             if (!$result['can_rollback']) throw new RuntimeException('This row requires manual recovery.', 409);
             $snapshot = RPI_Journal::snapshot($job['token'], $data['row']);
             if ($verify && !$recovering) throw new RuntimeException('There is no interrupted restore for this row.', 409);
             $restore = RPI_Recovery::prepare($job['pod'], $snapshot, ($data['allow_live'] ?? false) === true, $verify);
+            RPI_Journal::flush_receipt($job);
             if ($recovering) {
                 $result['rolled_back'] = true;
                 $result['can_rollback'] = false;
                 $job['status'] = ($pending['previous_status'] ?? '') === 'completed' ? 'completed' : 'stopped';
                 $job['pending'] = null;
+                RPI_Journal::record($job,$result);
                 RPI_Journal::save($job);
-                return $job;
+                return self::history_detail($job);
             }
             $prior_status = $job['status'];
             $job['status'] = 'interrupted';
@@ -454,8 +466,9 @@ final class RPI_REST {
             $result['can_rollback'] = false;
             $job['status'] = $prior_status;
             $job['pending'] = null;
+            RPI_Journal::record($job,$result);
             RPI_Journal::save($job);
-            return $job;
+            return self::history_detail($job);
         });
     }
 

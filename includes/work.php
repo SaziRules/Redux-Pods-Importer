@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 /** Immutable approved rows, addressed by owner, plan and ordinal. */
 final class RPI_Work {
-    private const VERSION = '1';
+    private const VERSION = '2';
     const TICK = 'rpi_process_import_queue';
 
     private static function table(string $suffix): string {
@@ -39,7 +39,15 @@ final class RPI_Work {
             payload longtext NOT NULL,
             PRIMARY KEY  (token,ordinal)
         ) ENGINE=InnoDB $charset;");
-        foreach ([$jobs,$rows] as $table) {
+        $receipts = self::table('receipts');
+        dbDelta("CREATE TABLE $receipts (
+            owner_id bigint(20) unsigned NOT NULL,
+            token char(40) NOT NULL,
+            source_row bigint(20) unsigned NOT NULL,
+            payload longtext NOT NULL,
+            PRIMARY KEY  (owner_id,token,source_row)
+        ) ENGINE=InnoDB $charset;");
+        foreach ([$jobs,$rows,$receipts] as $table) {
             if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
                 throw new RuntimeException('Cannot install durable import storage.', 503);
             }
@@ -100,6 +108,33 @@ final class RPI_Work {
         return $item;
     }
 
+    public static function store_receipt(string $token,array $receipt): void {
+        global $wpdb;
+        $json = wp_json_encode($receipt);
+        if ($json===false || $wpdb->replace(self::table('receipts'),['owner_id'=>get_current_user_id(),'token'=>$token,
+            'source_row'=>$receipt['row'],'payload'=>$json])===false) throw new RuntimeException('Cannot persist a row receipt.',503);
+    }
+
+    public static function receipts(string $token,int $first,int $last): array {
+        global $wpdb;
+        $table = self::table('receipts');
+        $payloads = $wpdb->get_col($wpdb->prepare("SELECT payload FROM $table WHERE owner_id=%d AND token=%s
+            AND source_row BETWEEN %d AND %d ORDER BY source_row",get_current_user_id(),$token,$first,$last));
+        if ($wpdb->last_error) throw new RuntimeException('Cannot read stored row receipts.',503);
+        $records = [];
+        foreach ($payloads as $payload) {
+            $receipt = json_decode($payload,true);
+            if (!is_array($receipt) || !isset($receipt['row'])) throw new RuntimeException('Unreadable stored receipt.',503);
+            $records[$receipt['row']] = $receipt;
+        }
+        return $records;
+    }
+
+    public static function clear_receipts(string $token): void {
+        global $wpdb;
+        if ($wpdb->delete(self::table('receipts'),['owner_id'=>get_current_user_id(),'token'=>$token])===false) throw new RuntimeException('Cannot clear row receipts.',503);
+    }
+
     public static function transition(string $token, string $from, string $to): void {
         global $wpdb;
         $updated = $wpdb->update(self::table('jobs'), ['state'=>$to,'expires'=>0,'last_run'=>(int)floor(microtime(true)*1000)],
@@ -130,7 +165,10 @@ final class RPI_Work {
     }
 
     public static function tick(): void {
-        if (!self::installed()) return;
+        if (!self::installed()) {
+            if (!get_option('rpi_work_schema')) return;
+            self::install();
+        }
         global $wpdb;
         $table = self::table('jobs');
         $previous = get_current_user_id();
@@ -173,7 +211,7 @@ final class RPI_Work {
                                 RPI_Journal::save($job);
                                 return [];
                             }
-                            $progress = RPI_REST::apply_row($job, $item, (bool)$job['live_consent']);
+                            $progress = RPI_REST::apply_row($job, $item, (bool)$job['live_consent'],true);
                             if (!$progress['done'] && !$progress['stopped']) {
                                 $wpdb->update($table, ['last_run'=>(int)floor(microtime(true)*1000)], ['token'=>$token]);
                                 return [];

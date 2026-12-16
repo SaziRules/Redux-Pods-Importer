@@ -86,7 +86,7 @@ final class RPI_Journal {
         $job = [
             'token' => $token, 'pod' => $plan['pod'], 'started' => time(), 'status' => 'running',
             'live' => $plan['live'], 'cursor' => 0, 'total' => $plan['row_count'] ?? count($plan['plan']),
-            'pending' => null, 'results' => [],
+            'pending' => null, 'paged_receipts' => true,
         ];
         self::save($job);
         return $job;
@@ -95,6 +95,40 @@ final class RPI_Journal {
     public static function save(array &$job): void {
         $job['updated'] = time();
         self::save_option(self::key($job['token']) . '_log', $job);
+    }
+
+    /** Archive the previous authoritative receipt before recording another write intent. */
+    public static function flush_receipt(array &$job): void {
+        if (!empty($job['latest_receipt'])) {
+            RPI_Work::store_receipt($job['token'],$job['latest_receipt']);
+            unset($job['latest_receipt']);
+        }
+    }
+
+    public static function record(array &$job,array $receipt): void {
+        if (!empty($job['paged_receipts'])) {
+            // A single option write commits the result and cursor together, including after a restore.
+            $job['latest_receipt'] = $receipt;
+        } else {
+            $index = array_search($receipt['row'],array_column($job['results'],'row'),true);
+            if ($index===false) $job['results'][] = $receipt;
+            else $job['results'][$index] = $receipt;
+        }
+    }
+
+    public static function results(array $job,int $offset,int $limit): array {
+        $count = min($limit,max(0,$job['cursor']-$offset));
+        if (!$count) return [];
+        if (empty($job['paged_receipts'])) return array_slice($job['results'],$offset,$count);
+        $first = $offset+2;
+        $last = $first+$count-1;
+        $latest = $job['latest_receipt']??null;
+        if ($count===1 && $latest && $latest['row']===$first) return [$latest];
+        $records = RPI_Work::receipts($job['token'],$first,$last);
+        if ($latest && $latest['row']>=$first && $latest['row']<=$last) $records[$latest['row']] = $latest;
+        ksort($records,SORT_NUMERIC);
+        if (count($records)!==$count) throw new RuntimeException('The journal is missing a committed receipt.',503);
+        return array_values($records);
     }
 
     public static function save_snapshot(string $token, int $row, array $snapshot): void {
@@ -112,7 +146,7 @@ final class RPI_Journal {
         foreach (get_option(self::index_key(), []) as $token) {
             $job = self::find($token);
             if (!$job) continue;
-            unset($job['results'], $job['pending']);
+            unset($job['results'], $job['pending'], $job['latest_receipt']);
             $jobs[] = $job;
         }
         return ['jobs' => $jobs];
@@ -120,11 +154,13 @@ final class RPI_Journal {
 
     public static function forget(array $job): void {
         $token = $job['token'];
-        $rows = array_column($job['results'], 'row');
-        if ($job['pending']) $rows[] = $job['pending']['row'];
-        foreach (array_unique($rows) as $row) {
-            self::remove_option(self::key($token) . '_row_' . $row);
+        if (!empty($job['paged_receipts'])) {
+            for ($row=2;$row<$job['cursor']+2;$row++) self::remove_option(self::key($token).'_row_'.$row);
+            RPI_Work::clear_receipts($token);
+        } else {
+            foreach (array_column($job['results'],'row') as $row) self::remove_option(self::key($token).'_row_'.$row);
         }
+        if ($job['pending']) self::remove_option(self::key($token).'_row_'.$job['pending']['row']);
         // Keep the entry reachable until every recovery snapshot has been removed.
         self::remove_option(self::key($token) . '_log');
         $index = array_values(array_diff(get_option(self::index_key(), []), [$token]));

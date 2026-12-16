@@ -139,3 +139,5 @@ Two independent Pods media schemas passed on a native WordPress database. Single
 A clean ZIP installation of the presence-aware recovery milestone passed the 96-record synthetic suite on WordPress 7.2 with Pods 3.3.9.2, Yoast 29.0 and SQLite. A fresh PHP process checked 4,292 native values including 160 parent relationships. That installation also passed the constraints, crash, queue, presets, export, structured source, SEO indexing and typed restore checks. REST calls used the local PHP request harness.
 
 The shared delimited reader parsed a 20 MB generated file with 2,000 complete records and less than 12 MiB of additional peak allocation in the standalone test. Boundary cases split an escaped quote pair, a UTF-8 code point and CRLF across 64 KiB reads. The existing CSV and ZIP tests passed.
+
+Independent WordPress workers exercised receipt archiving, paged history, an archived tail duplicated by the authoritative checkpoint, and complete removal of both row payloads and receipts. The three forced process-death tests and typed rollback passed on the new journal. The full 18-case desktop, tablet and mobile WebKit fixture passed.

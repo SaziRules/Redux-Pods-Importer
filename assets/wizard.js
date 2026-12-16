@@ -1479,8 +1479,9 @@
     }
     async function execute(job, start, total) {
       let cursor = start;
+      let receipts = (progress?.results || []).slice(0,start);
       while (mounted.current) {
-        const state = await api('execute', { body: { token: job, cursor, confirm: true, allow_live: allowLive } });
+        const state = await api('execute', { body: { token: job, cursor, latest_only:true, confirm: true, allow_live: allowLive } });
         if (!mounted.current) return;
         if (
           !Array.isArray(state.results) ||
@@ -1493,6 +1494,17 @@
           throw new Error('WordPress returned inconsistent progress. Inspect Import History before continuing.');
         if (!state.done && !state.stopped && state.cursor === cursor)
           throw new Error('The next row has not been acknowledged. Check Import History before retrying.');
+        if (Number.isInteger(state.result_offset)) {
+          while (receipts.length<state.result_offset) {
+            const offset=receipts.length,limit=Math.min(100,state.result_offset-offset);
+            const page=await api('history',{query:{token:job,offset,limit}});
+            if (page.result_offset!==offset || page.results.length!==limit) throw new Error('A receipt is unavailable. Inspect Import History.');
+            receipts=receipts.concat(page.results);
+          }
+          receipts=receipts.slice(0,state.result_offset).concat(state.results);
+          if (receipts.length!==state.cursor) throw new Error('Incomplete row receipts. Inspect Import History.');
+          state.results=receipts;
+        }
         setProgress(state);
         if (state.done || state.stopped) {
           go(5);

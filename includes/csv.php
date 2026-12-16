@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/structured.php';
 
 /** A bounded, strict CSV reader. Quotes are escaped by doubling them. */
 final class RPI_CSV {
@@ -15,7 +16,8 @@ final class RPI_CSV {
     }
 
     public static function upload_formats(): array {
-        $formats = ['csv', 'tsv', 'txt'];
+        $formats = ['csv', 'tsv', 'txt', 'json', 'jsonl', 'ndjson'];
+        if (class_exists('XMLReader')) $formats[] = 'xml';
         if (class_exists('ZipArchive')) $formats[] = 'zip';
         return $formats;
     }
@@ -25,6 +27,9 @@ final class RPI_CSV {
         $format = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
         if (!in_array($format, self::upload_formats(), true)) {
             throw new RuntimeException('Choose a supported local data file.');
+        }
+        if (in_array($format,['json','jsonl','ndjson','xml'],true)) {
+            return ['csv'=>RPI_Structured::read($path,$format),'format'=>$format,'delimiter'=>null];
         }
         if ($format !== 'zip') {
             $delimiter = $format === 'tsv' ? "\t" : $delimiter;

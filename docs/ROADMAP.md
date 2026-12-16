@@ -39,3 +39,5 @@ The approved execution plan is now row-addressable. A durable WordPress cron wor
 The mapper now includes named owner-scoped presets and ordered source-column transforms and predicates. Applying a preset validates its destination types and current headers, invalidates the old review, and retains explicit exclusions. Advanced expressions, date transforms and remote-source schedules remain future work.
 
 Filtered content export now ships in Pods Explorer. The server binds each cursor to its owner, schema and filters. Browser file handles support incremental writes. Remaining export work includes saved export configurations, remote delivery and relationship migration across sites.
+
+Flat JSON, JSON Lines and XML source readers now share the import review, queue and recovery contracts. Spreadsheets, selectable XML record paths and nested data transforms remain open.

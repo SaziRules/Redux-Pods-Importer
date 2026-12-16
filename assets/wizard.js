@@ -109,10 +109,11 @@
   function Upload({ source, busy, file, chooseFile, delimiter, setDelimiter, upload, replace, next, sizeLimitLabel, advanced, modeControl }) {
     const [over, setOver] = useState(false);
     const chooser = useRef(null);
+    const structured = /\.(jsonl?|ndjson|xml)$/i.test(file?.name || '');
     const isTsv = /\.tsv$/i.test(file?.name || '');
     const effectiveDelimiter = isTsv ? '\t' : delimiter;
     const delimiterLabel = separators.find(([value]) => value === effectiveDelimiter)?.[1] || effectiveDelimiter;
-    const delimiterControl = h(Field, { name: 'CSV delimiter' },
+    const delimiterControl = !structured && h(Field, { name: 'CSV delimiter' },
       h(Select, { name: 'CSV delimiter', value: effectiveDelimiter, options: separators, onChange: setDelimiter, disabled: busy || isTsv }));
     const sampleCsv = [
       ['post_name', 'post_title', 'post_excerpt'],
@@ -135,6 +136,7 @@
           h('summary', null, 'File requirements'),
           h('div', { className: 'rw-format-body' },
             h('p', null, 'Use a UTF-8 CSV, tab-separated TSV or delimited TXT with one unique header per column. Quote cells containing a delimiter or a line break.' + (sourceFormats().includes('zip') ? ' A ZIP may contain one such file at its top level.' : '')),
+            h('p', null, 'JSON accepts an array of flat records. JSON Lines accepts one object per line. Every record needs the same fields.' + (sourceFormats().includes('xml') ? ' XML uses a records root with record children and one element per field.' : '')),
             h('dl', null, [
               ['File size', sizeLimitLabel], ['Rows', '1,000'], ['Columns', '200'], ['Data cells', '50,000']
             ].map(([name, limit]) => h('div', { key: name }, h('dt', null, name), h('dd', null, limit + ' max.')))),
@@ -181,8 +183,8 @@
         h(Button, { onClick: () => chooser.current.click(), disabled: busy, primary: true }, 'Browse files')
         ),
         h('div', { className: 'rw-upload-controls' },
-          advanced ? delimiterControl : h('details', { className: 'rw-file-options' },
-            h('summary', null, 'CSV options · ' + delimiterLabel), delimiterControl),
+          !structured && (advanced ? delimiterControl : h('details', { className: 'rw-file-options' },
+            h('summary', null, 'CSV options · ' + delimiterLabel), delimiterControl)),
           h(Button, { primary: true, onClick: upload, disabled: !file || busy }, 'Upload and preview')
         )
       )

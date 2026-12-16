@@ -55,7 +55,17 @@ final class RPI_Partial_Recovery {
                     : ($physical[$key]['digest'] ?? '') === hash('sha256', (string)$snap['intended'][$key]);
             }
             $state = $before ? 'original' : ($after ? 'restore' : 'conflict');
-            if (RPI_Engine::is_reference($schema[$key])) $state = 'manual'; // Native ID reads cannot prove every relationship storage layer.
+            if (RPI_Engine::is_reference($schema[$key])) {
+                if (!isset($snap['reference_layouts'][$key])) $state = 'manual';
+                elseif ($state !== 'conflict') {
+                    try {
+                        RPI_Reference_Storage::checkpoint($type,$id,[$key=>true],$schema,$values,[$key=>$snap['reference_layouts'][$key]]);
+                    } catch (RuntimeException $error) {
+                        if ($error->getCode() === 503) throw $error;
+                        $state = 'conflict';
+                    }
+                }
+            }
             if ($state === 'restore') {
                 $fingerprint = hash('sha256', serialize([$value, $physical[$key] ?? null]));
                 if (isset($pending['partial_fields']) && ($pending['partial_fields'][$key] ?? '') !== $fingerprint) $state = 'conflict';

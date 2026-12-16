@@ -3,6 +3,7 @@ if (!defined('ABSPATH')) exit;
 require_once __DIR__ . '/csv.php';
 require_once __DIR__ . '/post-identity.php';
 require_once __DIR__ . '/media.php';
+require_once __DIR__ . '/reference-storage.php';
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/mapping.php';
 require_once __DIR__ . '/rules.php';
@@ -302,6 +303,10 @@ final class RPI_Engine {
                 self::check_required($type, $id, $item['required_checks'], $schema);
                 if ($id) $item['before_storage'] = self::storage($id,$item,$schema);
                 $before = $id ? self::values($type, $id, $item, $schema) : [];
+                if ($id) {
+                    $layouts = RPI_Reference_Storage::checkpoint($type,$id,$item['data'],$schema,$before);
+                    if ($layouts) $item['reference_layouts'] = $layouts;
+                }
                 foreach ($item['core'] + $item['data'] + $item['seo'] as $key => $after) {
                     $item['changes'][$key] = ['before'=>$before[$key] ?? null, 'after'=>self::stored($schema[$key], $after)];
                 }
@@ -414,7 +419,9 @@ final class RPI_Engine {
                 throw new RuntimeException('Record or edit permission changed since preflight.');
             }
             if (in_array($post->post_status, self::LIVE_STATUSES, true) && !$allowLive) throw new RuntimeException('Confirm the live-record update.');
-            foreach (self::values($type, $id, $item, $schema) as $key => $value) {
+            $current = self::values($type,$id,$item,$schema);
+            if (isset($item['reference_layouts'])) RPI_Reference_Storage::checkpoint($type,$id,$item['data'],$schema,$current,$item['reference_layouts']);
+            foreach ($current as $key => $value) {
                 if ($value !== $item['changes'][$key]['before']) throw new RuntimeException("Field changed since preflight: $key.");
             }
         } elseif (!current_user_can(get_post_type_object($type)->cap->create_posts) || self::matches($type, $slug)

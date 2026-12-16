@@ -14,6 +14,28 @@ final class RPI_Reference_Storage {
         return ['meta'=>$meta, 'table'=>$table, 'pod_id'=>(int)$pod['id'], 'field_id'=>(int)$field['id']];
     }
 
+    /** Capture a coherent configuration and ordered selection for every mapped reference. */
+    public static function checkpoint(string $type, int $id, array $data, array $schema, array $values, ?array $reviewed = null): array {
+        $layouts = [];
+        foreach ($data as $key => $_) {
+            $field = $schema[$key];
+            if (!RPI_Engine::is_reference($field)) continue;
+            $layout = self::layout($type, $key);
+            if ($reviewed !== null && ($reviewed[$key] ?? null) !== $layout) {
+                throw new RuntimeException("Reference storage configuration changed for $key.", 409);
+            }
+            $selection = $values[$key];
+            if ($selection && RPI_Engine::relationship($field, implode('|',(array)$selection), '|') !== $selection) {
+                throw new RuntimeException("Reference targets changed for $key.", 409);
+            }
+            $evidence = self::compare($layout, $id, $key, $selection);
+            if ($evidence['different']) throw new RuntimeException("Reference storage disagrees for $key in ".implode(', ', $evidence['different']).'.', 409);
+            $layouts[$key] = $layout;
+        }
+        if ($reviewed !== null && array_diff_key($reviewed,$layouts)) throw new RuntimeException('The mapped reference fields changed.', 409);
+        return $layouts;
+    }
+
     private static function ids(array $values): ?array {
         $ids = [];
         foreach ($values as $value) {

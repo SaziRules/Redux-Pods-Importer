@@ -443,7 +443,10 @@ final class RPI_REST {
                 $written = true;
                 $snapshot['record_id'] = $result['id'];
                 $snapshot['after'] = RPI_Engine::values($job['pod'], $result['id'], $item);
-                $snapshot['after_storage'] = RPI_Engine::storage($result['id'],$item,RPI_Engine::schema($job['pod']));
+                $schema = RPI_Engine::schema($job['pod']);
+                $snapshot['after_storage'] = RPI_Engine::storage($result['id'],$item,$schema);
+                $layouts = RPI_Reference_Storage::checkpoint($job['pod'],$result['id'],$item['data'],$schema,$snapshot['after'],$snapshot['reference_layouts'] ?? null);
+                if ($layouts) $snapshot['reference_layouts'] = $layouts;
                 foreach ($snapshot['after'] as $key => $value) {
                     if ($value !== $item['changes'][$key]['after']) throw new RuntimeException('Record changed during verification. Inspect its saved snapshot.');
                 }

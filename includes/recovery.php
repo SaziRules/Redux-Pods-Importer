@@ -3,6 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 require_once __DIR__ . '/draft-recovery.php';
 require_once __DIR__ . '/partial-recovery.php';
+require_once __DIR__ . '/reference-storage.php';
 
 /** Restores the logical values of mapped fields on existing records, under the importer lock. */
 final class RPI_Recovery {
@@ -13,7 +14,9 @@ final class RPI_Recovery {
         foreach ($before as $key => $value) {
             if ($value !== $item['changes'][$key]['before']) throw new RuntimeException('Record changed before checkpoint. Run preflight again.', 409);
         }
-        $storage = $item['id'] ? RPI_Engine::storage($item['id'],$item,RPI_Engine::schema($type)) : [];
+        $schema = $item['id'] ? RPI_Engine::schema($type) : [];
+        $storage = $item['id'] ? RPI_Engine::storage($item['id'],$item,$schema) : [];
+        $layouts = $item['id'] ? RPI_Reference_Storage::checkpoint($type,$item['id'],$item['data'],$schema,$before,$item['reference_layouts'] ?? null) : [];
         if (isset($item['before_storage']) && $storage!==$item['before_storage']) throw new RuntimeException('Field storage changed after review.',409);
         $expected = [];
         foreach ($item['changes'] as $key=>$change) $expected[$key] = $change['after'];
@@ -25,6 +28,7 @@ final class RPI_Recovery {
             'intended' => $fields['core'] + $fields['data'] + $fields['seo'], 'after' => null,
             'fields' => array_map('array_keys', $fields),
         ];
+        if ($layouts) $snapshot['reference_layouts'] = $layouts;
         if ($item['action'] === 'create') $snapshot['creation'] = ['uuid'=>wp_generate_uuid4()];
         return $snapshot;
     }
@@ -89,12 +93,8 @@ final class RPI_Recovery {
         if ($values!==$snapshot['expected_after']) throw new RuntimeException('Some mapped values differ from the reviewed outcome. Inspect the partial record.',409);
         $storage = RPI_Engine::storage($id,$item,$schema);
         if (isset($snapshot['after_storage']) && $storage!==$snapshot['after_storage']) throw new RuntimeException('Physical field storage changed after the saved verification.',409);
-        foreach ($item['data'] as $key=>$_) {
-            $value = $values[$key];
-            if (RPI_Engine::is_reference($schema[$key]) && $value && RPI_Engine::relationship($schema[$key],implode('|',(array)$value),'|')!==$value) {
-                throw new RuntimeException('A mapped reference no longer matches its reviewed target.',409);
-            }
-        }
+        $layouts = RPI_Reference_Storage::checkpoint($type,$id,$item['data'],$schema,$values,$snapshot['reference_layouts'] ?? null);
+        if ($layouts && !$snapshot['id']) $snapshot['reference_layouts'] = $layouts;
         $snapshot['after'] = $values;
         $snapshot['after_storage'] = $storage;
         return $snapshot;
@@ -122,6 +122,7 @@ final class RPI_Recovery {
         if (!$verify_restored && $current !== $snap['after']) {
             throw new RuntimeException('Mapped values changed since import. Review the snapshot manually.', 409);
         }
+        RPI_Reference_Storage::checkpoint($type,$snap['id'],$restore['data'],$schema,$current,$snap['reference_layouts'] ?? null);
         if (isset($snap['after_storage'])) {
             $physical = RPI_Engine::storage($snap['id'],$restore,$schema);
             if ($physical!==$snap[$verify_restored?'before_storage':'after_storage']) throw new RuntimeException('Mapped metadata storage changed. Inspect the snapshot.',409);
@@ -164,8 +165,11 @@ final class RPI_Recovery {
         });
         self::identity($type, $snap);
         $all_fields = array_map(static fn($keys) => array_fill_keys($keys, true), $snap['fields']);
-        if (RPI_Engine::values($type, $id, $all_fields) !== $snap['before'] ||
-            (isset($snap['after_storage']) && RPI_Engine::storage($id,$all_fields,RPI_Engine::schema($type))!==$snap['before_storage'])) {
+        $schema = RPI_Engine::schema($type);
+        $values = RPI_Engine::values($type,$id,$all_fields,$schema);
+        RPI_Reference_Storage::checkpoint($type,$id,$all_fields['data'],$schema,$values,$snap['reference_layouts'] ?? null);
+        if ($values !== $snap['before'] ||
+            (isset($snap['after_storage']) && RPI_Engine::storage($id,$all_fields,$schema)!==$snap['before_storage'])) {
             throw new RuntimeException('Restored values differ from the saved snapshot.');
         }
     }

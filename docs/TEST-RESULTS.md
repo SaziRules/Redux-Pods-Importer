@@ -1,5 +1,11 @@
 # Test results
 
+## Alpha.23 · crash recovery for native relationships
+
+Two WordPress 7.2 workers were killed during real Pods 3.3.9.2 saves on a disposable SQLite database. After all stores contained the new parent, the owner could restore the original parent. A fresh process verified all three representations and the protected body. When the worker died after Pods deleted individual ID metadata, the review identified a conflict and refused to write. Additional checks covered a duplicate starting value, a stale approval and a legacy snapshot without the original physical evidence. Standalone engine and recovery checks passed on PHP 8.2.29.
+
+On a write-blocked copy of the actual post-import LocalWP database, native preflight resolved 160 original CSV parent slugs for all 80 localized services. The IDs and all 480 storage comparisons matched. All 80 rows required zero updates. The database SHA-256 was identical afterward. The 37-file ZIP has SHA-256 `70a67b6000ab8b65cb4dc76caa168b76fd7a68f8fe554785c40f61154fc418a1`.
+
 ## Alpha.22 · physical relationship verification
 
 Disposable WordPress 7.2 with Pods 3.3.9.2, Yoast 29.0 and SQLite exercised repeated ID metadata, the packed selection, and the Pods relationship table. Native reads detected a duplicate metadata entry, a conflicting packed parent and a selection changed by a table-only Pods save. Tests checked metadata-only, table-only and unavailable storage modes, and the order of single and multi-file selections. The read-only audit on the LocalWP database copy independently confirmed all 480 storage comparisons across 160 parent links. The original database hash and the preceding 96 receipt outcomes agreed. The 37-file ZIP has SHA-256 `302ea31ba8b92aa8791b5684671688c18f5fe7e535af70cbfcfd11dfbbff7a20`.
@@ -20,7 +26,7 @@ The final package passed a native WebKit admin run through eight authenticated W
 
 The 36-file ZIP installed on disposable WordPress 7.2 with SQLite, Pods 3.3.9.2 and Yoast 29.0. Two native scenarios killed PHP processes during an existing published update, its recovery, or rollback, including after the final content write and before the journal commit. The tests checked owner isolation, live consent, stale approvals, editor conflicts, original GUID and dates, body, Elementor fixture metadata, pending suffix, idempotent receipts and independent read-back. Receipt finalization after the last content write preserved the full content-table digest. ZIP SHA-256 is `086c4bb9b82c1ebd1978206330399307e7b5acf0fbe59c6fb9074ac1726a59a3`.
 
-The installed assets passed History fixtures in WebKit at 375, 820 and 1280 pixels. A separate native WordPress admin render drove the field comparison and confirmation through eight authenticated REST dispatches in WebKit. Another WordPress process verified the terminal receipt, native fields and protected body. The pinned MariaDB and Chromium matrix last passed at alpha.9.
+The final alpha.19 ZIP also passed all 33 stages of a fresh WordPress and SQLite installation. The installed assets passed History fixtures in WebKit at 375, 820 and 1280 pixels. A separate native WordPress admin render drove the field comparison and confirmation through eight authenticated REST dispatches in WebKit. Another WordPress process verified the terminal receipt, native fields and protected body. The pinned MariaDB and Chromium matrix last passed at alpha.9.
 
 ## Alpha.18 · read-only receipt verification
 

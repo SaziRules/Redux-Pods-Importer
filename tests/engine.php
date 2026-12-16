@@ -29,12 +29,29 @@ final class FieldDouble extends ArrayObject {
 final class PodDouble extends ArrayObject {
     public function get_object_fields() { return ['post_content'=>['name'=>'post_content','alias'=>['content']]]; }
     public function get_fields() { return $GLOBALS['fields']; }
+    public function get_field($key) { return $GLOBALS['fields'][$key] ?? null; }
 }
 function pods_api() {
     return new class {
-        public function load_pod($args) { return new PodDouble(['type'=>'post_type', 'storage'=>'meta']); }
+        public function load_pod($args) { return new PodDouble(['id'=>1,'type'=>'post_type', 'storage'=>'meta']); }
     };
 }
+function pods_relationship_meta_storage_enabled($field,$pod) { return false; }
+function pods_podsrel_enabled($field,$context) { return true; }
+$wpdb = new class {
+    public string $prefix = 'wp_';
+    public string $last_error = '';
+    public function prepare($query, ...$args) {
+        if (!str_contains($query,'SELECT related_item_id FROM wp_podsrel')) throw new LogicException('Unexpected fixture query.');
+        return $args;
+    }
+    public function get_col($args) {
+        [, $field_id, $post_id] = $args;
+        $field = array_keys($GLOBALS['fields'])[$field_id - 1];
+        $value = $GLOBALS['meta'][$post_id][$field] ?? [];
+        return $value ? (array)$value : [];
+    }
+};
 function pods_permission($object) { return true; }
 function pods_has_permissions($object) { return !empty($object['restricted']); }
 function get_post_types($args) {
@@ -115,7 +132,7 @@ foreach ([
     'invalid_parent'=>['type'=>'pick','pick_post_status'=>'unavailable'],
     'related'=>['type'=>'pick','multiple'=>'multi','limit'=>2,'pick_post_status'=>['_pods_any']], 'conditional'=>['conditional'=>1], 'hidden_info'=>['restricted'=>1], 'post_content'=>[], 'content'=>[],
 ] as $key => $options) {
-    $fields[$key] = new FieldDouble($options + ['name'=>$key,'label'=>ucfirst($key),'type'=>'text']);
+    $fields[$key] = new FieldDouble($options + ['id'=>count($fields)+1,'name'=>$key,'label'=>ucfirst($key),'type'=>'text']);
 }
 $post = (object)['ID'=>5, 'post_type'=>'course', 'post_status'=>'publish', 'post_name'=>'algebra',
     'guid'=>'original-guid', 'post_date'=>'local', 'post_date_gmt'=>'gmt', 'post_title'=>'Old', 'post_excerpt'=>'', 'post_content'=>'Hand authored', 'post_modified_gmt'=>'clock'];

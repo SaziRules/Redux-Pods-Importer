@@ -85,7 +85,7 @@ WP-CLI reads terminal owner-bound journals in pages of 50. Each page discovers t
 
 ## Mixed native updates
 
-An interrupted update can contain both original and imported values. A per-owner, per-site HMAC binds the source row, checkpoint, operation, current logical and physical evidence, and review expiry. Under the importer lock the server repeats the inspection and saves the eligible field fingerprints before the first restoring write. A retry can only shrink that selection. Each field must match its original logical and physical state, a saved after-image or an unambiguous reviewed literal. Mixed reference rows require separate storage evidence. A successful recovery reads back the entire before-image. The journal commits the terminal receipt and cursor together.
+An interrupted update can contain both original and imported values. A per-owner, per-site HMAC binds the source row, checkpoint, operation, current logical and physical evidence, and review expiry. Under the importer lock the server repeats the inspection and saves the eligible field fingerprints before the first restoring write. A retry can only shrink that selection. Each field must match its original logical and physical state, a saved after-image or an unambiguous reviewed literal. For a mapped reference, the original checkpoint also records the field and Pod IDs and the enabled storage representations. Both the original and the proposed recovery must pass ordered-ID and target checks. A successful recovery reads back the entire before-image. The journal commits the terminal receipt and cursor together.
 
 ## Exporting an import run
 

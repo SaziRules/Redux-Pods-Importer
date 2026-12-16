@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.23
+
+- Verify relationship storage before a mapped update and retain the original field and Pod configuration.
+- Restore coherent one-way relationship and Media Library selections during reviewed recovery, with full native read-back.
+
 ## 0.5.0-alpha.22
 
 - Check recorded relationship and media IDs against each storage representation enabled by Pods during a read-only receipt audit.

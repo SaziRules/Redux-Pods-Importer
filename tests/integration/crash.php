@@ -31,6 +31,11 @@ if (($argv[1] ?? '') === 'worker') {
         add_action('update_option_'.$option, static function ($old,$snapshot) use ($pause) {
             if (!empty($snapshot['created_draft'])) $pause();
         }, 10, 2);
+    } elseif ($phase === 'within-reference') {
+        // Pods removes the individual IDs before replacing the remaining relationship stores.
+        add_action('deleted_post_meta',static function ($deleted_ids,$id,$key) use ($slug,$pause) {
+            if ($key==='parent_course' && get_post_field('post_name',$id,'raw')===$slug) $pause();
+        }, 10, 3);
     } elseif ($phase === 'recovered-before-receipt') {
         add_filter('pre_update_option_'.RPI_Journal::key($payload['token']).'_log', static function ($job) use ($pause) {
             if ($job['status'] !== 'interrupted' && empty($job['pending'])) $pause();
@@ -176,7 +181,57 @@ function rpi_test_mixed_recovery(array $owner, bool $rollback, bool $failed = fa
     echo 'PASS native mixed '.($rollback ? 'rollback' : ($failed ? 'caught save error and interrupted recovery' : 'update and interrupted recovery')).", editor conflicts, protected values, receipt and replay\n";
 }
 
+function rpi_test_mixed_reference(array $owner, bool $within): void {
+    $slug = 'reference-crash-'.bin2hex(random_bytes(4));
+    $parents=[];
+    foreach (['old','new'] as $which) $parents[]=wp_insert_post(['post_type'=>'lab_course','post_name'=>$slug.'-'.$which,
+        'post_title'=>$which.' '.$slug,'post_status'=>'draft'],true);
+    $id=wp_insert_post(['post_type'=>'lab_offering','post_name'=>$slug,'post_title'=>$slug,'post_status'=>'draft','post_content'=>'Protected body'],true);
+    rpi_expect(!is_wp_error($id) && !is_wp_error($parents[0]) && !is_wp_error($parents[1]),'Could not seed relationship fixture.');
+    update_post_meta($id,'_yoast_wpseo_metadesc','Original SEO');
+    pods('lab_offering',$id)->save(['parent_course'=>$parents[0]]);
+    $source=rpi_response(rpi_http('upload',$owner,null,rpi_fixture_csv([['slug'=>$slug,'parent'=>(string)$parents[1],'seo'=>'Updated SEO']])),'Upload reference');
+    $cfg=['source'=>$source['token'],'pod'=>'lab_offering','mapping'=>['post_name'=>'slug','parent_course'=>'parent','seo_description'=>'seo'],
+        'options'=>['mode'=>'update']];
+    $extra=add_post_meta($id,'parent_course',$parents[0]);
+    $blocked=rpi_response(rpi_http('preflight',$owner,$cfg+['preview_only'=>true]),'Review split original');
+    rpi_expect($extra && $blocked['blocked']===1,'Preflight accepted inconsistent starting relationships.');
+    delete_metadata_by_mid('post',$extra);
+    $plan=rpi_review_and_stage($owner,$cfg);
+    $key=['token'=>$plan['token'],'row'=>2];
+    rpi_kill_during_save($owner,'execute',['token'=>$plan['token'],'cursor'=>0,'confirm'=>true],$slug,'',$within ? 'within-reference' : 'mixed');
+    $review=rpi_response(rpi_http('partial-review',$owner,$key),'Review interrupted relationship');
+    if ($within) {
+        $digest=rpi_content_digest();
+        rpi_expect($review['fields']['parent_course']==='conflict' && !$review['approval'],'An internally split relationship was recoverable.');
+        rpi_expect(rpi_http('partial-restore',$owner,$key+['confirm'=>true,'approval'=>'unavailable','expires'=>time()+15])[0]===409
+            && $digest===rpi_content_digest(),'Recovery changed an internally split field.');
+    } else {
+        rpi_expect($review['fields']===['parent_course'=>'restore','seo_description'=>'original'] && $review['approval'],'Coherent updated reference could not be reviewed.');
+        $snapshot=RPI_Journal::snapshot($plan['token'],2);
+        $legacy=$snapshot;
+        unset($legacy['reference_layouts']);
+        RPI_Journal::save_snapshot($plan['token'],2,$legacy);
+        $old=rpi_response(rpi_http('partial-review',$owner,$key),'Inspect legacy reference checkpoint');
+        rpi_expect($old['fields']['parent_course']==='manual' && !$old['approval'],'Legacy snapshot acquired retrospective recovery authority.');
+        RPI_Journal::save_snapshot($plan['token'],2,$snapshot);
+        $extra=add_post_meta($id,'parent_course',$parents[0]);
+        $digest=rpi_content_digest();
+        $apply=$key+['confirm'=>true,'approval'=>$review['approval'],'expires'=>$review['expires']];
+        rpi_expect(rpi_http('partial-restore',$owner,$apply)[0]===409 && $digest===rpi_content_digest(),'Later storage drift was overwritten.');
+        delete_metadata_by_mid('post',$extra);
+        $done=rpi_response(rpi_http('partial-restore',$owner,$apply),'Restore complete original relationship');
+        rpi_expect($done['results'][0]['status']==='aborted' && $done['results'][0]['rolled_back'],'False success on interrupted imported relationship.');
+        $physical=RPI_Reference_Storage::compare($snapshot['reference_layouts']['parent_course'],$id,'parent_course',$parents[0]);
+        rpi_expect(!$physical['different'] && count($physical['checked'])===3 && get_post_field('post_content',$id,'raw')==='Protected body','Restoration changed a protected value or lost a relationship representation.');
+    }
+    rpi_response(rpi_http('forget',$owner,['token'=>$plan['token'],'confirm'=>true]),'Close disposable relationship fixture history');
+    echo $within ? "PASS blocked a worker killed inside native relationship storage\n" : "PASS restored coherent relationship and rejected legacy or conflicting storage\n";
+}
+
 $owner = rpi_session((int) get_user_by('login', 'labadmin')->ID);
+foreach ([false,true] as $within) rpi_test_mixed_reference($owner,$within);
+if (($argv[1] ?? '') === 'reference-only') exit;
 rpi_test_mixed_recovery($owner, false, true);
 if (($argv[1] ?? '') === 'caught-only') exit;
 foreach ([false,true] as $restore) rpi_test_mixed_recovery($owner, $restore);

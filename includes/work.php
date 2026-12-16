@@ -52,7 +52,7 @@ final class RPI_Work {
         self::schedule();
     }
 
-    public static function stage(string $token, string $source, array $items): void {
+    public static function stage(string $token, string $source, iterable $items): void {
         if (!self::installed()) throw new RuntimeException('Open the importer in WordPress admin to upgrade its job storage.', 503);
         self::schedule();
         global $wpdb;

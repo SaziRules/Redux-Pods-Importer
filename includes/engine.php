@@ -163,6 +163,10 @@ final class RPI_Engine {
     }
 
     public static function plan(string $type, array $csv, array $mapping, array $opts): array {
+        return iterator_to_array(self::plan_rows($type,$csv,$mapping,$opts),false);
+    }
+
+    public static function plan_rows(string $type,array $csv,array $mapping,array $opts,int $max_bytes=self::MAX_BYTES): Generator {
         $schema = self::schema($type);
         $hash = hash('sha256', serialize($schema));
         $mode = $opts['mode'] ?? 'upsert';
@@ -183,13 +187,13 @@ final class RPI_Engine {
         $rules = RPI_Rules::validate($opts['rules'] ?? [], $csv['headers']);
         $processed_bytes = 0;
         $matched_ids = [];
-        $plan = $seen = $slugs = $titles = $unique_values = [];
+        $seen = $slugs = $titles = $unique_values = [];
         $pt = get_post_type_object($type);
         foreach ($csv['rows'] as $index => $row) {
             $excluded = $rules ? RPI_Rules::apply($row, $rules) : '';
             if ($rules) {
                 $processed_bytes += array_sum(array_map('strlen', $row));
-                if ($processed_bytes > self::MAX_BYTES) throw new RuntimeException('Transformed rows exceed the source size limit.');
+                if ($processed_bytes > $max_bytes) throw new RuntimeException('Transformed rows exceed the source size limit.');
             }
             $slug = isset($mapping['post_name']) ? trim($row[$mapping['post_name']]) : '';
             $identity = trim($row[$mapping[$match]]);
@@ -200,7 +204,7 @@ final class RPI_Engine {
                 $item['action'] = 'skip';
                 $item['reason'] = $excluded;
                 $item['warnings'][] = $excluded;
-                $plan[] = $item;
+                yield $item;
                 continue;
             }
             try {
@@ -231,7 +235,7 @@ final class RPI_Engine {
                 if ($p) $item['slug'] = $p->post_name;
                 if (($id && $mode === 'create') || (!$id && $mode === 'update')) {
                     $item['action'] = 'skip';
-                    $plan[] = $item;
+                    yield $item;
                     continue;
                 }
                 if (!$id && ($slug === '' || !current_user_can($pt->cap->create_posts) || self::matches($type, $slug))) {
@@ -295,9 +299,8 @@ final class RPI_Engine {
             } catch (RuntimeException $error) {
                 $item['errors'][] = $error->getMessage();
             }
-            $plan[] = $item;
+            yield $item;
         }
-        return $plan;
     }
 
     private static function check_required(string $type, int $id, array $keys, array $schema): void {

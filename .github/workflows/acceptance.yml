@@ -19,6 +19,7 @@ jobs:
         run: |
           set -eu
           php tests/sources.php
+          php tests/stream.php
           php tests/structured.php
           php tests/smoke.php
           php tests/engine.php

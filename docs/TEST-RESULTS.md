@@ -1,5 +1,9 @@
 # Test results
 
+## Alpha.30 · large connected sources
+
+The installed ZIP on disposable WordPress 7.2 and SQLite processed a 4.25 MB JSON Lines source delivered by the WordPress fixture HTTP transport. A changed source required a new signed review. The site byte limit and smaller structured-file limit were enforced. After both sources expired, the queued import completed from the approved plan and a row rollback restored the original field. History retained the original SHA-256 and connection ID. The fixture also exercised a small JSON feed and temporary file cleanup. Release qualification still requires a real HTTPS transfer.
+
 ## Alpha.29 · workspace startup and history actions
 
 The WordPress 7.2 admin shell rendered one centered emblem and a screen-reader status before the application mounted. WebKit measured the mark at 1280, 820 and 375 pixels and verified that React removed the startup indicator. The WordPress menu harness passed all 42 assertions. The history fixtures exercised four ordered actions, the focus labels, the mobile hit areas, CSV download, preview, editing and deletion confirmation. On the installed ZIP in a disposable WordPress admin, WebKit downloaded a selected completed import directly from its row. All five CSV receipts matched the authenticated WordPress responses, and the workflow used only history reads. The 40-file ZIP has SHA-256 `d3b87ec489f4f02c4be73e33ca20390b16985333d0892338dca4e59b69ca330b`.

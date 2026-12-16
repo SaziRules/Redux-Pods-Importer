@@ -37,7 +37,7 @@ final class RPI_Remote {
         }
         $expected = $feed['sha256'] ?? null;
         if ($expected!==null && (!is_string($expected) || !preg_match('/^[a-f0-9]{64}$/D',$expected))) throw new RuntimeException('Invalid configured SHA-256 digest.');
-        $limit = min(RPI_Engine::MAX_BYTES,wp_max_upload_size());
+        $limit = RPI_Browser_Source::byte_limit($feed['format']);
         $temp = tmpfile();
         if (!$temp) throw new RuntimeException('Private temporary storage is unavailable.',503);
         try {
@@ -62,7 +62,7 @@ final class RPI_Remote {
             $sheet = $feed['worksheet'] ?? '';
             $header = $feed['header_row'] ?? 1;
             if (!is_string($sheet) || !is_int($header)) throw new RuntimeException('Invalid worksheet configuration.');
-            $source = RPI_CSV::from_upload($path,$name,$delimiter,$sheet,$header);
+            $source = RPI_Browser_Source::from_file($path,$name,$delimiter,$sheet,$header);
             if (isset($source['worksheets'])) throw new RuntimeException('Configure the worksheet name for this feed.');
             return ['name'=>$name,'source'=>$source,'digest'=>$hash];
         } finally { fclose($temp); }

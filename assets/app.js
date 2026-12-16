@@ -371,7 +371,9 @@
           h(Fragment,null,mobileLabel('Progress'),job.cursor + ' / ' + job.total),
           h(ImportStatus, {value:job.status}), historyActions(job, true)))),
       detail && h(Fragment, null, detail.name && h('h3',null,detail.name), h('p', null, detail.pod + ' · ' + detail.status + ' · ' + detail.cursor + ' / ' + detail.total + ' records'),
-        h('details',{className:'rpi-details'},h('summary',null,'Import ID'),code(detail.token),
+        h('details',{className:'rpi-details'},h('summary',null,detail.feed ? 'Import ID and source' : 'Import ID'),code(detail.token),
+          detail.feed && h('p',null,'Source connection ',code(detail.feed.connection)),
+          detail.feed && h('p',null,'Source SHA-256 ',code(detail.feed.sha256)),
           detail.revision_of && h('p',null,'Original import ',jobs?.some(job=>job.token===detail.revision_of)
             ? historyIcon('Inspect original import', 'preview', {onClick:()=>inspect(detail.revision_of), disabled:busy}) : code(detail.revision_of))),
         (detail.pending || detail.status === 'interrupted') && note('A row may have been partially written. Check its record and snapshot before taking further action.'),

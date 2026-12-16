@@ -89,6 +89,7 @@ final class RPI_Journal {
             'pending' => null, 'paged_receipts' => true,
         ];
         if (!empty($plan['revision_of'])) $job['revision_of'] = $plan['revision_of'];
+        if (isset($plan['feed'])) $job['feed'] = $plan['feed'];
         self::save($job);
         if (isset($plan['setup'])) self::save_setup($token,$plan['setup']);
         return $job;

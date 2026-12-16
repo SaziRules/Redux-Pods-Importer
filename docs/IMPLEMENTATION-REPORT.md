@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.29` · Local development candidate
+16 December 2026 · Version `0.5.0-alpha.30` · Local development candidate
+
+Alpha.30 admits large connected CSV, TSV, TXT and JSON Lines files using the same private storage and signed review as uploaded files. A completed import keeps its source connection ID and file digest.
 
 Alpha.29 adds a centered startup indicator and a direct report download from each Import History row.
 

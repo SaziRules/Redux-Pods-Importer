@@ -1,13 +1,27 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
-/** Private, expiring source blocks for large browser uploads. */
+/** Decode local uploads and fetched files into private, expiring sources. */
 final class RPI_Browser_Source {
     const MAX_BYTES = 67108864;
     const MAX_ROWS = 20000;
     const MAX_CELLS = 500000;
     const OWNER_BYTES = 268435456;
     const FORMATS = ['csv','tsv','txt','jsonl','ndjson'];
+
+    public static function byte_limit(string $format): int {
+        return min(wp_max_upload_size(), in_array($format,self::FORMATS,true) ? self::MAX_BYTES : RPI_Engine::MAX_BYTES);
+    }
+
+    public static function from_file(string $path,string $name,string $delimiter,string $worksheet,int $header): array {
+        $format=strtolower(pathinfo($name,PATHINFO_EXTENSION));
+        $size=filesize($path);
+        if (!$size || $size>self::byte_limit($format)) {
+            throw new RuntimeException('The file is empty or exceeds the upload limit for this format.');
+        }
+        if (in_array($format,self::FORMATS,true)) return self::read($path,$format,$delimiter);
+        return RPI_CSV::from_upload($path,$name,$delimiter,$worksheet,$header);
+    }
 
     public static function delimiter(string $format,string $delimiter): ?string {
         if (in_array($format,['jsonl','ndjson'],true)) return null;
@@ -83,6 +97,7 @@ final class RPI_Browser_Source {
                 }
                 if ($block) {++$blocks; yield $block;}
             })();
+            RPI_Work::install();
             RPI_Work::stage($dataset,$dataset,$packed,$bytes);
             return ['format'=>$format,'delimiter'=>$delimiter,'csv'=>['headers'=>$headers,'rows'=>[]],
                 'dataset'=>['id'=>$dataset,'count'=>$count,'blocks'=>$blocks,'sample'=>$sample,'sample_truncated'=>$truncated,'digest'=>hash_final($digest)]];

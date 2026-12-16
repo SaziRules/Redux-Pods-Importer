@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-alpha.30
+
+- Stream delimited and JSON Lines feeds through the large-file import path. Retain the connection ID and SHA-256 in history for the approved feed.
+
 ## 0.5.0-alpha.29
 
 - Show a centered Redux emblem during startup. Its ring turns when motion is enabled.

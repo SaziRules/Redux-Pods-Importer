@@ -98,16 +98,9 @@ final class RPI_REST {
 
     /** Called after PHP multipart provenance and the authenticated REST boundary have been checked. */
     public static function read_upload(string $path,string $name,$delimiter,$worksheet,$header): array {
-        $format=strtolower(pathinfo($name,PATHINFO_EXTENSION));
-        $streamable=in_array($format,RPI_Browser_Source::FORMATS,true);
-        $size=filesize($path);
-        if (!$size || $size>min($streamable ? RPI_Browser_Source::MAX_BYTES : RPI_Engine::MAX_BYTES,wp_max_upload_size())) {
-            throw new RuntimeException('The file is empty or exceeds the upload limit for this format.');
-        }
         if (!is_string($delimiter)) throw new RuntimeException('Invalid delimiter.');
         if (!is_string($worksheet) || (!is_int($header) && (!is_string($header) || !ctype_digit($header)))) throw new RuntimeException('Invalid worksheet selection.');
-        RPI_Work::install();
-        $source=$streamable ? RPI_Browser_Source::read($path,$format,$delimiter) : RPI_CSV::from_upload($path,$name,$delimiter,$worksheet,(int)$header);
+        $source=RPI_Browser_Source::from_file($path,$name,$delimiter,$worksheet,(int)$header);
         if (isset($source['worksheets'])) return $source;
         return self::intake($source,$name);
     }
@@ -119,16 +112,18 @@ final class RPI_REST {
             throw new RuntimeException('Choose a configured source connection.');
         }
         $download = RPI_Remote::fetch($params['connection'],$params['delimiter']??',');
-        return self::intake($download['source'],$download['name']) + ['sha256'=>$download['digest']];
+        $feed=['connection'=>$params['connection'],'sha256'=>$download['digest']];
+        return self::intake($download['source'],$download['name'],$feed) + ['sha256'=>$download['digest']];
     }
 
-    private static function intake(array $source,string $name): array {
+    private static function intake(array $source,string $name,?array $feed=null): array {
         RPI_Work::install();
         $csv = $source['csv'];
         $token = bin2hex(random_bytes(20));
         $info = ['name'=>sanitize_file_name($name),'format'=>$source['format'],'delimiter'=>$source['delimiter'],
             'member'=>isset($source['member']) ? sanitize_file_name($source['member']) : null]
             + array_intersect_key($source,['worksheet'=>true,'header_row'=>true]);
+        if ($feed!==null) $info['feed']=$feed;
         $session=['kind'=>'csv','csv'=>$csv,'info'=>$info];
         if (isset($source['dataset'])) {
             $session['dataset']=$source['dataset'];
@@ -320,6 +315,7 @@ final class RPI_REST {
         $digest = hash_init('sha256', HASH_HMAC, wp_salt('nonce'));
         hash_update($digest, serialize([get_current_blog_id(), get_current_user_id(), $data['source'], $prior, $type, $mapping, $options]));
         if ($origin!==null) hash_update($digest,serialize([$origin,$data['setup_revision']]));
+        if (isset($source['info']['feed'])) hash_update($digest,serialize($source['info']['feed']));
         $summary = ['rows'=>[], 'counts'=>['create'=>0,'update'=>0,'skip'=>0], 'blocked'=>0, 'live'=>0, 'total'=>0];
         $indexed=isset($source['dataset']);
         if ($indexed && $preview && !$emit) throw new RuntimeException('Use streamed validation to review this large browser upload.',409);
@@ -364,7 +360,8 @@ final class RPI_REST {
                 'delimiter'=>$source['info']['delimiter']??',',
                 'configuration'=>self::saved_configuration($type,$mapping,$options)];
             self::store($token, ['kind'=>'plan','review_hash'=>$hash,'setup'=>$setup,'revision_of'=>$origin,'source'=>$data['source'],'pod'=>$type,
-                'row_count'=>$summary['total'],'blocked'=>$summary['blocked'],'live'=>$summary['live']]);
+                'row_count'=>$summary['total'],'blocked'=>$summary['blocked'],'live'=>$summary['live']]
+                + array_intersect_key($source['info']??[],['feed'=>true]));
             if ($prior) self::discard_plan($prior);
             $source['active_plan'] = $token;
             self::store($data['source'], $source);

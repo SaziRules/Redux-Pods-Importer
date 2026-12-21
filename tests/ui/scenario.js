@@ -208,6 +208,7 @@ window.testSection = async function testSection(section, calls, capture, measure
         reader.readAsText(blob);
       }),close:async()=>{completed=true;},abort:async()=>{}
     })});
+    await wait(()=>byLabel('Import run')?.querySelector('option[value="job-fixture"]'),'import runs loaded');
     await choose('Import run','job-fixture');
     await choose('Post status','draft');
     await choose('Additional field','heading');

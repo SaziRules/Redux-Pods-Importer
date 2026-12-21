@@ -117,6 +117,8 @@ final class RPI_Schema {
                     || !empty($f['pick_post_author']) || !empty($f['pick_custom']) || !empty($f['pick_display_filter'])) {
                     $reason = 'This relationship has a custom selection rule or updates another field.';
                 }
+            } elseif ($kind === 'boolean') {
+                $descriptor['yes_required'] = (($f['boolean_format_type'] ?? '') ?: 'checkbox') === 'checkbox';
             } elseif (!in_array($kind, self::SCALAR, true)) {
                 $reason = 'Unsupported field type.';
             }

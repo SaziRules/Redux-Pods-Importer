@@ -66,6 +66,11 @@ final class RPI_Engine {
         ]));
     }
 
+    private static function lookup_title(string $type, string $title): array {
+        $statuses = array_values(array_diff(get_post_stati(), ['trash', 'auto-draft']));
+        return self::lookup($type, ['title'=>$title, 'post_status'=>$statuses]);
+    }
+
     public static function matches(string $type, string $slug): array {
         return self::lookup($type, ['name'=>$slug]);
     }
@@ -89,7 +94,7 @@ final class RPI_Engine {
             } else {
                 $found = sanitize_title($token) === $token ? self::matches($target, $token) : [];
                 if (!$found) {
-                    $found = self::lookup($target, ['title'=>$token]);
+                    $found = self::lookup_title($target, $token);
                     if (count($found) === 1 && get_post_field('post_title', $found[0], 'raw') !== $token) $found = [];
                 }
             }
@@ -107,6 +112,7 @@ final class RPI_Engine {
     public static function convert(array $field, string $value, string $delimiter): mixed {
         if (trim($value) === '') {
             if (!empty($field['required'])) throw new RuntimeException('Required field cannot be blank.');
+            if ($field['type'] === 'boolean') return 0;
             return self::is_reference($field) ? ($field['multiple'] ? [] : 0) : '';
         }
         if (!empty($field['max_length']) && preg_match_all('/./us', $value) > $field['max_length']) {
@@ -132,7 +138,12 @@ final class RPI_Engine {
             case 'boolean':
                 $value = strtolower(trim($value));
                 if (in_array($value, ['1','true','yes','on'], true)) return 1;
-                if (in_array($value, ['0','false','no','off'], true)) return 0;
+                if (in_array($value, ['0','false','no','off'], true)) {
+                    if (!empty($field['required']) && ($field['yes_required'] ?? true)) {
+                        throw new RuntimeException('Required checkbox field must be affirmative.');
+                    }
+                    return 0;
+                }
                 throw new RuntimeException('Expected yes/no or 1/0.');
             case 'website':
                 if (!filter_var($value, FILTER_VALIDATE_URL) || !preg_match('~^https?://~i', $value) || parse_url($value, PHP_URL_USER) !== null) {
@@ -288,6 +299,7 @@ final class RPI_Engine {
                             $unique_values[$key][$value] = true;
                         }
                         if ($key === $match && $value !== $identity) throw new RuntimeException('Identity must match the stored form exactly.');
+                        if ($key === 'post_title' && $value === '') throw new RuntimeException('Post title cannot be blank.');
                         if (!empty($field['required']) && $value === '') throw new RuntimeException('Required field became empty.');
                         if (self::is_reference($field) && trim($raw) !== '') $item['relationships'][$key] = $raw;
                         $bucket = ['Core'=>'core', 'SEO'=>'seo', 'Pods'=>'data'][$field['group']];
@@ -301,7 +313,7 @@ final class RPI_Engine {
                     if ($title === '') throw new RuntimeException('New drafts need a mapped title.');
                     if (isset($titles[$title])) throw new RuntimeException('Multiple drafts would have the same title.');
                     $titles[$title] = true;
-                    if (self::lookup($type, ['title'=>$title])) throw new RuntimeException('A record with the same title already exists.');
+                    if (self::lookup_title($type, $title)) throw new RuntimeException('A record with the same title already exists.');
                 }
                 self::check_required($type, $id, $item['required_checks'], $schema);
                 if ($id) $item['before_storage'] = self::storage($id,$item,$schema);
@@ -328,7 +340,8 @@ final class RPI_Engine {
         if (!$keys) return;
         $values = self::values($type, $id, ['data'=>$keys, 'core'=>[], 'seo'=>[]], $schema);
         foreach ($values as $key => $value) {
-            if ($value === '' || $value === [] || (self::is_reference($schema[$key]) && !$value)) {
+            if ($value === '' || $value === [] || (self::is_reference($schema[$key]) && !$value)
+                || ($schema[$key]['type'] === 'boolean' && ($schema[$key]['yes_required'] ?? true) && !$value)) {
                 throw new RuntimeException("Required field is empty: $key.");
             }
         }
@@ -428,7 +441,7 @@ final class RPI_Engine {
                 if ($value !== $item['changes'][$key]['before']) throw new RuntimeException("Field changed since preflight: $key.");
             }
         } elseif (!current_user_can(get_post_type_object($type)->cap->create_posts) || self::matches($type, $slug)
-            || self::lookup($type, ['title'=>$item['core']['post_title']])) {
+            || self::lookup_title($type, $item['core']['post_title'])) {
             throw new RuntimeException('Draft permission or identity changed since preflight.');
         }
         self::check_required($type, $id, $item['required_checks'], $schema);

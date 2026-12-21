@@ -23,6 +23,8 @@ $constraint_pod = pods_api()->save_pod([
             ['name' => 'source_code', 'label' => 'Source code', 'type' => 'text', 'unique' => 1],
             ['name' => 'brief', 'label' => 'Brief', 'type' => 'text', 'required' => 1],
             ['name' => 'fee', 'label' => 'Fee', 'type' => 'currency', 'currency_decimals'=>2, 'currency_format'=>'9999.99'],
+            ['name' => 'active_flag', 'label' => 'Active flag', 'type' => 'boolean'],
+            ['name' => 'must_accept', 'label' => 'Must accept', 'type' => 'boolean', 'required' => 1, 'default_value' => '1'],
             ['name' => 'editorial_note', 'label' => 'Editorial note', 'type' => 'text', 'restrict_role' => 1, 'roles_allowed' => ['editor']],
         ],
     ]],

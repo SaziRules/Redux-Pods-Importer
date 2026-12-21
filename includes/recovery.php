@@ -47,7 +47,8 @@ final class RPI_Recovery {
                     $before = $snap['before'][$key];
                     if (isset($snap['after_storage'],$snap['before_storage'])) {
                         if (!RPI_Engine::is_reference($field) && (!array_key_exists($key,$snap['before_storage']) || !array_key_exists($key,$snap['after_storage']))) return false;
-                        if (!empty($field['required']) && ($before==='' || $before===[] || (RPI_Engine::is_reference($field) && !$before))) return false;
+                        if (!empty($field['required']) && ($before==='' || $before===[] || (RPI_Engine::is_reference($field) && !$before)
+                            || ($field['type']==='boolean' && ($field['yes_required'] ?? true) && !$before))) return false;
                     } else {
                         if (!is_string($before) || $before==='') return false;
                         if ($group==='data' && !in_array($field['type'],['text','paragraph','wysiwyg','website','email','phone'],true)) return false;

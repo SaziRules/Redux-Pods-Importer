@@ -75,6 +75,7 @@ function get_posts($query) {
     $out = [];
     foreach ($GLOBALS['posts'] as $post) {
         if ($post->post_type !== $query['post_type']) continue;
+        if (isset($query['post_status']) && !in_array($post->post_status, (array) $query['post_status'], true)) continue;
         if (isset($query['name']) && $post->post_name !== $query['name']) continue;
         if (isset($query['title']) && $post->post_title !== $query['title']) continue;
         if (isset($query['meta_query'])) {
@@ -224,3 +225,39 @@ denied(static function () {
     RPI_Rules::apply($row,RPI_Rules::validate([['column'=>'date','op'=>'date_format','value'=>'d/m/Y','replacement'=>'Y-m-d']],['date']));
 },'Invalid century leap day rejected');
 denied(fn()=>RPI_Rules::validate([['column'=>'same','op'=>'join_column','value'=>'same']],['same']),'Self-referential column join rejected');
+
+$permit = true;
+$meta[5]['enabled'] = 1;
+$clear_bool = plan_row(['post_name'=>'algebra', 'enabled'=>''], ['mode'=>'update', 'preserve_blank'=>false]);
+check(!$clear_bool['errors'] && $clear_bool['data']['enabled'] === 0 && $clear_bool['changes']['enabled'] === ['before'=>1, 'after'=>0],
+    'Blank boolean with preserve_blank=false plans logical zero');
+check(RPI_Engine::write('course', $clear_bool, true) === 5 && $meta[5]['enabled'] === 0,
+    'Blank boolean clear persists zero and passes post-write read-back');
+check((bool)plan_row(['post_name'=>'algebra', 'post_title'=>'   ', 'headline'=>'Updated'], ['mode'=>'update', 'preserve_blank'=>false])['errors'],
+    'Blank post_title update with preserve_blank=false blocked at preflight');
+check((bool)plan_row(['post_name'=>'algebra', 'post_title'=>'<b> </b>'], ['mode'=>'update'])['errors'],
+    'HTML-only post_title sanitizing to empty blocked at preflight');
+
+$fields['consent_box'] = new FieldDouble(['id'=>count($fields)+1, 'name'=>'consent_box', 'label'=>'Consent', 'type'=>'boolean', 'required'=>1]);
+$fields['consent_radio'] = new FieldDouble(['id'=>count($fields)+1, 'name'=>'consent_radio', 'label'=>'Choice', 'type'=>'boolean', 'required'=>1, 'boolean_format_type'=>'radio']);
+check((bool)plan_row(['post_name'=>'algebra', 'consent_box'=>'0', 'consent_radio'=>'0'], ['mode'=>'update'])['errors'],
+    'Required checkbox boolean rejects false at preflight');
+$radio_ok = plan_row(['post_name'=>'algebra', 'consent_box'=>'1', 'consent_radio'=>'0'], ['mode'=>'update']);
+check(!$radio_ok['errors'] && $radio_ok['data']['consent_box'] === 1 && $radio_ok['data']['consent_radio'] === 0,
+    'Required radio boolean allows explicit false when required checkbox is true');
+$meta[5]['consent_box'] = 0;
+$meta[5]['consent_radio'] = 0;
+check((bool)plan_row(['post_name'=>'algebra', 'headline'=>'Check required'], ['mode'=>'update'])['errors'],
+    'Preserved unchecked required checkbox fails existing-record required check');
+unset($fields['consent_box'], $fields['consent_radio'], $meta[5]['consent_box'], $meta[5]['consent_radio']);
+
+$posts[90] = (object)array_merge((array)$post, ['ID'=>90, 'post_name'=>'recreated-course__trashed', 'post_status'=>'trash', 'post_title'=>'Recreated Course']);
+$posts[91] = (object)array_merge((array)$post, ['ID'=>91, 'post_name'=>'draft-parent__trashed', 'post_status'=>'trash', 'post_title'=>'Draft Parent']);
+$recreate = plan_row(['post_name'=>'recreated-course', 'post_title'=>'Recreated Course']);
+check(!$recreate['errors'] && $recreate['action'] === 'create', 'Trashed post title does not block recreating a draft');
+$recreated_id = RPI_Engine::write('course', $recreate, false);
+check($posts[$recreated_id]->post_status === 'draft', 'Draft creation succeeds alongside trashed duplicate title');
+check(plan_row(['post_name'=>'algebra', 'parent'=>'Draft Parent'])['data']['parent'] === 9,
+    'Title-based relationship ignores trashed duplicate title');
+unset($posts[90], $posts[91], $posts[$recreated_id], $meta[$recreated_id]);
+$permit = false;

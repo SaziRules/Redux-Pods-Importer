@@ -1,5 +1,18 @@
 # Test results
 
+## 1.0.0 · 21 December 2026
+
+On a fresh disposable WordPress 7.2 installation with Pods 3.3.9.2, Yoast 29.0, PHP 8.2.29 and SQLite starting without custom Pods, the clean-site `.pods.zip` package acceptance test created all three Pod definitions, imported all three record sets as drafts and passed the independent native read-back verification: **3 native Pod definitions, 28 groups, 133 fields, 85 drafts (5 services, 10 service areas, 70 localized area services), 4,645 matched exported record cells, 140 destination parent links verified across individual postmeta, packed Pods metadata and `wp_podsrel`, and 595 native Yoast metadata values**. Upload preview left the content-table digest unchanged.
+
+The packaged 43-file `1.0.0` archive (`dist/redux-pods-importer-1.0.0.zip`, deterministic SHA-256 `3310413c153c00d1f032c93f515e6c62ce328e1ff47078aaa7f6917b4347e9de`) installed cleanly on a separate disposable WordPress 7.2 + Pods 3.3.9.2 + Yoast 29.0 + SQLite site and passed:
+
+- **Lifecycle and admin isolation:** Activation without Pods, deactivation, reactivation with Pods and Yoast, 42 installed WordPress menu and site-scoped preference assertions, and 7 native admin notice-isolation renders.
+- **Native constraints and validation fixes:** Scoped post-ID and unique-field matching, restricted-field rejection, 255-character UTF-8 length enforcement, native currency precision and Pods read-back, blank `boolean` clearing (`preserve_blank = false`) persisting `0` and passing post-write read-back, required checkbox `boolean` (`0` rejected at preflight while radio/dropdown `0` is accepted), blank/HTML-empty `post_title` update rejection at preflight before custom-field writes, and `trash` / `auto-draft` exclusion from `post_title` duplicate and relationship lookups.
+- **Separate-process crash and recovery suite:** Coherent and split native relationship recovery, caught save-hook failure recovery, mixed update and rollback recovery, and all eight separate-process worker-termination, lock-contention/release, replay and journal-cleanup scenarios.
+- **Standalone PHP, native Pods codecs and browser UI:** PHP 8.2.29 lint across all PHP files, Node 22.23.5 syntax checks on `assets/app.js` and `assets/wizard.js`, all nine standalone PHP and Pods 3.3.9.2 numeric codec suites (`sources.php`, `stream.php`, `structured.php`, `workbook.php`, `smoke.php`, `engine.php`, `recovery.php`, `check-fixture.php`, `native-numeric.php`), 12 JSDOM scenarios across pretty and plain REST URLs, and 18 Apple WebKit scenarios across 1280, 820 and 375 CSS pixels.
+
+Pushing `develop` and `main` triggers the hosted GitHub Actions MariaDB 10.11 + WordPress 6.8.3 + Playwright Chromium + two-site package acceptance workflow (`.github/workflows/acceptance.yml`).
+
 ## Alpha.36 · streaming JSON record arrays
 
 On WordPress 7.2, Pods 3.3.9.2 and SQLite, a 4,232,437-byte JSON array entered the importer through the ordinary upload handler and a 17-part transfer. Reopening the transfer after two parts resumed at the third. Both previews and full row comparisons agreed. The durable job completed after the source file was removed. The final native field retained the exact decimal token `12345678901234567890.0010`. Row rollback restored the original value and preserved the post body. Unexpected bytes after the final bracket prevented admission. A real five-page Pods Explorer JSON file larger than 4 MiB also round-tripped through the reader with every post ID and text fingerprint intact.

@@ -1,5 +1,11 @@
 # Release acceptance
 
+## 21 December · 1.0.0 release qualification
+
+The paused clean-site `.pods.zip` package acceptance test from 16 December ran end-to-end from a fresh empty WordPress 7.2, Pods 3.3.9.2, Yoast 29.0 and SQLite installation. Upload preview left content tables unchanged, confirmation created all three Pod definitions (47, 41 and 45 fields across 28 groups), and signed create-only imports produced 5, 10 and 70 drafts. Independent native read-back verified all **3 definitions, 28 groups, 133 fields, 85 drafts, 4,645 exported cells, 140 destination parent links across all three Pods relationship representations and 595 Yoast metadata values**.
+
+Version `1.0.0` (`dist/redux-pods-importer-1.0.0.zip`, 43 files, SHA-256 `3310413c153c00d1f032c93f515e6c62ce328e1ff47078aaa7f6917b4347e9de`) also closes four engine validation edge cases (blank boolean clearing with `preserve_blank = false`, required checkbox boolean preflight, blank `post_title` update rejection before custom-field writes, and `trash` / `auto-draft` exclusion from `post_title` lookups) and passed the disposable WordPress 7.2 + Pods 3.3.9.2 + Yoast 29.0 lifecycle, admin isolation, constraint, separate-process crash recovery, standalone PHP/Pods codec, JSDOM and Apple WebKit suites. Hosted MariaDB 10.11 and Chromium acceptance runs automatically via `.github/workflows/acceptance.yml` on `develop` and `main`. [Executed evidence](TEST-RESULTS.md)
+
 ## 16 December · LocalWP post-import audit
 
 The user's three completed imports produced 96 receipts, five published updates and 91 drafts. A fresh site SQL export and an independent transaction-log reconstruction agreed on all audited native records. All 5,348 source cells matched the uploads. Native Pods and WordPress reads confirmed 160 parent IDs, 576 mapped Yoast values and 165 preserved public or attachment URLs. The audit used read-only private copies with the installed WordPress, Pods, Yoast and theme code. All 94 primary attachment files and 338 registered variants had identical SHA-256 hashes in LocalWP and the separate private staging file copy. The dated SQL baseline contains database records only.

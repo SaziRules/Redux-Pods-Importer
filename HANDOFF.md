@@ -1,6 +1,10 @@
 # Redux Pods Importer handoff for Claude or Antigravity
 
-**Paused on 16 December 2026 at the owner’s request.** The next acceptance task is to finish verifying the Miracle Plumbing History download on an initially empty WordPress site. The stopped child import committed **60 of 70** records. The broader parity goal is paused. This handoff records the stopping point for the next operator.
+**Completed on 21 December 2026 · Released `1.0.0`.** The clean-site Miracle Plumbing `.pods.zip` package restoration and full native readback passed on an initially empty WordPress 7.2 + Pods 3.3.9.2 + Yoast 29.0 + SQLite site (**3 native Pod definitions, 28 groups, 133 fields, 85 drafts, 4,645 matched record cells, 140 destination parent links across all three stores and 595 Yoast metadata values**). Version `1.0.0` (`dist/redux-pods-importer-1.0.0.zip`, 43 files, SHA-256 `3310413c153c00d1f032c93f515e6c62ce328e1ff47078aaa7f6917b4347e9de`) also resolves the four remaining `engine.php` validation edge cases and passed the disposable WordPress integration, crash recovery, standalone PHP, JSDOM and Apple WebKit suites. Historical Dec 16 context is retained below.
+
+---
+
+*Historical note (16 December 2026):* The next acceptance task was to finish verifying the Miracle Plumbing History download on an initially empty WordPress site after the stopped child import committed **60 of 70** records.
 
 ## What is on develop
 

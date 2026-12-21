@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.0.0 · 2026-12-21
+
+- Release version `1.0.0` (`dist/redux-pods-importer-1.0.0.zip`) with production plugin headers and documentation while preserving explicit operational boundaries and staging guidance.
+- Normalize blank `boolean` cells when `preserve_blank` is disabled so planned values, native Pods storage, post-write read-back and partial-recovery digests agree on logical `0`.
+- Reject blank or tag-only `post_title` updates at preflight before custom fields are written.
+- Enforce native Pods required-checkbox validation (`boolean_format_type = checkbox`) during preflight, preserved-field checks and rollback eligibility while still permitting `0` on required radio and dropdown booleans.
+- Exclude `trash` and `auto-draft` posts from `post_title` duplicate and relationship lookups so trashed drafts can be recreated cleanly and do not ambiguate title references.
+- Complete the clean-site 85-record `.pods.zip` package restoration and full three-store relationship, schema and Yoast metadata read-back verification.
+
+## 0.5.0-alpha.36
+
+- Stream flat JSON record arrays through browser uploads, resumable part transfers, WP-CLI, connected HTTPS feeds and durable background jobs up to 64 MiB, 20,000 rows and 500,000 cells while preserving native Pods definition JSON preview in the same picker.
+
+## 0.5.0-alpha.35
+
+- Resume disconnected streamed validation in the same browser tab from signed 25-row comparison checkpoints after revalidating earlier rows. Admission still requires a complete whole-source review signature.
+
+## 0.5.0-alpha.34
+
+- Upload native Pods Migrate Packages definition JSON directly in Import / Update to preview groups and fields and create missing Pod definitions before importing records.
+
+## 0.5.0-alpha.33
+
+- Bundle up to 256 verified local Media Library originals referenced by supported Pods file fields inside History `.pods.zip` packages, with separate destination-parent review, SHA-256 attachment reuse and filename collision preservation.
+
+## 0.5.0-alpha.32
+
+- Identify circular post relationships in portable packages and offer a separately reviewed, rollback-eligible update pass for deferred optional links once target records exist.
+
+## 0.5.0-alpha.31
+
+- Download portable `.pods.zip` archives from Import History combining native Pods definitions and record sets, recreate missing Pods on another installation and review parent-first record sets with slug-resolved destination IDs.
+
 ## 0.5.0-alpha.30
 
 - Stream delimited and JSON Lines feeds through the large-file import path. Retain the connection ID and SHA-256 in history for the approved feed.

@@ -1,6 +1,8 @@
 # Redux Pods Importer implementation and test report
 
-16 December 2026 · Version `0.5.0-alpha.36` · Local development candidate
+21 December 2026 · Version `1.0.0`
+
+Version `1.0.0` (`dist/redux-pods-importer-1.0.0.zip`, 43 verified files, SHA-256 `3310413c153c00d1f032c93f515e6c62ce328e1ff47078aaa7f6917b4347e9de`) completes the clean-site 85-record `.pods.zip` package restoration and three-store relationship read-back (3 Pod definitions, 28 groups, 133 fields, 85 drafts, 4,645 matched record values, 140 destination parent links and 595 Yoast metadata values) and hardens preflight validation for blank boolean clearing, required checkbox booleans, blank `post_title` updates and trashed duplicate titles. [Test results](TEST-RESULTS.md) · [Acceptance report](RELEASE-ACCEPTANCE.md)
 
 Alpha.36 adds flat JSON arrays to the streaming browser, WP-CLI and connected-feed readers. Large data arrays support resumable uploads and durable background imports. The native Pods JSON definition workflow stays available in the same file picker. [Large-file acceptance](TEST-RESULTS.md)
 
